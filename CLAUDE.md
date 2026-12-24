@@ -30,13 +30,19 @@ The full original brief is in `docs/BRIEF.md`.
   - Rapier integrates the chassis and resolves collisions. Suspension, tyres, and drivetrain are custom (`vehicle.ts`, `tire.ts`, `drivetrain.ts`).
   - Wheel spin is solved implicitly from tyre secant stiffness. Keep it that way: an explicit solve is unstable at 240 Hz.
   - `assists.ts` holds the only differences between Arcade and Simcade.
-- `src/world/`: test circuit, noise, Rapier world. `TestTrack` implements the `Ground` interface used by the wheels.
+  - `damage.ts` turns collisions into broken panels, parts, wheels, and engine.
+- `src/world/`: `route.ts` lays out a road from a `StageSpec`, `stage.ts` answers ground queries (`Ground`), `tile.ts` builds terrain and road chunks, `streamer.ts` loads them around the car. No rendering imports.
+- `src/input/`: keyboard and gamepad, merged into one `DriveInput`. One-shot commands are `Action`s. Keys are in `bindings.ts`.
+- `src/game/`: `Game` owns the loop, the phases, and the commands from the interface. `Session` is one run, rebuilt at every restart. `cars.ts` lists cars and upgrades.
+- `src/render/`: Three.js scene through `three/webgpu` and TSL. `environment.ts` holds values shared by all shaders. `CameraRig` and `SkidTrail` have no GPU code, so they are unit tested.
+  - Keep `smoothstep` edges in ascending order: WGSL leaves the reverse undefined.
+  - Very distant objects must be transparent, or the ambient occlusion pass turns them black.
+- `src/audio/`: synthesised sounds and the co-driver's voice.
+- `src/state/`: `store.ts` is what the interface shows; the game writes it, React reads it. `profile.ts` is what is saved in the browser.
+- `src/ui/`: React HUD and menus. All text is in `i18n.ts` and `notes.ts`, in Italian and English.
+- `public/models/local/` is ignored by Git. Never commit or publish it. The game must work without it.
 - `tests/`: headless simulations. Extend these when tuning handling.
-- `src/input/`: keyboard and gamepad, merged into one `DriveInput`. One-shot commands are `Action`s.
-- `src/game/`: `Game` owns the loop and wires physics, input, rendering, and the store together.
-- `src/render/`: Three.js scene through `three/webgpu` and TSL. `CameraRig` and `SkidTrail` have no GPU code, so they are unit tested.
-- `src/state/store.ts`: what the interface shows. The game writes it, React reads it.
-- `src/ui/`: React HUD and menus. All text is in `i18n.ts`, in Italian and English.
+- `tools/blender/`: scripts that convert downloaded models.
 
 ## Conventions
 

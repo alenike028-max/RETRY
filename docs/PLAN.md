@@ -25,28 +25,33 @@
 6. **Competition**: championships, Time Attack, ghosts, replay, online leaderboards.
 7. **Release**: more cars, optimisation, Electron build, documentation.
 
-## Status: milestone 1 in progress
+## Status
+
+On 2026-12-24 the user asked for most of milestones 2 to 5 at once, so work no longer follows the milestone order.
 
 Done:
 
-- Project configuration, lint, tests, `vercel.json`, Git LFS attributes.
-- Vehicle physics, five surfaces, Arcade and Simcade assists, automatic and manual gearbox.
-- Closed test circuit with one sector per surface, terrain heights, terrain collider.
-- Headless tests, including a scripted driver completing a lap in both modes.
-- Input: progressive keyboard steering, standard-layout gamepads (deadzone, sensitivity, rumble). Settings live in `DEFAULT_PAD_SETTINGS` until the milestone 4 menu.
-- Game loop: fixed 240 Hz step, interpolation, pause (also on focus loss), reset to road, automatic recovery after a rollover or on leaving the map.
-- Rendering: terrain, road, conifers with trunk colliders, sky, sun shadows, placeholder car built in code, dust, tyre marks.
-- Cameras: chase and hood.
-- Minimal HUD in IT/EN, start and pause screen, keys 1-4 to jump to each surface.
-- `?renderer=webgl` forces the WebGL 2 fallback. Both backends run.
+- Physics at 240 Hz, seven surfaces, Arcade and Simcade, automatic and manual gearbox.
+- Six timed stages (3 to 6.2 km) and an endless open world. Roads are generated from a seed, with hairpins, bridges, fords, jumps, narrows, and barriers.
+- Seven weathers with their own grip. The open world drifts between them.
+- Damage: dents, scratches, cracked glass, bumpers, hood, doors, and wing that hang and then fall off, punctures, bent steering, lost wheels, engine failure. Two lost wheels or a dead engine end the run.
+- Marshal, start lights, 3-2-1 start, finish, results, best time per stage and weather.
+- Driver and co-driver in the car, pace notes on screen and spoken by the browser's voices.
+- Animals crossing, road signs, minimap.
+- Title screen, 3D garage (three cars, upgrades, paint, rims), stage selection, pause menu, rebindable keys, quality levels.
+- Rain, snow, mud, and water on the lens, with wipers in the cockpit view.
+- Synthesised sound.
 
-Waiting for the user to drive it and approve the handling. Rumble and gamepads have unit tests only: nobody has tried a physical controller yet.
+Cars and driver supplied by the user stay local. See `ASSETS.md`. The published game shows stand-ins.
 
 To do:
 
+- [ ] Handling feedback from the user
+- [ ] A physical gamepad and rumble have never been tried
 - [ ] In-game benchmark comparing WebGPU and WebGL2
-- [ ] README with installation, Vercel steps, `docs/ASSETS.md`
 - [ ] Licence: ask the user (MIT is the suggestion for code)
+- [ ] Fictional cars and an unbranded driver that can be published
+- [ ] Vercel: turn on Git LFS in the project settings, or models will not load
 
 ## Measured handling (flat ground, 0-100 km/h)
 
@@ -54,4 +59,4 @@ To do:
 |---|---|---|---|
 | 3.9 s | 4.7 s | 6.0 s | 8.0 s |
 
-These come from simulation only. Nobody has driven the car yet, so expect to tune it by feel.
+These come from simulation only. Expect to tune the handling by feel.

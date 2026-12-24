@@ -36,6 +36,15 @@ export class SkidMarks {
     for (const { trail } of this.trails) trail.lift();
   }
 
+  /** Erases every mark, for a new run. */
+  clear(): void {
+    for (const { trail, geometry } of this.trails) {
+      trail.lift();
+      trail.strengths.fill(0);
+      geometry.getAttribute('strength').needsUpdate = true;
+    }
+  }
+
   /** `side` is the car's left axis. */
   update(wheels: readonly WheelState[], side: Vector3, speed: number): void {
     wheels.forEach((wheel, i) => {
@@ -54,7 +63,7 @@ export class SkidMarks {
 }
 
 function markStrength(wheel: WheelState, speed: number): number {
-  if (!wheel.grounded || Math.abs(speed) + Math.abs(wheel.spin) * 0.3 < 1) return 0;
+  if (!wheel.grounded || wheel.surface === 'water' || Math.abs(speed) + Math.abs(wheel.spin) * 0.3 < 1) return 0;
   const slide = Math.min(Math.max(wheel.slip - 1, 0) / 2, 1);
   if (wheel.surface === 'asphalt') return slide * 0.6;
   if (wheel.surface === 'grass') return slide * 0.3;

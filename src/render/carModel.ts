@@ -1,211 +1,460 @@
+import { attribute, color, distance, float, mix, positionGeometry, smoothstep, texture, uniform, uv, vec3 } from 'three/tsl';
 import {
-  BoxGeometry,
-  BufferGeometry,
-  CanvasTexture,
-  Color,
-  CylinderGeometry,
-  ExtrudeGeometry,
+  Box3,
+  BufferAttribute,
+  type BufferGeometry,
+  DoubleSide,
   Group,
   type Material,
   Mesh,
   MeshPhysicalNodeMaterial,
   MeshStandardNodeMaterial,
-  PlaneGeometry,
-  Shape,
-  SRGBColorSpace,
-  TorusGeometry,
+  Object3D,
+  Quaternion,
+  SpotLight,
+  type Texture,
+  Vector3,
 } from 'three/webgpu';
+import type { CarSetup, CarSpec, RimStyle } from '../game/cars';
 import { CAR } from '../physics/config';
+import type { Damage, PartId } from '../physics/damage';
 import type { WheelState } from '../physics/vehicle';
+import type { Model } from './assets';
+import { buildCar, createRim } from './builtCar';
+import { Person } from './crew';
+import { ENV, setRgb } from './environment';
 
-type Profile = readonly (readonly [z: number, y: number])[];
-
-const WHEEL_WIDTH = 0.23;
-const ARCH_RADIUS = 0.41;
-/** Wheel centre height at rest. */
+const CORNERS = ['fl', 'fr', 'rl', 'rr'] as const;
 const AXLE_Y = -0.14;
-const SILL_Y = -0.24;
-const BELT_Y = 0.48;
+const WIPER_SWEEP = 1.75;
+const MAX_DENT = 0.34;
 
-/** Extrudes a side profile across the car, centred on x = 0. */
-function extrude(shape: Shape, width: number, bevel: number): BufferGeometry {
-  const g = new ExtrudeGeometry(shape, {
-    depth: width - bevel * 2,
-    bevelEnabled: bevel > 0,
-    bevelSize: bevel,
-    // Keep the outline where the profile says, instead of growing it.
-    bevelOffset: -bevel,
-    bevelThickness: bevel,
-    bevelSegments: 3,
-    curveSegments: 20,
-  });
-  g.translate(0, 0, -(width - bevel * 2) / 2);
-  g.rotateY(-Math.PI / 2);
-  return g;
+/** Where each part turns when it comes loose, in the vehicle frame. */
+const HINGES: Readonly<Record<PartId, readonly [number, number, number]>> = {
+  bumper_front: [0.72, 0.05, 1.8],
+  bumper_rear: [-0.72, 0.05, -1.8],
+  hood: [0, 0.48, 0.82],
+  door_l: [0.82, 0.1, 0.62],
+  door_r: [-0.82, 0.1, 0.62],
+  wing: [0.5, 0.75, -1.5],
+};
+
+interface Dent {
+  readonly rest: Float32Array;
+  readonly geometry: BufferGeometry;
 }
 
-function polygon(points: Profile): Shape {
-  const shape = new Shape();
-  points.forEach(([z, y], i) => (i === 0 ? shape.moveTo(z, y) : shape.lineTo(z, y)));
-  shape.closePath();
-  return shape;
+/** Something that has come off the car, ready to become a physics object. */
+export interface LoosePiece {
+  readonly object: Group;
+  readonly half: Vector3;
+  readonly wheel: boolean;
 }
 
-/** Leans the sides inward above the belt line. */
-function taper(g: BufferGeometry): BufferGeometry {
-  const p = g.getAttribute('position');
-  for (let i = 0; i < p.count; i++) p.setX(i, p.getX(i) * (1 - Math.max(0, p.getY(i) - BELT_Y) * 0.32));
-  g.computeVertexNormals();
-  return g;
+export interface CarFrame {
+  readonly wheels: readonly WheelState[];
+  readonly damage: Damage;
+  readonly braking: boolean;
+  readonly steer: number;
+  readonly speed: number;
+  readonly lights: boolean;
+  /** Wiper travel, 0 parked to 1 fully across. */
+  readonly wiper: number;
+  /** Seconds since the last physics step. */
+  readonly ahead: number;
+  readonly dt: number;
 }
 
-function bodyShape(): Shape {
-  const s = new Shape();
-  const lift = Math.asin((SILL_Y - AXLE_Y) / ARCH_RADIUS);
-  s.moveTo(-1.98, SILL_Y + 0.08);
-  for (const axle of [-1.3, 1.24]) s.absarc(axle, AXLE_Y, ARCH_RADIUS, Math.PI - lift, lift, true);
-  s.lineTo(1.98, SILL_Y);
-  s.lineTo(2.06, 0.02);
-  s.quadraticCurveTo(2.05, 0.24, 1.82, 0.31);
-  s.quadraticCurveTo(1.3, 0.43, 0.8, 0.49);
-  s.lineTo(-1.72, 0.55);
-  s.quadraticCurveTo(-2, 0.52, -2.02, 0.32);
-  s.lineTo(-2.07, 0.02);
-  s.closePath();
-  return s;
-}
-
-function numberPlate(): CanvasTexture {
-  const canvas = document.createElement('canvas');
-  canvas.width = 256;
-  canvas.height = 160;
-  const c = canvas.getContext('2d');
-  if (c) {
-    c.fillStyle = '#f2f0ea';
-    c.fillRect(0, 0, 256, 160);
-    c.fillStyle = '#15181b';
-    c.font = 'bold 116px Bahnschrift, sans-serif';
-    c.textAlign = 'center';
-    c.textBaseline = 'middle';
-    c.fillText('27', 128, 68);
-    c.font = 'bold 26px Bahnschrift, sans-serif';
-    c.fillText('RETRY', 128, 140);
-  }
-  const texture = new CanvasTexture(canvas);
-  texture.colorSpace = SRGBColorSpace;
-  texture.anisotropy = 8;
-  return texture;
-}
-
-/** Placeholder car: an invented rally hatchback built from code. Replaced in milestone 3. */
+/** A car on screen: imported or built, with crew, paint, and visible damage. */
 export class CarModel {
   readonly root = new Group();
-  private readonly hubs: { steer: Group; spin: Group }[] = [];
-  private readonly brakeLight = new MeshStandardNodeMaterial({ color: '#2a0403', emissive: new Color('#ff1808'), roughness: 0.4 });
+  readonly ready: boolean;
+  private readonly parts = new Map<string, Object3D>();
+  private readonly pivots = new Map<PartId, Group>();
+  private readonly hubs: { steer: Group; spin: Group; rim: Object3D | null; original: Object3D | null }[] = [];
+  private readonly dents: Dent[] = [];
+  private readonly steering: Object3D | null;
+  private readonly steeringRest = new Quaternion();
+  private readonly wipers: { object: Object3D; rest: Quaternion }[] = [];
+  private readonly brakeGlow = uniform(0);
+  private readonly lampGlow = uniform(0);
+  private readonly dirt = uniform(0);
+  private readonly paint = uniform(new Vector3());
+  private readonly painted = uniform(0);
+  private readonly glass: MeshPhysicalNodeMaterial[] = [];
+  private readonly beams: SpotLight[] = [];
+  private readonly crew: { driver: Person; codriver: Person };
+  private readonly axis = new Vector3(0, 0, 1);
+  private readonly turn = new Quaternion();
+  private shake = 0;
 
-  constructor() {
-    const paint = new MeshPhysicalNodeMaterial({ color: '#98170a', roughness: 0.5, metalness: 0, clearcoat: 0.35, clearcoatRoughness: 0.08 });
-    const white = new MeshPhysicalNodeMaterial({ color: '#eceae4', roughness: 0.45, clearcoat: 1, clearcoatRoughness: 0.1 });
-    const glass = new MeshPhysicalNodeMaterial({ color: '#0b0f12', roughness: 0.06, metalness: 0.2, clearcoat: 1 });
-    const black = new MeshStandardNodeMaterial({ color: '#141516', roughness: 0.75 });
-    const lamp = new MeshStandardNodeMaterial({ color: '#f4f6f8', emissive: new Color('#dfeaff'), emissiveIntensity: 1.4, roughness: 0.2 });
-
-    this.add(extrude(bodyShape(), 1.74, 0.07), paint);
-    this.add(new BoxGeometry(1.16, 0.5, 3.6).translate(0, 0.08, 0), black);
-
-    const cabin: Profile = [[0.86, BELT_Y], [0.16, 0.93], [-1.12, 0.96], [-1.78, 0.53]];
-    this.add(taper(extrude(polygon(cabin), 1.5, 0.05)), glass);
-    this.add(taper(extrude(polygon([[0.2, 0.91], [0.12, 0.97], [-1.16, 1.0], [-1.24, 0.92]]), 1.56, 0.03)), white);
-    // Pillars, slightly proud of the glass.
-    this.add(taper(extrude(polygon([[0.94, 0.49], [0.85, 0.49], [0.12, 0.96], [0.24, 0.96]]), 1.53, 0)), paint);
-    this.add(taper(extrude(polygon([[-0.3, 0.5], [-0.42, 0.5], [-0.4, 0.96], [-0.3, 0.96]]), 1.53, 0)), paint);
-    this.add(taper(extrude(polygon([[-1.08, 0.53], [-1.86, 0.53], [-1.2, 0.98], [-0.98, 0.96]]), 1.53, 0)), paint);
-    // The pillar profiles span the car, so cover their centre with windscreen and rear glass.
-    this.add(taper(extrude(polygon([[0.97, 0.49], [0.9, 0.49], [0.2, 0.95], [0.285, 0.95]]), 1.36, 0)), glass);
-    this.add(taper(extrude(polygon([[-1.8, 0.56], [-1.875, 0.56], [-1.3, 0.95], [-1.2, 0.95]]), 1.3, 0)), glass);
-
-    // Aero and details.
-    this.add(new BoxGeometry(1.66, 0.035, 0.36).rotateX(0.1).translate(0, 1.09, -1.62), black);
-    for (const x of [0.82, -0.82]) this.add(new BoxGeometry(0.03, 0.2, 0.42).translate(x, 1.05, -1.62), paint);
-    for (const x of [0.42, -0.42]) this.add(new BoxGeometry(0.04, 0.2, 0.2).rotateX(-0.35).translate(x, 0.99, -1.5), black);
-    this.add(new BoxGeometry(0.46, 0.1, 0.42).rotateX(0.06).translate(0, 1.03, -0.12), black);
-    this.add(new BoxGeometry(1.7, 0.03, 0.3).translate(0, SILL_Y + 0.01, 2.0), black);
-    this.add(new BoxGeometry(1.2, 0.17, 0.06).translate(0, 0.0, 2.035), black);
-    this.add(new BoxGeometry(1.4, 0.14, 0.06).translate(0, -0.13, -2.05), black);
-    this.add(new BoxGeometry(0.42, 0.012, 0.95).rotateX(0.135).translate(0, 0.427, 1.33), white);
-    for (const x of [0.89, -0.89]) {
-      this.add(new BoxGeometry(0.06, 0.09, 1.6).translate(x * 0.985, SILL_Y + 0.05, -0.03), black);
-      this.add(new BoxGeometry(0.17, 0.1, 0.09).translate(x * 1.02, 0.58, 0.62), paint);
-      const plate = new Mesh(new PlaneGeometry(0.72, 0.44), new MeshStandardNodeMaterial({ map: numberPlate(), roughness: 0.5 }));
-      plate.position.set(Math.sign(x) * 0.874, 0.2, 0.02);
-      plate.rotation.y = (Math.sign(x) * Math.PI) / 2;
-      this.root.add(plate);
+  constructor(
+    readonly spec: CarSpec,
+    model: Model | null,
+    person: Model | null,
+    private readonly noise: Texture,
+  ) {
+    this.ready = model !== null || spec.model === undefined;
+    const source = model ? model.scene.clone(true) : buildCar();
+    const nodes = [...source.children];
+    // Some exporters wrap everything in one extra node.
+    const list = nodes.length === 1 && nodes[0] ? [...nodes[0].children] : nodes;
+    for (const node of list) this.parts.set(node.name, node);
+    const materials = new Map<string, Material>();
+    for (const [name, node] of this.parts) {
+      node.traverse((o) => {
+        if (!(o instanceof Mesh)) return;
+        const material = o.material as Material;
+        const key = `${material.uuid}:${/^(lights|bumper)/.test(name) ? name : ''}`;
+        let mine = materials.get(key);
+        if (!mine) materials.set(key, (mine = this.dress(material as MeshStandardNodeMaterial, name, model !== null)));
+        o.material = mine;
+        o.castShadow = name !== 'glass';
+        o.receiveShadow = true;
+      });
+      if (!/^(rim|tire|steering|wiper)/.test(name)) this.root.add(node);
     }
-    for (const x of [0.62, -0.62]) {
-      this.add(new BoxGeometry(0.4, 0.11, 0.1).rotateY(x * 0.45).translate(x, 0.21, 1.985), lamp);
-      this.add(new BoxGeometry(0.38, 0.12, 0.06).translate(x, 0.36, -2.035), this.brakeLight);
+    this.prepareDents();
+    this.hangParts();
+    this.buildWheels();
+    this.steering = this.parts.get('steering') ?? null;
+    if (this.steering) {
+      this.steeringRest.copy(this.steering.quaternion);
+      this.root.add(this.steering);
     }
-    const flare = new TorusGeometry(ARCH_RADIUS + 0.02, 0.05, 8, 24, Math.PI).rotateY(Math.PI / 2);
-    for (const w of CAR.wheels) this.add(flare.clone().translate(Math.sign(w.x) * 0.86, AXLE_Y, w.z), black);
-
-    this.buildWheels(black);
-    this.root.traverse((o) => {
-      o.castShadow = true;
-      o.receiveShadow = true;
-    });
+    for (const name of ['wiper_a', 'wiper_b']) {
+      const object = this.parts.get(name);
+      if (!object) continue;
+      this.wipers.push({ object, rest: object.quaternion.clone() });
+      this.root.add(object);
+    }
+    this.crew = this.seatCrew(person);
+    this.addBeams();
   }
 
-  /** Applies suspension, steering, and rotation. `ahead` is time since the last physics step. */
-  update(wheels: readonly WheelState[], braking: boolean, ahead: number): void {
-    wheels.forEach((wheel, i) => {
+  apply(setup: CarSetup): void {
+    this.painted.value = setup.paint ? 1 : 0;
+    if (setup.paint) setRgb(this.paint.value, setup.paint);
+    this.hubs.forEach((_, i) => this.fitRim(i, setup.rims, setup.rimColor));
+  }
+
+  /** In the cockpit the driver's own head would block the view. */
+  showDriver(visible: boolean): void {
+    this.crew.driver.root.visible = visible;
+    // The lens effects stand in for the windscreen, so the glass itself goes nearly clear.
+    for (const glass of this.glass) glass.opacity = visible ? 0.3 : 0.05;
+  }
+
+  setDirt(amount: number): void {
+    this.dirt.value = amount;
+  }
+
+  update(f: CarFrame): void {
+    f.wheels.forEach((wheel, i) => {
       const hub = this.hubs[i];
       if (!hub) return;
       hub.steer.position.y = CAR.suspension.mountY - wheel.length;
       hub.steer.rotation.y = wheel.steer;
-      hub.spin.rotation.x = wheel.angle + wheel.spin * ahead;
+      // Bent suspension leans the wheel.
+      hub.steer.rotation.z = Math.sign(CAR.wheels[i]?.x ?? 1) * -0.22 * (f.damage.wheels[i]?.level ?? 0);
+      hub.spin.rotation.x = wheel.angle + wheel.spin * f.ahead;
+      hub.spin.scale.set(1, wheel.flat ? 0.9 : 1, wheel.flat ? 0.9 : 1);
     });
-    this.brakeLight.emissiveIntensity = braking ? 3.5 : 0.25;
+    this.brakeGlow.value = f.braking ? 1 : 0;
+    const lamps = f.lights && f.damage.panels.front < 0.75;
+    this.lampGlow.value = lamps ? 1 : 0;
+    // One headlight goes before the other.
+    this.beams.forEach((beam, i) => {
+      beam.visible = lamps && !(i === 0 && f.damage.panels.front > 0.4);
+    });
+    if (this.steering) {
+      this.turn.setFromAxisAngle(this.axis, f.steer * 2.1);
+      this.steering.quaternion.copy(this.steeringRest).multiply(this.turn);
+    }
+    this.wipers.forEach(({ object, rest }) => {
+      this.turn.setFromAxisAngle(this.axis, f.wiper * WIPER_SWEEP);
+      object.quaternion.copy(rest).multiply(this.turn);
+    });
+    const left = Math.max(0, -f.steer);
+    const right = Math.max(0, f.steer);
+    this.crew.driver.pose({ drive: 1 - left - right, drive_left: left, drive_right: right });
+    this.crew.driver.update(f.dt);
+    this.crew.codriver.update(f.dt);
+    this.swing(f);
   }
 
-  private add(geometry: BufferGeometry, material: Material): void {
-    this.root.add(new Mesh(geometry, material));
+  /** Crumples the bodywork around a hit. `push` is the velocity change in the vehicle frame. */
+  dent(point: Vector3, push: Vector3): void {
+    const strength = push.length();
+    if (strength < 1.8) return;
+    const depth = Math.min(0.24, (strength - 1.2) * 0.02);
+    const radius = Math.min(1.15, 0.45 + strength * 0.045);
+    const dir = push.clone().normalize();
+    // Struck low or high, the whole flank gives way, so distance along Y counts for less.
+    for (const { rest, geometry } of this.dents) {
+      const position = geometry.getAttribute('position') as BufferAttribute;
+      const normal = geometry.getAttribute('normal') as BufferAttribute;
+      const scuff = geometry.getAttribute('scuff') as BufferAttribute;
+      const p = position.array;
+      let touched = false;
+      for (let i = 0; i < position.count; i++) {
+        const k = i * 3;
+        const [x = 0, y = 0, z = 0] = [p[k], p[k + 1], p[k + 2]];
+        const d = Math.hypot(x - point.x, (y - point.y) * 0.65, z - point.z) / radius;
+        if (d >= 1) continue;
+        // Folds: vertices close together move together, neighbours further away do not.
+        const fold = 0.62 + 0.38 * Math.sin(x * 23 + z * 17) * Math.sin(y * 29 + x * 11);
+        const move = depth * (1 - d * d) * fold;
+        const [rx = 0, ry = 0, rz = 0] = [rest[k], rest[k + 1], rest[k + 2]];
+        let [nx, ny, nz] = [x + dir.x * move - rx, y + (dir.y * move - move * 0.25 * (1 - d)) - ry, z + dir.z * move - rz];
+        const size = Math.hypot(nx, ny, nz);
+        if (size > MAX_DENT) [nx, ny, nz] = [(nx * MAX_DENT) / size, (ny * MAX_DENT) / size, (nz * MAX_DENT) / size];
+        position.setXYZ(i, rx + nx, ry + ny, rz + nz);
+        const tilt = (1 - d) * Math.min(1, depth * 6);
+        const wx = normal.getX(i) + Math.sin(x * 31 + z * 19) * 0.45 * tilt;
+        const wy = normal.getY(i) + Math.sin(y * 37 + x * 13) * 0.45 * tilt;
+        const wz = normal.getZ(i) + Math.sin(z * 29 + y * 23) * 0.45 * tilt;
+        const l = Math.hypot(wx, wy, wz) || 1;
+        normal.setXYZ(i, wx / l, wy / l, wz / l);
+        scuff.setX(i, Math.min(1, scuff.getX(i) + (1 - d) * Math.min(1, strength / 9)));
+        touched = true;
+      }
+      if (touched) for (const a of [position, normal, scuff]) a.needsUpdate = true;
+    }
   }
 
-  private buildWheels(black: Material): void {
-    const r = CAR.wheelRadius;
-    const rubber = new MeshStandardNodeMaterial({ color: '#1b1b1c', roughness: 0.92 });
-    const alloy = new MeshStandardNodeMaterial({ color: '#d5d3cc', roughness: 0.35, metalness: 0.5 });
-    const tyre = new CylinderGeometry(r, r, WHEEL_WIDTH, 32).rotateZ(Math.PI / 2);
-    const shoulder = new TorusGeometry(r - 0.035, 0.035, 8, 32).rotateY(Math.PI / 2);
-    const barrel = new CylinderGeometry(r * 0.7, r * 0.7, 0.02, 28).rotateZ(Math.PI / 2);
-    const rim = new TorusGeometry(r * 0.7, 0.018, 8, 32).rotateY(Math.PI / 2);
-    const spoke = new BoxGeometry(0.03, r * 0.72, 0.055).translate(0, r * 0.35, 0);
-    for (const config of CAR.wheels) {
+  crackGlass(): void {
+    for (const glass of this.glass) glass.opacityNode = this.cracks();
+    for (const glass of this.glass) glass.needsUpdate = true;
+  }
+
+  /** Takes a body part off the car. */
+  release(id: PartId): LoosePiece | null {
+    const pivot = this.pivots.get(id);
+    if (!pivot) return null;
+    this.pivots.delete(id);
+    return this.takeOff(pivot, false);
+  }
+
+  releaseWheel(i: number): LoosePiece | null {
+    const hub = this.hubs[i];
+    if (!hub) return null;
+    return this.takeOff(hub.spin, true);
+  }
+
+  dispose(): void {
+    this.root.removeFromParent();
+    for (const { geometry } of this.dents) geometry.dispose();
+  }
+
+  private takeOff(part: Object3D, wheel: boolean): LoosePiece {
+    this.root.updateMatrixWorld(true);
+    const object = new Group();
+    const local = new Box3();
+    const inverse = part.matrixWorld.clone().invert();
+    part.traverse((o) => {
+      if (!(o instanceof Mesh)) return;
+      const geometry = o.geometry as BufferGeometry;
+      geometry.computeBoundingBox();
+      if (geometry.boundingBox) local.union(geometry.boundingBox.clone().applyMatrix4(o.matrixWorld).applyMatrix4(inverse));
+    });
+    const centre = local.getCenter(new Vector3());
+    const half = local.getSize(new Vector3()).multiplyScalar(0.5);
+    part.matrixWorld.decompose(object.position, object.quaternion, object.scale);
+    object.position.copy(centre).applyMatrix4(part.matrixWorld);
+    object.scale.setScalar(1);
+    part.removeFromParent();
+    part.position.copy(centre).negate();
+    part.quaternion.identity();
+    object.add(part);
+    return { object, half, wheel };
+  }
+
+  /** Loose parts swing and rattle, more so at speed. */
+  private swing(f: CarFrame): void {
+    this.shake += f.dt * (5 + Math.min(Math.abs(f.speed), 40));
+    const pace = Math.min(Math.abs(f.speed) / 30, 1);
+    const rattle = Math.sin(this.shake * 2.3) * 0.5 + Math.sin(this.shake * 3.7) * 0.5;
+    for (const [id, pivot] of this.pivots) {
+      const { state, level } = f.damage.parts[id];
+      const sag = level < 0.2 ? 0 : level * 0.03;
+      const loose = state === 'loose' ? 1 : 0;
+      const r = pivot.rotation;
+      if (id === 'hood') r.x = -loose * (0.1 + 0.75 * pace + 0.09 * rattle * pace);
+      else if (id === 'door_l') r.y = loose * (0.3 + 0.2 * rattle * pace) + sag;
+      else if (id === 'door_r') r.y = -loose * (0.3 + 0.2 * rattle * pace) - sag;
+      else if (id === 'wing') r.z = loose * (0.2 + 0.1 * rattle * pace) + sag;
+      else r.z = (id === 'bumper_front' ? 1 : -1) * (loose * (0.14 + 0.035 * rattle * pace) + sag);
+    }
+  }
+
+  private hangParts(): void {
+    for (const [id, [x, y, z]] of Object.entries(HINGES) as [PartId, readonly [number, number, number]][]) {
+      const part = this.parts.get(id);
+      if (!part) continue;
+      const pivot = new Group();
+      pivot.position.set(x, y, z);
+      part.position.sub(pivot.position);
+      pivot.add(part);
+      this.root.add(pivot);
+      this.pivots.set(id, pivot);
+    }
+  }
+
+  private buildWheels(): void {
+    CAR.wheels.forEach((config, i) => {
       const steer = new Group();
       const spin = new Group();
-      const out = Math.sign(config.x);
       steer.position.set(config.x, AXLE_Y, config.z);
-      spin.add(new Mesh(tyre, rubber));
-      const face = out * (WHEEL_WIDTH / 2 + 0.004);
-      const parts: [BufferGeometry, Material, number][] = [
-        [shoulder, rubber, out * (WHEEL_WIDTH / 2 - 0.02)],
-        [barrel, black, face],
-        [rim, alloy, face + out * 0.006],
-      ];
-      for (const [geometry, material, x] of parts) {
-        const mesh = new Mesh(geometry, material);
-        mesh.position.x = x;
-        spin.add(mesh);
-      }
-      for (let i = 0; i < 7; i++) {
-        const mesh = new Mesh(spoke, alloy);
-        mesh.position.x = face + out * 0.015;
-        mesh.rotation.x = (i / 7) * Math.PI * 2;
-        spin.add(mesh);
+      const corner = CORNERS[i] ?? 'fl';
+      const tire = this.parts.get(`tire_${corner}`);
+      const rim = this.parts.get(`rim_${corner}`) ?? null;
+      for (const o of [tire, rim]) {
+        if (!o) continue;
+        o.position.set(0, 0, 0);
+        spin.add(o);
       }
       steer.add(spin);
       this.root.add(steer);
-      this.hubs.push({ steer, spin });
+      this.hubs.push({ steer, spin, rim, original: rim });
+      // The bare hub that shows once the wheel is gone.
+      const hub = createRim('disc', Math.sign(config.x));
+      hub.scale.set(0.35, 0.55, 0.55);
+      steer.add(hub);
+    });
+  }
+
+  private fitRim(i: number, style: RimStyle, colour: string): void {
+    const hub = this.hubs[i];
+    if (!hub) return;
+    if (hub.rim) hub.spin.remove(hub.rim);
+    hub.rim = style === 'original' ? hub.original : createRim(style, Math.sign(CAR.wheels[i]?.x ?? 1));
+    if (!hub.rim) return;
+    hub.spin.add(hub.rim);
+    hub.rim.traverse((o) => {
+      if (!(o instanceof Mesh)) return;
+      o.castShadow = true;
+      const material = o.material as MeshStandardNodeMaterial;
+      if (material.name === 'rim' || style === 'original') material.color.set(colour);
+    });
+  }
+
+  private seatCrew(person: Model | null): CarModel['crew'] {
+    const [x, y, z] = this.spec.hips;
+    const driver = new Person(person);
+    const codriver = new Person(person);
+    driver.root.position.set(x, y, z);
+    codriver.root.position.set(-x, y, z - 0.08);
+    driver.snap({ drive: 1 });
+    codriver.pose({ codrive: 1 });
+    codriver.snap({ codrive: 1 });
+    // The code-built cabin is opaque, and its stand-in crew cannot sit.
+    const seated = person !== null && this.parts.has('interior');
+    if (seated) this.root.add(driver.root, codriver.root);
+    return { driver, codriver };
+  }
+
+  private addBeams(): void {
+    for (const side of [1, -1]) {
+      const beam = new SpotLight('#eaf1ff', 260, 130, 0.42, 0.55, 1.5);
+      beam.position.set(side * 0.6, 0.25, 2.1);
+      beam.target.position.set(side * 0.9, -0.9, 22);
+      beam.visible = false;
+      this.root.add(beam, beam.target);
+      this.beams.push(beam);
     }
   }
+
+  /** Gives every body panel its own copy of the mesh data, so it can be bent. */
+  private prepareDents(): void {
+    for (const name of ['shell', 'hood', 'bumper_front', 'bumper_rear', 'door_l', 'door_r', 'wing', 'lights_front', 'lights_rear', 'glass']) {
+      this.parts.get(name)?.traverse((o) => {
+        if (!(o instanceof Mesh)) return;
+        const geometry = (o.geometry as BufferGeometry).clone();
+        o.geometry = geometry;
+        const position = geometry.getAttribute('position');
+        geometry.setAttribute('scuff', new BufferAttribute(new Float32Array(position.count), 1));
+        this.dents.push({ rest: Float32Array.from(position.array), geometry });
+      });
+    }
+  }
+
+  private cracks() {
+    const web = texture(this.noise, uv().mul(0.6)).r;
+    return mix(0.34, 0.85, smoothstep(0.45, 0.5, web).mul(smoothstep(0.5, 0.55, web).oneMinus()));
+  }
+
+  /** Turns an imported material into one that suits the game's lighting. */
+  private dress(source: MeshStandardNodeMaterial, part: string, imported: boolean): Material {
+    const { name, map, normalMap } = source;
+    if (part === 'glass' && imported) {
+      const glass = new MeshPhysicalNodeMaterial({ color: '#0a0f11', roughness: 0.04, transparent: true, opacity: 0.3, side: DoubleSide, depthWrite: false });
+      this.glass.push(glass);
+      return glass;
+    }
+    const isPaint = /wrc_2017_body|car_paint|^paint$/.test(name);
+    const m = isPaint
+      ? new MeshPhysicalNodeMaterial({ clearcoat: 0.9, clearcoatRoughness: 0.07, roughness: 0.42, metalness: 0.05 })
+      : new MeshStandardNodeMaterial();
+    m.name = name;
+    m.color.copy(source.color);
+    m.map = map;
+    m.normalMap = normalMap;
+    m.side = source.side;
+    if (!isPaint) [m.roughness, m.metalness] = finishOf(name, imported ? 0.6 : source.roughness, imported ? 0.1 : source.metalness);
+    if (source.transparent) {
+      m.transparent = true;
+      m.opacity = Math.max(source.opacity, 0.55);
+      m.roughness = 0.08;
+    }
+    if (source.alphaTest > 0) m.alphaTest = source.alphaTest;
+
+    if (/^lights/.test(part)) {
+      const rear = part.endsWith('rear');
+      const glow = map ? texture(map, uv()).rgb : vec3(1, 1, 1);
+      const level = rear ? this.brakeGlow.mul(3).add(this.lampGlow.mul(0.5)).add(0.08) : this.lampGlow.mul(4).add(0.12);
+      m.emissiveNode = glow.mul(rear ? color('#ff2410') : color('#f2f6ff')).mul(level);
+      m.roughness = 0.15;
+      return m;
+    }
+    const outside = /^(shell|hood|bumper|door|wing)/.test(part);
+    if (part === 'interior' || part === 'steering') {
+      // Light that enters through the windows. Fog colour follows the brightness of the day.
+      const own = map ? texture(map, uv()).rgb : vec3(m.color.r, m.color.g, m.color.b);
+      m.emissiveNode = own.add(0.015).mul(ENV.fog).mul(0.65);
+    }
+    if (!outside) return m;
+    // Paint shop: only the base colour of the livery changes, so stickers stay.
+    const own = map ? texture(map, uv()).rgb : vec3(m.color.r, m.color.g, m.color.b);
+    const { base, spread = 0.16 } = this.spec;
+    const swap = !isPaint ? float(0) : map && base ? smoothstep(spread, spread * 1.8, distance(own, vec3(...base))).oneMinus() : float(1);
+    const painted = mix(own, this.paint, this.painted.mul(swap));
+    // Scratches down to primer and bare metal, then road dirt from the sills up.
+    const scuff = attribute<'float'>('scuff', 'float');
+    const streaks = texture(this.noise, uv().mul(9)).g;
+    const worn = smoothstep(0.35, 0.8, scuff.mul(streaks.add(0.55)));
+    const mud = this.dirt.mul(smoothstep(0.25, 0.75, texture(this.noise, uv().mul(3)).r.add(this.dirt.mul(0.35)))).mul(0.85);
+    m.colorNode = mix(mix(painted, color('#6f7073'), worn), color('#5c4a34'), mud);
+    m.roughnessNode = mix(mix(m.roughness, 0.55, worn), 0.95, mud);
+    if (imported && part === 'bumper_rear' && !this.parts.has('lights_rear')) {
+      // Tail lamps painted on the bodywork: light up the red areas where the lamps are.
+      const at = positionGeometry;
+      const lamp = smoothstep(0.5, 0.54, at.x.abs()).mul(smoothstep(0.26, 0.29, at.y)).mul(smoothstep(0.4, 0.43, at.y).oneMinus());
+      const red = smoothstep(0.06, 0.2, own.r.sub(own.g.max(own.b)));
+      m.emissiveNode = color('#ff1c0c').mul(lamp).mul(red).mul(this.brakeGlow.mul(3).add(this.lampGlow.mul(0.6)));
+    }
+    if (m instanceof MeshPhysicalNodeMaterial) m.clearcoatNode = worn.oneMinus().mul(mud.oneMinus()).mul(0.9);
+    return m;
+  }
+}
+
+/** Roughness and metalness by material name, for models that come without usable maps. */
+function finishOf(name: string, roughness: number, metalness: number): [number, number] {
+  if (/tire/.test(name)) return [0.92, 0];
+  if (/rim|disc|exhaust|caliper|suspension/.test(name)) return [0.4, 0.6];
+  if (/mirrors/.test(name)) return [0.05, 1];
+  if (/engine|dynamic/.test(name)) return [0.55, 0.35];
+  if (/cockpit|cabin|steer|internal|int$|dials/.test(name)) return [0.82, 0.05];
+  if (/carbon|grill|external/.test(name)) return [0.45, 0.15];
+  return [roughness, metalness];
 }

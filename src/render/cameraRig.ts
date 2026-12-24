@@ -1,6 +1,6 @@
 import { Matrix4, Quaternion, Vector3 } from 'three';
 
-export type CameraView = 'chase' | 'hood';
+export type CameraView = 'chase' | 'hood' | 'cockpit' | 'bumper';
 
 export interface CameraTarget {
   readonly position: Vector3;
@@ -8,13 +8,15 @@ export interface CameraTarget {
   readonly velocity: Vector3;
 }
 
-const VIEWS: readonly CameraView[] = ['chase', 'hood'];
+const VIEWS: readonly CameraView[] = ['chase', 'hood', 'cockpit', 'bumper'];
 const UP = new Vector3(0, 1, 0);
 const HALF_TURN = new Quaternion().setFromAxisAngle(UP, Math.PI);
 
 const CHASE = { distance: 6.3, height: 1.85, lookAhead: 5, lookHeight: 0.75, clearance: 0.7 };
 /** Just ahead of the windscreen, in the vehicle frame. */
-const HOOD = new Vector3(0, 0.74, 0.6);
+const HOOD = new Vector3(0, 0.78, 0.5);
+const BUMPER = new Vector3(0, 0.05, 2.15);
+const SHAKE_LIMIT = 0.16;
 
 /** Computes the camera pose. Independent of the renderer. */
 export class CameraRig {
@@ -22,6 +24,10 @@ export class CameraRig {
   readonly position = new Vector3();
   readonly rotation = new Quaternion();
   fov = 55;
+  /** Driver's eye in the vehicle frame. Set for each car. */
+  readonly eye = new Vector3(0.35, 0.6, -0.2);
+  private shake = 0;
+  private time = 0;
   private yaw = 0;
   private height = 0;
   private readonly forward = new Vector3();
@@ -32,6 +38,18 @@ export class CameraRig {
 
   cycle(): void {
     this.view = VIEWS[(VIEWS.indexOf(this.view) + 1) % VIEWS.length] ?? 'chase';
+  }
+
+  /** Places the camera freely, for menus. */
+  frame(position: Vector3, at: Vector3, fov: number): void {
+    this.position.copy(position);
+    this.rotation.setFromRotationMatrix(this.matrix.lookAt(position, at, UP));
+    this.fov = fov;
+  }
+
+  /** Shakes the view after an impact, given its velocity change in m/s. */
+  jolt(strength: number): void {
+    this.shake = Math.min(SHAKE_LIMIT, this.shake + strength * 0.014);
   }
 
   /** Jumps straight to the target, for spawns and view changes. */
@@ -49,6 +67,12 @@ export class CameraRig {
     this.height += (target.position.y - this.height) * (1 - Math.exp(-dt * 14));
     this.fov += (this.wantedFov(target) - this.fov) * (1 - Math.exp(-dt * 3));
     this.pose(target);
+    this.time += dt;
+    this.shake *= Math.exp(-dt * 5);
+    if (this.shake > 0.001) {
+      this.position.x += Math.sin(this.time * 71) * this.shake;
+      this.position.y += Math.sin(this.time * 83 + 1) * this.shake;
+    }
   }
 
   /** Between where the car points and where it travels, so slides stay readable. */
@@ -65,13 +89,14 @@ export class CameraRig {
   }
 
   private wantedFov(target: CameraTarget): number {
-    const base = this.view === 'hood' ? 62 : 55;
-    return base + Math.min(target.velocity.length() / 50, 1) * 14;
+    const base = this.view === 'chase' ? 55 : this.view === 'cockpit' ? 66 : 62;
+    return base + Math.min(target.velocity.length() / 50, 1) * (this.view === 'cockpit' ? 6 : 14);
   }
 
   private pose(target: CameraTarget): void {
-    if (this.view === 'hood') {
-      this.position.copy(HOOD).applyQuaternion(target.rotation).add(target.position);
+    if (this.view !== 'chase') {
+      const seat = this.view === 'hood' ? HOOD : this.view === 'bumper' ? BUMPER : this.eye;
+      this.position.copy(seat).applyQuaternion(target.rotation).add(target.position);
       this.rotation.copy(target.rotation).multiply(HALF_TURN);
       return;
     }

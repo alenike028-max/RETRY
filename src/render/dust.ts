@@ -14,7 +14,7 @@ import {
 } from 'three/webgpu';
 import type { SurfaceId } from '../physics/surfaces';
 
-const CAPACITY = 420;
+const CAPACITY = 700;
 
 interface Look {
   readonly color: Color;
@@ -26,12 +26,19 @@ interface Look {
   readonly fall: number;
 }
 
-const LOOKS: Readonly<Record<SurfaceId, Look>> = {
+export type PuffKind = SurfaceId | 'smoke' | 'steam' | 'spark';
+
+const LOOKS: Readonly<Record<PuffKind, Look>> = {
   asphalt: { color: new Color('#c4c6c8'), alpha: 0.4, size: 0.35, growth: 1.9, life: 1.1, fall: 0.5 },
   gravel: { color: new Color('#b5a282'), alpha: 0.62, size: 0.45, growth: 2.3, life: 1.7, fall: 0.15 },
   mud: { color: new Color('#4a3825'), alpha: 0.95, size: 0.14, growth: 0.5, life: 0.7, fall: -8 },
   snow: { color: new Color('#f1f5f9'), alpha: 0.7, size: 0.35, growth: 1.7, life: 1.2, fall: -1 },
   grass: { color: new Color('#7d7350'), alpha: 0.5, size: 0.3, growth: 1.3, life: 0.9, fall: -1.5 },
+  sand: { color: new Color('#cf9d63'), alpha: 0.72, size: 0.5, growth: 2.9, life: 1.9, fall: 0.1 },
+  water: { color: new Color('#d5e3e8'), alpha: 0.8, size: 0.3, growth: 1.1, life: 0.75, fall: -9 },
+  smoke: { color: new Color('#3b3c3e'), alpha: 0.55, size: 0.3, growth: 1.8, life: 1.6, fall: 1.6 },
+  steam: { color: new Color('#d9dee2'), alpha: 0.4, size: 0.25, growth: 1.5, life: 1.2, fall: 1.4 },
+  spark: { color: new Color('#ffb648'), alpha: 1, size: 0.07, growth: 0, life: 0.45, fall: -9 },
 };
 
 interface Particle {
@@ -60,7 +67,7 @@ export class Dust {
     const material = new MeshLambertNodeMaterial({ transparent: true, depthWrite: false });
     // x: opacity, y: per-particle texture offset.
     const fade = attribute<'vec2'>('fade', 'vec2');
-    const round = smoothstep(0.5, 0.08, uv().distance(vec2(0.5)));
+    const round = smoothstep(0.08, 0.5, uv().distance(vec2(0.5))).oneMinus();
     const wisps = smoothstep(0.1, 0.6, texture(noise, uv().mul(0.3).add(fade.y)).r);
     material.opacityNode = round.mul(wisps).mul(fade.x);
     // Light every puff from above, whichever way it faces.
@@ -78,7 +85,7 @@ export class Dust {
     this.next = 0;
   }
 
-  spawn(surface: SurfaceId, position: Vector3, velocity: Vector3): void {
+  spawn(surface: PuffKind, position: Vector3, velocity: Vector3): void {
     let p = this.particles[this.next];
     if (!p) {
       p = { look: LOOKS[surface], age: 0, spin: 0, position: new Vector3(), velocity: new Vector3() };

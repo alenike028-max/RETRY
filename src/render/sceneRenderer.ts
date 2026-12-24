@@ -1,32 +1,44 @@
-import { color, densityFogFactor, fog } from 'three/tsl';
+import { builtinAOContext, densityFogFactor, fog, mrt, normalView, pass, screenUV } from 'three/tsl';
 import {
   ACESFilmicToneMapping,
   DirectionalLight,
+  type Object3D,
   PCFShadowMap,
   PerspectiveCamera,
   PMREMGenerator,
+  RenderPipeline,
+  type RenderTarget,
   Scene,
   Vector3,
   WebGPURenderer,
 } from 'three/webgpu';
-import { SkyMesh } from 'three/addons/objects/SkyMesh.js';
+import { ao } from 'three/addons/tsl/display/GTAONode.js';
+import { bloom } from 'three/addons/tsl/display/BloomNode.js';
 import type { SurfaceId } from '../physics/surfaces';
 import type { Vehicle } from '../physics/vehicle';
-import type { TestTrack } from '../world/track';
-import type { Tree } from '../world/trees';
+import type { Quality } from '../state/profile';
+import type { Weather } from '../world/weather';
+import type { Stage } from '../world/stage';
+import { loadModel, loadTreeAtlas } from './assets';
 import type { CameraRig, CameraTarget } from './cameraRig';
-import { CarModel } from './carModel';
+import type { CarFrame, CarModel } from './carModel';
 import { Dust } from './dust';
-import { createForest } from './forest';
-import { createGround } from './ground';
-import { createNoiseTexture } from './noiseTexture';
+import { ENV, setBiome } from './environment';
+import { Landscape } from './landscape';
+import { LENS, lensOutput } from './lens';
+import { createNoiseTexture, createRoadTexture } from './noiseTexture';
+import { Precipitation } from './precipitation';
 import { SkidMarks } from './skidMarks';
-import { createSnowPoles } from './snowPoles';
+import { Sky, sunDirection } from './sky';
+import { Studio } from './studio';
 
-const SUN = new Vector3(0.62, 0.52, -0.42).normalize();
-const SHADOW_HALF = 65;
-const SHADOW_SIZE = 4096;
-const MAX_PIXEL_RATIO = 1.5;
+const SHADOW_HALF = 58;
+
+const QUALITY: Readonly<Record<Quality, { pixels: number; shadow: number; ao: boolean; glow: boolean; trees: number; grass: number }>> = {
+  low: { pixels: 0.85, shadow: 1024, ao: false, glow: false, trees: 40, grass: 0 },
+  medium: { pixels: 1.1, shadow: 2048, ao: false, glow: true, trees: 65, grass: 34 },
+  high: { pixels: 1.5, shadow: 4096, ao: true, glow: true, trees: 90, grass: 50 },
+};
 
 /** How readily each surface throws up dust or spray, and the slip where it starts. */
 const DUST_RATE: Readonly<Record<SurfaceId, { base: number; slip: number; from: number }>> = {
@@ -35,86 +47,157 @@ const DUST_RATE: Readonly<Record<SurfaceId, { base: number; slip: number; from: 
   mud: { base: 16, slip: 45, from: 0.5 },
   snow: { base: 16, slip: 34, from: 0.5 },
   grass: { base: 5, slip: 22, from: 0.8 },
+  sand: { base: 26, slip: 34, from: 0.5 },
+  water: { base: 70, slip: 10, from: 0.5 },
 };
 
-function createSky(sunDisc: boolean): SkyMesh {
-  const sky = new SkyMesh();
-  sky.scale.setScalar(3500);
-  sky.sunPosition.value.copy(SUN);
-  sky.cloudCoverage.value = 0.42;
-  sky.showSunDisc.value = sunDisc;
-  return sky;
+/** Raises the vertical angle in narrow windows, so the sides of the view are not cut off. */
+function widen(fov: number, aspect: number): number {
+  const half = Math.tan((fov * Math.PI) / 360) * Math.max(1, 1.45 / aspect);
+  return Math.min(100, (Math.atan(half) * 360) / Math.PI);
+}
+
+export interface WorldFrame {
+  readonly vehicle: Vehicle;
+  readonly target: CameraTarget;
+  readonly rig: CameraRig;
+  readonly car: Omit<CarFrame, 'dt'>;
+  readonly dt: number;
 }
 
 export class SceneRenderer {
   readonly scene = new Scene();
-  readonly camera = new PerspectiveCamera(55, 1, 0.15, 6000);
+  readonly camera = new PerspectiveCamera(55, 1, 0.12, 6000);
+  readonly noise = createNoiseTexture();
+  readonly dust = new Dust(this.noise);
+  landscape!: Landscape;
+  studio!: Studio;
   private readonly renderer: WebGPURenderer;
-  private readonly sun = new DirectionalLight('#fff0db', 4.2);
-  private readonly car = new CarModel();
-  private readonly dust: Dust;
+  private readonly sun = new DirectionalLight('#ffffff', 1);
+  private readonly sky = new Sky(this.noise);
+  private readonly bakedSky = new Sky(this.noise, false);
+  private readonly rain = new Precipitation();
   private readonly skids = new SkidMarks(4);
+  private worldPipeline!: RenderPipeline;
+  private studioPipeline!: RenderPipeline;
+  private baker!: PMREMGenerator;
+  private environment: RenderTarget | null = null;
+  private bakeIn = 0;
+  private car: CarModel | null = null;
+  private weather: Weather | null = null;
+  private readonly sunAt = new Vector3(0, 1, 0);
   private readonly dustDebt = [0, 0, 0, 0];
   private readonly left = new Vector3();
   private readonly forward = new Vector3();
   private readonly tmp = new Vector3();
   private readonly spawnAt = new Vector3();
+  private quality: Quality = 'high';
 
-  constructor(container: HTMLElement, track: TestTrack, trees: readonly Tree[], forceWebGL: boolean) {
+  constructor(
+    private readonly container: HTMLElement,
+    forceWebGL: boolean,
+  ) {
     this.renderer = new WebGPURenderer({ antialias: true, forceWebGL, powerPreference: 'high-performance' });
     this.renderer.toneMapping = ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 0.6;
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = PCFShadowMap;
     container.append(this.renderer.domElement);
-
-    const noise = createNoiseTexture();
-    this.dust = new Dust(noise);
-    this.scene.fogNode = fog(color('#b4c4d2'), densityFogFactor(0.00085));
-    this.scene.add(
-      createSky(true),
-      createGround(track, noise),
-      createForest(trees),
-      createSnowPoles(track),
-      this.car.root,
-      this.skids.root,
-      this.dust.mesh,
-      this.sun,
-      this.sun.target,
-    );
-    this.setUpSun();
-    const resize = (): void => {
-      this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, MAX_PIXEL_RATIO));
-      this.renderer.setSize(window.innerWidth, window.innerHeight);
-      this.camera.aspect = window.innerWidth / Math.max(window.innerHeight, 1);
-      this.camera.updateProjectionMatrix();
-    };
-    resize();
-    window.addEventListener('resize', resize);
+    this.scene.fogNode = fog(ENV.fog, densityFogFactor(ENV.fogDensity));
   }
 
-  /** Starts the GPU backend and bakes sky lighting. Returns the backend in use. */
-  async init(): Promise<'WebGPU' | 'WebGL 2'> {
-    await this.renderer.init();
-    const skyScene = new Scene();
-    skyScene.add(createSky(false));
-    this.scene.environment = new PMREMGenerator(this.renderer).fromScene(skyScene, 0, 0.1, 6000).texture;
-    this.scene.environmentIntensity = 0.42;
+  /** Starts the GPU backend and loads shared assets. Returns the backend in use. */
+  async init(quality: Quality): Promise<'WebGPU' | 'WebGL 2'> {
+    const [, plants, atlas] = await Promise.all([this.renderer.init(), loadModel('plants.glb'), loadTreeAtlas()]);
+    this.baker = new PMREMGenerator(this.renderer);
+    this.landscape = new Landscape(this.noise, createRoadTexture(), plants, atlas);
+    this.studio = new Studio(this.renderer, this.noise);
+    this.scene.add(this.sky.root, this.landscape.root, this.skids.root, this.dust.mesh, this.rain.rain.mesh, this.rain.snow.mesh, this.sun, this.sun.target);
+    this.setQuality(quality);
+    window.addEventListener('resize', () => this.resize());
     return 'isWebGPUBackend' in this.renderer.backend ? 'WebGPU' : 'WebGL 2';
   }
 
-  /** Compiles shaders up front, so the first metres do not stutter. */
-  async warmUp(): Promise<void> {
-    await this.renderer.compileAsync(this.scene, this.camera);
+  setQuality(quality: Quality): void {
+    this.quality = quality;
+    const q = QUALITY[quality];
+    this.landscape.plants.treeRange = q.trees;
+    this.landscape.plants.grassRange = q.grass;
+    const { shadow } = this.sun;
+    this.sun.castShadow = true;
+    shadow.mapSize.set(q.shadow, q.shadow);
+    shadow.map?.dispose();
+    shadow.map = null;
+    shadow.camera.left = shadow.camera.bottom = -SHADOW_HALF;
+    shadow.camera.right = shadow.camera.top = SHADOW_HALF;
+    shadow.camera.near = 1;
+    shadow.camera.far = 340;
+    shadow.bias = -0.0004;
+    shadow.normalBias = 0.035;
+
+    const world = pass(this.scene, this.camera);
+    if (q.ao) {
+      const before = pass(this.scene, this.camera, { samples: 1 });
+      before.transparent = false;
+      before.setMRT(mrt({ output: normalView }));
+      const shade = ao(before.getTextureNode('depth'), before.getTextureNode(), this.camera);
+      shade.resolutionScale = 0.5;
+      shade.radius.value = 0.7;
+      world.contextNode = builtinAOContext(shade.getTextureNode().sample(screenUV).r);
+    }
+    this.worldPipeline = new RenderPipeline(this.renderer, lensOutput(world, this.noise, q.glow));
+    const studio = pass(this.studio.scene, this.studio.camera).getTextureNode();
+    this.studioPipeline = new RenderPipeline(this.renderer, q.glow ? studio.add(bloom(studio, 0.3, 0.5, 1)) : studio);
+    this.resize();
   }
 
   loop(frame: (timeMs: number) => void): void {
     void this.renderer.setAnimationLoop(frame);
   }
 
+  setStage(stage: Stage): void {
+    setBiome(stage.spec.biome);
+    this.landscape.setStage(stage);
+  }
+
+  setCar(car: CarModel): void {
+    if (this.car) this.scene.remove(this.car.root);
+    this.car = car;
+    this.scene.add(car.root);
+  }
+
+  add(object: Object3D): void {
+    this.scene.add(object);
+  }
+
+  remove(object: Object3D): void {
+    this.scene.remove(object);
+  }
+
+  /** Sets light, fog, and surfaces. `lyingSnow` is how much of the land is white. */
+  applyWeather(w: Weather, lyingSnow: number, now: boolean): void {
+    this.weather = w;
+    const night = Math.min(1, Math.max(0, (0.32 - w.ambient) / 0.16));
+    ENV.wet.value = w.wet;
+    ENV.snow.value = lyingSnow;
+    ENV.fog.value.set(...w.fogColor);
+    ENV.fogDensity.value = w.fog;
+    this.sun.color.setRGB(...w.sunColor);
+    this.sun.intensity = w.sunPower;
+    sunDirection(w, this.sunAt);
+    this.scene.environmentIntensity = w.ambient;
+    this.renderer.toneMappingExposure = w.exposure;
+    this.sky.apply(w, night);
+    if (now) this.bake();
+  }
+
   /** Clears effects tied to the old position after a teleport. */
   teleported(): void {
     this.skids.lift();
+    this.dust.clear();
+  }
+
+  clearMarks(): void {
+    this.skids.clear();
     this.dust.clear();
   }
 
@@ -124,35 +207,68 @@ export class SceneRenderer {
     this.skids.update(vehicle.wheels, this.left, vehicle.speed);
   }
 
-  render(vehicle: Vehicle, target: CameraTarget, rig: CameraRig, dt: number, ahead: number, braking: boolean): void {
-    this.car.root.position.copy(target.position);
-    this.car.root.quaternion.copy(target.rotation);
-    this.car.update(vehicle.wheels, braking, ahead);
-
+  renderWorld({ vehicle, target, rig, car, dt }: WorldFrame, blending: boolean): void {
+    if (this.car) {
+      this.car.root.position.copy(target.position);
+      this.car.root.quaternion.copy(target.rotation);
+      this.car.update({ ...car, dt });
+    }
     this.camera.position.copy(rig.position);
     this.camera.quaternion.copy(rig.rotation);
-    if (Math.abs(this.camera.fov - rig.fov) > 0.01) {
-      this.camera.fov = rig.fov;
+    const fov = widen(rig.fov, this.camera.aspect);
+    if (Math.abs(this.camera.fov - fov) > 0.01) {
+      this.camera.fov = fov;
       this.camera.updateProjectionMatrix();
     }
+    ENV.shelter.value = rig.view === 'cockpit' ? 2.1 : 0.4;
+    this.sky.follow(this.camera.position);
+    this.landscape.update(this.camera.position);
+    const w = this.weather;
+    if (w) this.rain.update(w.rain, w.snow, target.velocity);
     if (dt > 0) {
+      ENV.clock.value += dt;
+      LENS.time.value += dt;
       this.throwDust(vehicle, target, dt);
       this.dust.update(dt, this.camera);
+      this.bakeIn -= dt;
+      if (blending && this.bakeIn <= 0) this.bake();
     }
     this.followSun(target.position);
-    this.renderer.render(this.scene, this.camera);
+    this.worldPipeline.render();
   }
 
-  private setUpSun(): void {
-    const { shadow } = this.sun;
-    this.sun.castShadow = true;
-    shadow.mapSize.set(SHADOW_SIZE, SHADOW_SIZE);
-    shadow.camera.left = shadow.camera.bottom = -SHADOW_HALF;
-    shadow.camera.right = shadow.camera.top = SHADOW_HALF;
-    shadow.camera.near = 1;
-    shadow.camera.far = 320;
-    shadow.bias = -0.0004;
-    shadow.normalBias = 0.03;
+  renderStudio(dt: number, drag: number): void {
+    const exposure = this.renderer.toneMappingExposure;
+    this.renderer.toneMappingExposure = 0.85;
+    this.studio.update(dt, drag);
+    this.studioPipeline.render();
+    this.renderer.toneMappingExposure = exposure;
+  }
+
+  private resize(): void {
+    const { clientWidth, clientHeight } = this.container;
+    const [w, h] = [clientWidth || window.innerWidth, Math.max(1, clientHeight || window.innerHeight)];
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2) * Math.min(1, QUALITY[this.quality].pixels / Math.min(window.devicePixelRatio, 2)));
+    this.renderer.setSize(w, h);
+    this.studio.camera.fov = widen(33, w / h);
+    for (const camera of [this.camera, this.studio.camera]) {
+      camera.aspect = w / h;
+      camera.updateProjectionMatrix();
+    }
+  }
+
+  /** Reflections come from a picture of the sky, refreshed as the weather changes. */
+  private bake(): void {
+    const w = this.weather;
+    if (!w) return;
+    this.bakeIn = 1.5;
+    const scene = new Scene();
+    this.bakedSky.apply(w, Math.min(1, Math.max(0, (0.32 - w.ambient) / 0.16)));
+    scene.add(this.bakedSky.root);
+    const old = this.environment;
+    this.environment = this.baker.fromScene(scene, 0, 0.1, 6000);
+    this.scene.environment = this.environment.texture;
+    old?.dispose();
   }
 
   /** Keeps the shadow area ahead of the camera, moving in coarse steps so edges do not crawl. */
@@ -162,27 +278,34 @@ export class SceneRenderer {
     const step = 4;
     this.tmp.set(Math.round(this.tmp.x / step) * step, Math.round(this.tmp.y / step) * step, Math.round(this.tmp.z / step) * step);
     this.sun.target.position.copy(this.tmp);
-    this.sun.position.copy(this.tmp).addScaledVector(SUN, 170);
+    this.sun.position.copy(this.tmp).addScaledVector(this.sunAt, 180);
   }
 
   private throwDust(vehicle: Vehicle, target: CameraTarget, dt: number): void {
     const speed = target.velocity.length();
+    const wet = ENV.wet.value;
     this.forward.set(0, 0, 1).applyQuaternion(target.rotation);
     vehicle.wheels.forEach((wheel, i) => {
+      // Rain lays the dust and turns it into spray.
+      const dusty = wheel.surface === 'gravel' || wheel.surface === 'sand' || wheel.surface === 'asphalt';
+      const kind = dusty && wet > 0.4 ? 'water' : wheel.surface;
       const rate = DUST_RATE[wheel.surface];
       const slide = Math.min(Math.max(wheel.slip - rate.from, 0), 2);
       const moving = Math.min((speed + Math.abs(wheel.spin) * 0.1) / 12, 1);
-      const amount = wheel.grounded ? (rate.base * Math.min(speed / 25, 1) + rate.slip * slide) * moving : 0;
+      const spray = dusty ? wet * 16 : 0;
+      let amount = wheel.grounded ? ((rate.base + spray) * Math.min(speed / 25, 1) + rate.slip * slide) * moving : 0;
+      if (!wheel.attached) amount = wheel.grounded && speed > 2 ? 60 : 0;
       let debt = (this.dustDebt[i] ?? 0) + amount * dt;
       for (; debt >= 1; debt--) {
         this.spawnAt.copy(wheel.contact);
         this.spawnAt.y += 0.12;
         this.tmp.copy(target.velocity).multiplyScalar(0.45);
         this.tmp.addScaledVector(this.forward, -Math.sign(wheel.spin) * slide * 1.5);
-        this.tmp.x += (Math.random() - 0.5) * 1.6;
-        this.tmp.y += 0.5 + Math.random() * (wheel.surface === 'mud' ? 3 : 1.1);
-        this.tmp.z += (Math.random() - 0.5) * 1.6;
-        this.dust.spawn(wheel.surface, this.spawnAt, this.tmp);
+        const wide = wheel.surface === 'water' ? 6 : 1.6;
+        this.tmp.x += (Math.random() - 0.5) * wide;
+        this.tmp.y += 0.5 + Math.random() * (wheel.surface === 'mud' ? 3 : wheel.surface === 'water' ? 4.5 : 1.1);
+        this.tmp.z += (Math.random() - 0.5) * wide;
+        this.dust.spawn(!wheel.attached && wheel.surface === 'asphalt' ? 'spark' : kind, this.spawnAt, this.tmp);
       }
       this.dustDebt[i] = debt;
     });

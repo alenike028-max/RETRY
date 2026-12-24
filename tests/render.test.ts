@@ -2,8 +2,6 @@ import { Quaternion, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { CameraRig, type CameraTarget } from '../src/render/cameraRig';
 import { SkidTrail } from '../src/render/skidTrail';
-import { placeTrees } from '../src/world/trees';
-import { TestTrack, WORLD_HALF } from '../src/world/track';
 
 const flatGround = { heightAt: () => 0 };
 const Y = new Vector3(0, 1, 0);
@@ -65,21 +63,6 @@ describe('camera rig', () => {
     const slow = rig.fov;
     rig.snap(target(0, 45));
     expect(rig.fov).toBeGreaterThan(slow + 5);
-  });
-});
-
-describe('trees', () => {
-  const track = new TestTrack();
-  const trees = placeTrees(track);
-
-  it('leaves the road and its verge clear', () => {
-    const near = trees.filter((t) => Math.max(Math.abs(t.x), Math.abs(t.z)) < WORLD_HALF);
-    expect(near.length).toBeGreaterThan(1500);
-    expect(Math.min(...near.map((t) => track.road(t.x, t.z).distance))).toBeGreaterThan(8);
-  });
-
-  it('is the same every time', () => {
-    expect(placeTrees(track).slice(0, 50)).toEqual(trees.slice(0, 50));
   });
 });
 

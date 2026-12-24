@@ -10,6 +10,7 @@ import bmesh
 import bpy
 from common import args, bake, export, join, load, shrink_images
 from mathutils import Matrix, Vector
+from rename_poses import rename_poses
 
 SCALE = 0.89
 BONES = {
@@ -165,6 +166,7 @@ def main():
     print("DRIVER", len(body.data.polygons))
     shrink_images(1024)
     export(out, [body, rig], export_animation_mode="NLA_TRACKS", export_force_sampling=False, export_optimize_animation_size=False)
+    rename_poses(out)
 
 
 main()

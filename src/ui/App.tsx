@@ -3,6 +3,7 @@ import type { Game } from '../game/game';
 import { useGameStore } from '../state/store';
 import { OPEN_WORLD, STAGES } from '../world/stages';
 import { GameContext, useGame, useText } from './context';
+import { CreditsPanel } from './Credits';
 import { formatTime } from './format';
 import { Garage } from './Garage';
 import { Hud } from './Hud';
@@ -21,6 +22,7 @@ export function App({ game }: { game: Game | null }) {
       <Screen />
       {panel === 'controls' && <ControlsPanel />}
       {panel === 'graphics' && <GraphicsPanel />}
+      {panel === 'credits' && <CreditsPanel />}
     </GameContext>
   );
 }
@@ -87,6 +89,9 @@ function Title() {
             </button>
             <button type="button" onClick={() => game?.openGarage('cars')}>
               {text.gameMode}
+            </button>
+            <button type="button" onClick={() => game?.openPanel('credits')}>
+              {text.credits}
             </button>
           </nav>
           <button type="button" className="next-stage" onClick={() => game?.openGarage('stages')}>

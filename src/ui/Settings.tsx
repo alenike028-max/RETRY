@@ -30,7 +30,7 @@ export function Choice<T extends string>({ label, options, value, onChange }: {
 }
 
 /** Dialog in the middle of the screen. */
-function Sheet({ title, children }: { title: string; children: ReactNode }) {
+export function Sheet({ title, children }: { title: string; children: ReactNode }) {
   const text = useText();
   const game = useGame();
   return (

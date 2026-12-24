@@ -32,7 +32,7 @@ const KEY = 'retry.profile';
 export function defaultProfile(browserLanguage: string): Profile {
   return {
     language: detectLanguage(browserLanguage),
-    car: 'rx20',
+    car: 'yfour',
     setups: { rx20: STOCK_SETUP, yfour: STOCK_SETUP, retry4: STOCK_SETUP },
     stage: STAGES[0]?.id ?? OPEN_WORLD.id,
     weather: 'sun',

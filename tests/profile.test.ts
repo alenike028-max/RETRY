@@ -7,12 +7,12 @@ import { STAGES } from '../src/world/stages';
 
 describe('saved profile', () => {
   it('starts with the first car, and follows the browser language', () => {
-    expect(defaultProfile('it-IT')).toMatchObject({ car: 'rx20', language: 'it' });
+    expect(defaultProfile('it-IT')).toMatchObject({ car: 'yfour', language: 'it' });
     expect(defaultProfile('de')).toMatchObject({ language: 'en' });
   });
 
   it('survives a round trip', () => {
-    const saved = { ...defaultProfile('it'), car: 'yfour' as const, weather: 'rain' as const, volume: 0.2, bests: { 'lupo:sun': 201.5 } };
+    const saved = { ...defaultProfile('it'), car: 'rx20' as const, weather: 'rain' as const, volume: 0.2, bests: { 'lupo:sun': 201.5 } };
     expect(parseProfile(JSON.stringify(saved), 'en')).toEqual(saved);
   });
 
@@ -20,7 +20,7 @@ describe('saved profile', () => {
     'falls back to safe values for %s',
     (text) => {
       const p = parseProfile(text, 'it');
-      expect(p.car).toBe('rx20');
+      expect(p.car).toBe('yfour');
       expect(p.volume).toBeLessThanOrEqual(1);
       expect(p.setups.rx20.levels.engine).toBeLessThanOrEqual(3);
       expect(p.setups.rx20.paint).toBeNull();

@@ -33,14 +33,17 @@ Done:
 - Vehicle physics, five surfaces, Arcade and Simcade assists, automatic and manual gearbox.
 - Closed test circuit with one sector per surface, terrain heights, terrain collider.
 - Headless tests, including a scripted driver completing a lap in both modes.
+- Input: progressive keyboard steering, standard-layout gamepads (deadzone, sensitivity, rumble). Settings live in `DEFAULT_PAD_SETTINGS` until the milestone 4 menu.
+- Game loop: fixed 240 Hz step, interpolation, pause (also on focus loss), reset to road, automatic recovery after a rollover or on leaving the map.
+- Rendering: terrain, road, conifers with trunk colliders, sky, sun shadows, placeholder car built in code, dust, tyre marks.
+- Cameras: chase and hood.
+- Minimal HUD in IT/EN, start and pause screen, keys 1-4 to jump to each surface.
+- `?renderer=webgl` forces the WebGL 2 fallback. Both backends run.
 
-Not started. `src/main.tsx` does not exist yet, so `npm run dev` shows a blank page and `npm run build` fails:
+Waiting for the user to drive it and approve the handling. Rumble and gamepads have unit tests only: nobody has tried a physical controller yet.
 
-- [ ] Input: keyboard with smoothed steering, Gamepad API (Xbox, PlayStation), deadzone, sensitivity, rumble (Chromium only)
-- [ ] Game loop: fixed 240 Hz step, interpolation, pause, reset to road
-- [ ] Rendering: terrain, road, conifers, sky, shadows, placeholder car, dust, skid marks
-- [ ] Cameras: chase and hood
-- [ ] Minimal HUD in IT/EN, plus shortcuts to jump to each surface sector
+To do:
+
 - [ ] In-game benchmark comparing WebGPU and WebGL2
 - [ ] README with installation, Vercel steps, `docs/ASSETS.md`
 - [ ] Licence: ask the user (MIT is the suggestion for code)

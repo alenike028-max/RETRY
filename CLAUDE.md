@@ -32,7 +32,11 @@ The full original brief is in `docs/BRIEF.md`.
   - `assists.ts` holds the only differences between Arcade and Simcade.
 - `src/world/`: test circuit, noise, Rapier world. `TestTrack` implements the `Ground` interface used by the wheels.
 - `tests/`: headless simulations. Extend these when tuning handling.
-- Planned: `src/input`, `src/render`, `src/ui`, `src/state`, `src/game`.
+- `src/input/`: keyboard and gamepad, merged into one `DriveInput`. One-shot commands are `Action`s.
+- `src/game/`: `Game` owns the loop and wires physics, input, rendering, and the store together.
+- `src/render/`: Three.js scene through `three/webgpu` and TSL. `CameraRig` and `SkidTrail` have no GPU code, so they are unit tested.
+- `src/state/store.ts`: what the interface shows. The game writes it, React reads it.
+- `src/ui/`: React HUD and menus. All text is in `i18n.ts`, in Italian and English.
 
 ## Conventions
 

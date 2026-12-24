@@ -1,19 +1,6 @@
 import type { DrivingMode } from '../physics/assists';
 import type { DriveInput } from '../physics/vehicle';
-
-type Control = 'left' | 'right' | 'throttle' | 'brake' | 'handbrake';
-
-const CONTROLS: Readonly<Record<string, Control>> = {
-  KeyA: 'left',
-  ArrowLeft: 'left',
-  KeyD: 'right',
-  ArrowRight: 'right',
-  KeyW: 'throttle',
-  ArrowUp: 'throttle',
-  KeyS: 'brake',
-  ArrowDown: 'brake',
-  Space: 'handbrake',
-};
+import { type Bindings, type Control, CONTROLS, DEFAULT_BINDINGS } from './bindings';
 
 /** Steering travel per second while a key is held, at standstill. */
 const STEER_RATE: Readonly<Record<DrivingMode, number>> = { arcade: 3, simcade: 3.6 };
@@ -28,12 +15,13 @@ function approach(value: number, target: number, step: number): number {
 /** Turns on/off keys into progressive steering and pedals. */
 export class KeyboardDriver {
   readonly drive: DriveInput = { steer: 0, throttle: 0, brake: 0, handbrake: 0 };
+  bindings: Bindings = DEFAULT_BINDINGS;
   private readonly down = new Set<string>();
   private travel = 0;
 
   /** Returns false when the key is not a driving control. */
   setKey(code: string, pressed: boolean): boolean {
-    if (!(code in CONTROLS)) return false;
+    if (!CONTROLS.some((c) => this.bindings[c].includes(code))) return false;
     if (pressed) this.down.add(code);
     else this.down.delete(code);
     return true;
@@ -63,7 +51,6 @@ export class KeyboardDriver {
   }
 
   private held(control: Control): number {
-    for (const code of this.down) if (CONTROLS[code] === control) return 1;
-    return 0;
+    return this.bindings[control].some((code) => this.down.has(code)) ? 1 : 0;
   }
 }

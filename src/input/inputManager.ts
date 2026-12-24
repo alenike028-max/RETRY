@@ -1,6 +1,7 @@
 import type { DrivingMode } from '../physics/assists';
 import type { DriveInput } from '../physics/vehicle';
-import { type Action, KEY_ACTIONS } from './actions';
+import type { Action } from './actions';
+import { type Bindings, CONTROLS, findBinding } from './bindings';
 import { DEFAULT_PAD_SETTINGS, PadReader, type PadSettings } from './gamepad';
 import { KeyboardDriver } from './keyboard';
 import { mergeDrive } from './merge';
@@ -16,17 +17,42 @@ export class InputManager {
   private padDrive: DriveInput = { steer: 0, throttle: 0, brake: 0, handbrake: 0 };
   private lastRumble = 0;
 
+  /** When set, the next key goes here instead of the game. Used to change controls. */
+  capture: ((code: string) => void) | null = null;
+
   constructor(private readonly onAction: (action: Action) => void) {
     window.addEventListener('keydown', (e) => {
+      if (this.capture) {
+        e.preventDefault();
+        e.stopPropagation();
+        this.capture(e.code);
+        return;
+      }
       if (e.ctrlKey || e.metaKey || e.altKey) return;
-      const action = KEY_ACTIONS[e.code];
-      // Enter on a focused button must stay a click.
-      if (action === 'confirm' && e.target instanceof HTMLButtonElement) return;
+      const action = this.actionFor(e.code);
+      // Focused buttons and sliders keep their own keys.
+      const onControl = e.target instanceof HTMLButtonElement || e.target instanceof HTMLInputElement;
+      if (onControl && action !== 'pause' && !this.driving) return;
       if (this.keyboard.setKey(e.code, true) || action) e.preventDefault();
       if (action && !e.repeat) this.onAction(action);
     });
     window.addEventListener('keyup', (e) => this.keyboard.setKey(e.code, false));
     window.addEventListener('blur', () => this.keyboard.releaseAll());
+  }
+
+  /** True while the car takes input, so stray focus on a button cannot swallow keys. */
+  driving = false;
+
+  setBindings(bindings: Bindings): void {
+    this.keyboard.releaseAll();
+    this.keyboard.bindings = bindings;
+  }
+
+  private actionFor(code: string): Action | undefined {
+    if (code === 'Escape') return 'pause';
+    if (code === 'Enter') return 'confirm';
+    const id = findBinding(this.keyboard.bindings, code);
+    return id && !(CONTROLS as readonly string[]).includes(id) ? (id as Action) : undefined;
   }
 
   get padConnected(): boolean {

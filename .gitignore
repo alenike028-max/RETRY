@@ -11,6 +11,3 @@ coverage/
 Thumbs.db
 *.blend1
 *.blend2
-
-# Models that may not be redistributed
-public/models/local/

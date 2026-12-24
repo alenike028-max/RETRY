@@ -42,7 +42,7 @@ Done:
 - Rain, snow, mud, and water on the lens, with wipers in the cockpit view.
 - Synthesised sound.
 
-Cars and driver supplied by the user stay local. See `ASSETS.md`. The published game shows stand-ins.
+The game is live at https://retry-peach.vercel.app and updates on every push to `main`. The user chose to publish the supplied cars and driver. See `ASSETS.md`.
 
 To do:
 
@@ -50,8 +50,7 @@ To do:
 - [ ] A physical gamepad and rumble have never been tried
 - [ ] In-game benchmark comparing WebGPU and WebGL2
 - [ ] Licence: ask the user (MIT is the suggestion for code)
-- [ ] Fictional cars and an unbranded driver that can be published
-- [ ] Vercel: turn on Git LFS in the project settings, or models will not load
+- [ ] Fictional cars and an unbranded driver to replace the branded ones
 
 ## Measured handling (flat ground, 0-100 km/h)
 

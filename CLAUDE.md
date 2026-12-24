@@ -12,7 +12,7 @@ The full original brief is in `docs/BRIEF.md`.
 - Commits must be authored with the user's own name and email. Check `git config user.name` and `git config user.email` before the first commit. If either is missing or is not the user's, ask. Never invent an identity.
 - Run `npm run check` (lint, tests, typecheck, build) before every commit.
 - Report problems and limits immediately. Give honest opinions, including when they contradict the user's idea.
-- Respect licences: no real car brands, recognisable real car designs, or protected music. Record every third-party asset with source, author, and licence in `docs/ASSETS.md`.
+- Respect licences: apart from the two cars and the driver that the user chose to publish on 2026-12-25 (see `docs/ASSETS.md`), no real car brands, recognisable real car designs, or protected music. Record every third-party asset with source, author, and licence in `docs/ASSETS.md`.
 - Free assets only.
 - Do all Blender work yourself; do not ask the user to model. Blender needs to be open with its MCP add-on server running.
 - Do not add the game to the user's portfolio until the user asks.
@@ -40,7 +40,8 @@ The full original brief is in `docs/BRIEF.md`.
 - `src/audio/`: synthesised sounds and the co-driver's voice.
 - `src/state/`: `store.ts` is what the interface shows; the game writes it, React reads it. `profile.ts` is what is saved in the browser.
 - `src/ui/`: React HUD and menus. All text is in `i18n.ts` and `notes.ts`, in Italian and English.
-- `public/models/local/` is ignored by Git. Never commit or publish it. The game must work without it.
+- `public/models/`: third-party models. The game must work if a car or the driver is missing.
+- `src/ui/Credits.tsx`: the author and the credits required by the model licences. Keep it in step with `docs/ASSETS.md`.
 - `tests/`: headless simulations. Extend these when tuning handling.
 - `tools/blender/`: scripts that convert downloaded models.
 

@@ -87,11 +87,11 @@ export class Game {
     const forceWebGL = new URLSearchParams(window.location.search).get('renderer') === 'webgl';
     const view = new SceneRenderer(container, forceWebGL);
     const { profile } = get();
-    const [backend] = await Promise.all([view.init(profile.quality), initPhysics(), loadModel('local/driver.glb')]);
+    const [backend] = await Promise.all([view.init(profile.quality), initPhysics(), loadModel('driver.glb')]);
     const game = new Game(view);
     set({ backend });
     game.applyProfile(profile);
-    game.marshal = new Person(await loadModel('local/driver.glb'));
+    game.marshal = new Person(await loadModel('driver.glb'));
     view.add(game.marshal.root);
     view.add(game.startGate.root);
     view.add(game.finishGate.root);
@@ -300,7 +300,7 @@ export class Game {
 
   private async createCar(profile: Profile): Promise<CarModel> {
     const spec = carById(profile.car);
-    const [model, person] = await Promise.all([spec.model ? loadModel(spec.model) : null, loadModel('local/driver.glb')]);
+    const [model, person] = await Promise.all([spec.model ? loadModel(spec.model) : null, loadModel('driver.glb')]);
     const car = new CarModel(spec, model, person, this.view.noise);
     if (!car.ready && !get().missing.includes(spec.id)) set({ missing: [...get().missing, spec.id] });
     car.apply(profile.setups[profile.car]);

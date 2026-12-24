@@ -28,14 +28,14 @@ export interface CarSpec {
 
 export const CARS: readonly CarSpec[] = [
   {
-    id: 'rx20', name: 'RX-20 Rally', model: 'local/i20.glb', base: [0.15, 0.32, 0.5],
-    tune: { power: 1, brake: 1, grip: 1, mass: 1, spring: 1 }, power: 380,
-    eye: [0.35, 0.51, -0.24], hips: [0.36, -0.12, -0.42],
-  },
-  {
-    id: 'yfour', name: 'Y-Four Rally', model: 'local/yaris.glb', base: [0.76, 0.76, 0.76], spread: 0.33,
+    id: 'yfour', name: 'Y-Four Rally', model: 'yaris.glb', base: [0.76, 0.76, 0.76], spread: 0.33,
     tune: { power: 1.12, brake: 1.04, grip: 0.99, mass: 1.02, spring: 1.05 }, power: 425,
     eye: [0.33, 0.65, -0.2], hips: [0.34, -0.14, -0.42],
+  },
+  {
+    id: 'rx20', name: 'RX-20 Rally', model: 'i20.glb', base: [0.15, 0.32, 0.5],
+    tune: { power: 1, brake: 1, grip: 1, mass: 1, spring: 1 }, power: 380,
+    eye: [0.35, 0.51, -0.24], hips: [0.36, -0.12, -0.42],
   },
   {
     id: 'retry4', name: 'RETRY 4', tune: { power: 0.88, brake: 0.96, grip: 1.03, mass: 0.92, spring: 0.95 }, power: 335,

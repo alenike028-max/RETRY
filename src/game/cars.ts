@@ -1,0 +1,107 @@
+import type { Tune } from '../physics/vehicle';
+
+export type CarId = 'rx20' | 'yfour' | 'retry4';
+export type UpgradeId = 'engine' | 'brakes' | 'tyres' | 'suspension' | 'weight';
+export type RimStyle = 'original' | 'five' | 'multi' | 'disc';
+
+export const UPGRADES: readonly UpgradeId[] = ['engine', 'brakes', 'tyres', 'suspension', 'weight'];
+export const RIM_STYLES: readonly RimStyle[] = ['original', 'five', 'multi', 'disc'];
+export const MAX_LEVEL = 3;
+
+type Point = readonly [x: number, y: number, z: number];
+
+export interface CarSpec {
+  readonly id: CarId;
+  readonly name: string;
+  /** File under `public/models/`. Cars without one are built from code. */
+  readonly model?: string;
+  /** Livery colour that the paint shop replaces, as linear RGB. */
+  readonly base?: Point;
+  /** How far a texture colour may be from `base` and still be repainted. */
+  readonly spread?: number;
+  readonly tune: Tune;
+  readonly power: number;
+  /** Driver's eye and hips in the vehicle frame. The co-driver mirrors the hips. */
+  readonly eye: Point;
+  readonly hips: Point;
+}
+
+export const CARS: readonly CarSpec[] = [
+  {
+    id: 'rx20', name: 'RX-20 Rally', model: 'local/i20.glb', base: [0.15, 0.32, 0.5],
+    tune: { power: 1, brake: 1, grip: 1, mass: 1, spring: 1 }, power: 380,
+    eye: [0.35, 0.51, -0.24], hips: [0.36, -0.12, -0.42],
+  },
+  {
+    id: 'yfour', name: 'Y-Four Rally', model: 'local/yaris.glb', base: [0.76, 0.76, 0.76], spread: 0.33,
+    tune: { power: 1.12, brake: 1.04, grip: 0.99, mass: 1.02, spring: 1.05 }, power: 425,
+    eye: [0.33, 0.65, -0.2], hips: [0.34, -0.14, -0.42],
+  },
+  {
+    id: 'retry4', name: 'RETRY 4', tune: { power: 0.88, brake: 0.96, grip: 1.03, mass: 0.92, spring: 0.95 }, power: 335,
+    eye: [0.36, 0.72, -0.05], hips: [0.36, -0.1, -0.4],
+  },
+];
+
+export interface CarSetup {
+  /** CSS colour, or null for the original livery. */
+  readonly paint: string | null;
+  readonly rims: RimStyle;
+  readonly rimColor: string;
+  readonly levels: Readonly<Record<UpgradeId, number>>;
+}
+
+export const STOCK_SETUP: CarSetup = {
+  paint: null,
+  rims: 'original',
+  rimColor: '#d5d3cc',
+  levels: { engine: 0, brakes: 0, tyres: 0, suspension: 0, weight: 0 },
+};
+
+export const PAINTS = ['#c4161c', '#ff5a2b', '#f2b705', '#1f7a4d', '#1457c8', '#5b2a86', '#e9e7e1', '#17191c'] as const;
+export const RIM_COLORS = ['#d5d3cc', '#17181a', '#b98a2f', '#c4161c', '#ffffff', '#1457c8'] as const;
+
+export function carById(id: CarId): CarSpec {
+  const car = CARS.find((c) => c.id === id) ?? CARS[0];
+  if (!car) throw new Error('No cars');
+  return car;
+}
+
+/** Car and upgrades combined into physics multipliers. */
+export function tuneFor(car: CarSpec, setup: CarSetup): Tune {
+  const { tune } = car;
+  const { engine, brakes, tyres, suspension, weight } = setup.levels;
+  return {
+    power: tune.power * (1 + 0.07 * engine),
+    brake: tune.brake * (1 + 0.08 * brakes),
+    grip: tune.grip * (1 + 0.035 * tyres + 0.01 * suspension),
+    spring: tune.spring * (1 + 0.09 * suspension),
+    mass: tune.mass * (1 - 0.03 * weight),
+  };
+}
+
+export interface CarStats {
+  readonly power: number;
+  readonly weight: number;
+  readonly topSpeed: number;
+  /** Bars, 0..1. */
+  readonly speed: number;
+  readonly acceleration: number;
+  readonly braking: number;
+  readonly handling: number;
+}
+
+export function statsFor(car: CarSpec, setup: CarSetup): CarStats {
+  const t = tuneFor(car, setup);
+  const bar = (v: number, lo: number, hi: number): number => Math.min(1, Math.max(0.05, (v - lo) / (hi - lo)));
+  const topSpeed = Math.round(188 * Math.min(1.12, t.power ** 0.25));
+  return {
+    power: Math.round((car.power * t.power) / car.tune.power),
+    weight: Math.round(1280 * t.mass),
+    topSpeed,
+    speed: bar(topSpeed, 165, 212),
+    acceleration: bar(t.power / t.mass, 0.7, 1.55),
+    braking: bar((t.brake * t.grip) / t.mass, 0.75, 1.6),
+    handling: bar((t.grip * t.spring ** 0.25) / t.mass ** 0.5, 0.9, 1.32),
+  };
+}

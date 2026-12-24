@@ -1,238 +1,634 @@
-import { Vector3 } from 'three';
+import { Quaternion, Vector3 } from 'three';
+import { CoDriverVoice } from '../audio/codriver';
+import { GameAudio } from '../audio/gameAudio';
 import type { Action } from '../input/actions';
+import { type BindingId, DEFAULT_BINDINGS, rebind } from '../input/bindings';
 import { InputManager } from '../input/inputManager';
+import type { DamageEvent } from '../physics/damage';
 import { SURFACES } from '../physics/surfaces';
-import { type DriveInput, Vehicle } from '../physics/vehicle';
-import { CameraRig, type CameraTarget } from '../render/cameraRig';
+import type { DriveInput } from '../physics/vehicle';
+import { loadModel } from '../render/assets';
+import { CameraRig } from '../render/cameraRig';
+import { CarModel } from '../render/carModel';
+import { LEG_LENGTH, Person } from '../render/crew';
+import { LENS } from '../render/lens';
+import { Gantry } from '../render/props';
 import { SceneRenderer } from '../render/sceneRenderer';
-import { useGameStore } from '../state/store';
-import { addTerrainCollider, createWorld, initPhysics, PHYSICS_DT, RAPIER } from '../world/physicsWorld';
-import { TestTrack, WORLD_HALF } from '../world/track';
-import { addTreeColliders, placeTrees } from '../world/trees';
+import type { Profile } from '../state/profile';
+import { type GarageTab, type Notice, type Panel, updateProfile, useGameStore } from '../state/store';
+import { noteText } from '../ui/notes';
+import { initPhysics, PHYSICS_DT } from '../world/physicsWorld';
+import { Stage } from '../world/stage';
+import { OPEN_WORLD, STAGES } from '../world/stages';
+import { WEATHER_IDS, type WeatherId } from '../world/weather';
+import { bestKey } from './bestKey';
+import { carById, type CarId, type CarSetup } from './cars';
 import { FixedStepper } from './fixedStepper';
-import { PoseBuffer } from './poseBuffer';
+import { drawMap, healthOf } from './readout';
+import { Session } from './session';
 
 const HUD_INTERVAL = 1 / 30;
 /** Seconds on the roof or side before the car is put back on the road. */
 const ROLLOVER_DELAY = 2.5;
-const TERRAIN_CELLS = 340;
+const RESET_PENALTY = 5;
+const IDLE: DriveInput = { steer: 0, throttle: 0, brake: 0, handbrake: 0 };
+const SURFACE_MUD: Readonly<Record<string, number>> = { mud: 0.3, water: 0.35, gravel: 0.012, sand: 0.01, grass: 0.02 };
 
-type Pose = Readonly<{ x: number; z: number; heading: number }>;
+const get = useGameStore.getState;
+const set = useGameStore.setState;
 
 export class Game {
+  session: Session | null = null;
   private readonly stepper = new FixedStepper(PHYSICS_DT);
-  private readonly pose = new PoseBuffer();
-  private readonly velocity = new Vector3();
-  private readonly target: CameraTarget = {
-    position: this.pose.position,
-    rotation: this.pose.rotation,
-    velocity: this.velocity,
-  };
   private readonly input = new InputManager((action) => this.act(action));
-  private readonly rig: CameraRig;
-  private drive: DriveInput = { steer: 0, throttle: 0, brake: 0, handbrake: 0 };
+  private readonly rig = new CameraRig({ heightAt: (x, z) => this.session?.stage.heightAt(x, z) ?? 0 });
+  private readonly audio = new GameAudio();
+  private readonly voice = new CoDriverVoice();
+  private marshal: Person | null = null;
+  private readonly startGate = new Gantry('RETRY', true);
+  private readonly finishGate = new Gantry('FINISH', false);
+  private garageCar: CarModel | null = null;
+  private garageFor = '';
+  private stale = false;
+  private building = false;
+  private drive: DriveInput = IDLE;
   private lastTime = 0;
   private hudTimer = 0;
   private overturnedFor = 0;
   private frames = 0;
   private fpsTimer = 0;
   private jolt = 0;
+  private clock = 0;
+  private noticeFor = 0;
+  private lights = false;
+  private wipersOn = false;
+  private wiperPhase = 0;
+  private mud = 0;
+  private dirt = 0;
+  private wasWet = false;
+  private dragged = 0;
+  private readonly eye = new Vector3();
+  private readonly look = new Vector3();
+  private readonly turn = new Quaternion();
 
-  private constructor(
-    private readonly track: TestTrack,
-    private readonly world: RAPIER.World,
-    readonly vehicle: Vehicle,
-    private readonly view: SceneRenderer,
-  ) {
-    this.rig = new CameraRig(track);
-    vehicle.mode = useGameStore.getState().mode;
-    this.place(track.spawn(0));
+  private constructor(private readonly view: SceneRenderer) {
     window.addEventListener('blur', () => this.pause());
     document.addEventListener('visibilitychange', () => {
       if (document.hidden) this.pause();
     });
+    for (const type of ['pointerdown', 'keydown'] as const) window.addEventListener(type, () => this.audio.unlock());
+    window.addEventListener('pointermove', (e) => {
+      if (e.buttons === 1 && get().phase === 'garage' && !(e.target instanceof HTMLInputElement)) this.dragged += e.movementX * 0.008;
+    });
   }
 
   static async start(container: HTMLElement): Promise<Game> {
-    await initPhysics();
-    const track = new TestTrack();
-    const trees = placeTrees(track);
-    const world = createWorld();
-    addTerrainCollider(world, track, WORLD_HALF, TERRAIN_CELLS);
-    addTreeColliders(world, track, trees);
-    const vehicle = new Vehicle(RAPIER, world, track);
     // `?renderer=webgl` forces the fallback, for checking it on a WebGPU machine.
     const forceWebGL = new URLSearchParams(window.location.search).get('renderer') === 'webgl';
-    const view = new SceneRenderer(container, track, trees, forceWebGL);
-    const backend = await view.init();
-    const game = new Game(track, world, vehicle, view);
-    await view.warmUp();
-    useGameStore.setState({ phase: 'ready', backend });
+    const view = new SceneRenderer(container, forceWebGL);
+    const { profile } = get();
+    const [backend] = await Promise.all([view.init(profile.quality), initPhysics(), loadModel('local/driver.glb')]);
+    const game = new Game(view);
+    set({ backend });
+    game.applyProfile(profile);
+    game.marshal = new Person(await loadModel('local/driver.glb'));
+    view.add(game.marshal.root);
+    view.add(game.startGate.root);
+    view.add(game.finishGate.root);
+    await game.build();
+    set({ phase: 'intro' });
     view.loop((time) => game.frame(time / 1000));
+    window.setTimeout(() => {
+      if (get().phase === 'intro') set({ phase: 'menu' });
+    }, 3200);
     return game;
   }
 
-  /** Starts or resumes driving. */
+  // --- Commands from the interface ---
+
+  /** Starts a run from the start line, or resumes nothing: always a fresh countdown. */
+  async play(): Promise<void> {
+    if (this.building) return;
+    this.audio.unlock();
+    if (this.stale || get().phase !== 'menu') await this.build();
+    this.view.setQuality(get().profile.quality);
+    set({ phase: 'countdown', panel: null, inRun: true, count: null, time: 0, record: false, notice: null });
+    if (this.session) this.rig.snap(this.session.target);
+  }
+
+  openGarage(tab: GarageTab): void {
+    this.voice.stop();
+    set({ phase: 'garage', tab, panel: null });
+    void this.showGarageCar();
+  }
+
+  /** Back to wherever the garage was opened from. */
+  closeGarage(): void {
+    if (get().inRun) {
+      if (this.stale) void this.play();
+      else set({ phase: 'paused' });
+      return;
+    }
+    if (this.stale) void this.build().then(() => set({ phase: 'menu' }));
+    else set({ phase: 'menu' });
+  }
+
+  async leaveRun(): Promise<void> {
+    set({ inRun: false, panel: null });
+    await this.build();
+    set({ phase: 'menu' });
+  }
+
   resume(): void {
-    const { phase } = useGameStore.getState();
-    if (phase === 'ready' || phase === 'paused') useGameStore.setState({ phase: 'running' });
+    if (get().phase === 'paused') set({ phase: this.session?.countdown.released ? 'running' : 'countdown', panel: null });
+  }
+
+  openPanel(panel: Panel): void {
+    set({ panel });
+  }
+
+  chooseCar(car: CarId): void {
+    if (car === get().profile.car) return;
+    updateProfile({ car });
+    this.stale = true;
+    void this.showGarageCar();
+  }
+
+  changeSetup(change: Partial<CarSetup>): void {
+    const { profile } = get();
+    const setup = { ...profile.setups[profile.car], ...change };
+    updateProfile({ setups: { ...profile.setups, [profile.car]: setup } });
+    this.garageCar?.apply(setup);
+    this.stale = true;
+  }
+
+  /** Changing track or conditions during a run starts again from the line. */
+  chooseStage(stage: string, weather: Profile['weather']): void {
+    const { profile, inRun } = get();
+    if (stage === profile.stage && weather === profile.weather) return;
+    updateProfile({ stage, weather });
+    this.stale = true;
+    if (inRun) void this.play();
+  }
+
+  changeSettings(change: Partial<Profile>): void {
+    updateProfile(change);
+    this.applyProfile(get().profile);
+    if (change.quality) this.view.setQuality(change.quality);
+  }
+
+  /** Waits for a key and assigns it. Escape cancels. */
+  captureKey(id: BindingId, slot: number, done: () => void): void {
+    this.input.capture = (code) => {
+      this.input.capture = null;
+      if (code !== 'Escape' && code !== 'Enter') this.changeSettings({ bindings: rebind(get().profile.bindings, id, slot, code) });
+      done();
+    };
+  }
+
+  cancelCapture(): void {
+    this.input.capture = null;
+  }
+
+  resetBindings(): void {
+    this.changeSettings({ bindings: DEFAULT_BINDINGS });
   }
 
   act(action: Action): void {
-    const { phase, language, showHelp } = useGameStore.getState();
-    if (phase === 'loading' || phase === 'error') return;
+    const { phase, panel, profile } = get();
+    if (phase === 'intro') {
+      set({ phase: 'menu' });
+      return;
+    }
+    if (action === 'pause') {
+      if (panel) set({ panel: null });
+      else if (phase === 'running' || phase === 'countdown') this.pause();
+      else if (phase === 'paused') this.resume();
+      else if (phase === 'garage') this.closeGarage();
+      else if (phase === 'finished' || phase === 'retired') void this.leaveRun();
+      return;
+    }
+    if (action === 'confirm') {
+      if (panel) return;
+      if (phase === 'paused') this.resume();
+      else if (phase === 'menu' || phase === 'finished' || phase === 'retired') void this.play();
+      return;
+    }
+    if (phase !== 'running' && phase !== 'countdown') return;
+    const { session } = this;
+    if (!session) return;
     switch (action) {
-      case 'language':
-        useGameStore.setState({ language: language === 'it' ? 'en' : 'it' });
-        return;
-      case 'mode':
-        this.vehicle.mode = this.vehicle.mode === 'arcade' ? 'simcade' : 'arcade';
-        useGameStore.setState({ mode: this.vehicle.mode });
-        return;
-      case 'gearbox':
-        this.setAutomatic(!this.vehicle.automatic);
-        return;
       case 'camera':
         this.rig.cycle();
-        this.rig.snap(this.target);
-        useGameStore.setState({ view: this.rig.view });
-        return;
-      case 'confirm':
-        this.resume();
-        return;
-      case 'pause':
-        if (phase === 'running') this.pause();
-        else this.resume();
-        return;
-      case 'help':
-        useGameStore.setState({ showHelp: !showHelp });
-        return;
-      case 'sector1':
-      case 'sector2':
-      case 'sector3':
-      case 'sector4':
-        this.place(this.track.spawn(Number(action.slice(-1)) - 1));
-        this.resume();
-        return;
-      default:
-        if (phase === 'running') this.actWhileDriving(action);
+        this.rig.snap(session.target);
+        updateProfile({ view: this.rig.view });
+        break;
+      case 'mode':
+        this.changeSettings({ mode: profile.mode === 'arcade' ? 'simcade' : 'arcade' });
+        break;
+      case 'gearbox':
+        this.changeSettings({ automatic: !profile.automatic });
+        break;
+      case 'wipers':
+        this.wipersOn = !this.wipersOn;
+        break;
+      case 'lights':
+        this.lights = !this.lights;
+        break;
+      case 'voice':
+        this.changeSettings({ voice: !profile.voice });
+        this.notify(profile.voice ? 'voiceOff' : 'voiceOn');
+        break;
+      case 'reset':
+        if (phase === 'running') this.recover();
+        break;
+      case 'shiftUp':
+      case 'shiftDown':
+        if (phase !== 'running') break;
+        // Asking for a gear means the driver wants to be in charge of them.
+        if (session.vehicle.automatic) this.changeSettings({ automatic: false });
+        session.vehicle.drivetrain.requestShift(action === 'shiftUp' ? 1 : -1, session.vehicle.speed);
     }
   }
 
-  private actWhileDriving(action: Action): void {
-    if (action === 'reset') this.recover();
-    if (action !== 'shiftUp' && action !== 'shiftDown') return;
-    // Asking for a gear means the driver wants to be in charge of them.
-    if (this.vehicle.automatic) this.setAutomatic(false);
-    this.vehicle.drivetrain.requestShift(action === 'shiftUp' ? 1 : -1, this.vehicle.speed);
+  // --- Runs ---
+
+  private applyProfile(p: Profile): void {
+    this.input.setBindings(p.bindings);
+    this.audio.setVolume(p.volume);
+    this.voice.enabled = p.voice;
+    this.voice.volume = Math.min(1, p.volume * 1.4);
+    this.rig.view = p.view;
+    if (this.session) {
+      this.session.vehicle.mode = p.mode;
+      this.session.vehicle.automatic = p.automatic;
+    }
   }
 
-  private setAutomatic(automatic: boolean): void {
-    this.vehicle.automatic = automatic;
-    useGameStore.setState({ automatic });
+  /** Prepares the start line for the chosen car, track, and conditions. */
+  private async build(): Promise<void> {
+    this.building = true;
+    const before = get().phase;
+    if (before !== 'loading') set({ phase: 'loading' });
+    // Let the browser draw the loading screen first.
+    await new Promise((r) => setTimeout(r, 40));
+    const { profile } = get();
+    const open = profile.stage === OPEN_WORLD.id;
+    const spec = open ? { ...OPEN_WORLD, seed: 1 + Math.floor(Math.random() * 1e6) } : (STAGES.find((s) => s.id === profile.stage) ?? OPEN_WORLD);
+    const random = WEATHER_IDS[Math.floor(Math.random() * WEATHER_IDS.length)] ?? 'sun';
+    const weather: WeatherId = profile.weather === 'random' ? random : profile.weather;
+    const car = await this.createCar(profile);
+    this.session?.dispose();
+    this.session = new Session(new Stage(spec, weather === 'snow'), car, profile.setups[profile.car], weather, this.view, {
+      crash: (strength) => this.crashed(strength),
+      damage: (events) => this.damaged(events),
+    });
+    this.applyProfile(profile);
+    this.rig.eye.set(...car.spec.eye);
+    this.lights = weather === 'night' || weather === 'fog' || weather === 'rain';
+    this.wipersOn = weather === 'rain' || weather === 'snow';
+    this.mud = this.dirt = this.jolt = this.overturnedFor = 0;
+    this.drive = IDLE;
+    this.placeGates(this.session);
+    this.stale = false;
+    this.building = false;
+    set({
+      weather, time: 0, distance: 0, length: open ? Infinity : spec.length, count: null, notice: null, record: false,
+      health: healthOf(this.session.damage), notes: [], map: drawMap(this.session),
+    });
+  }
+
+  private async createCar(profile: Profile): Promise<CarModel> {
+    const spec = carById(profile.car);
+    const [model, person] = await Promise.all([spec.model ? loadModel(spec.model) : null, loadModel('local/driver.glb')]);
+    const car = new CarModel(spec, model, person, this.view.noise);
+    if (!car.ready && !get().missing.includes(spec.id)) set({ missing: [...get().missing, spec.id] });
+    car.apply(profile.setups[profile.car]);
+    return car;
+  }
+
+  private placeGates({ stage }: Session): void {
+    const put = (gate: Gantry, index: number): void => {
+      const p = stage.poseAt(index);
+      gate.root.position.set(p.x, stage.heightAt(p.x, p.z), p.z);
+      gate.root.rotation.y = p.heading;
+    };
+    put(this.startGate, stage.start + 11);
+    this.startGate.signal(0, false);
+    this.finishGate.root.visible = Number.isFinite(stage.finish);
+    if (this.finishGate.root.visible) put(this.finishGate, stage.finish);
   }
 
   private pause(): void {
-    if (useGameStore.getState().phase === 'running') useGameStore.setState({ phase: 'paused' });
+    const { phase } = get();
+    if (phase !== 'running' && phase !== 'countdown') return;
+    this.voice.stop();
+    set({ phase: 'paused' });
   }
 
   private recover(): void {
-    const { x, z } = this.vehicle.body.translation();
-    this.place(this.track.recover(x, z));
+    const { session } = this;
+    if (!session) return;
+    session.recover();
+    session.time += RESET_PENALTY;
+    this.rig.snap(session.target);
+    this.overturnedFor = 0;
+    this.notify('penalty');
   }
 
-  private place({ x, z, heading }: Pose): void {
-    const { body } = this.vehicle;
-    this.vehicle.place(x, z, heading);
-    this.pose.reset(body.translation(), body.rotation());
-    this.pose.sample(1);
-    this.velocity.set(0, 0, 0);
-    this.rig.snap(this.target);
-    this.view.teleported();
-    this.overturnedFor = 0;
-    this.jolt = 0;
+  private notify(notice: Notice): void {
+    this.noticeFor = 4;
+    set({ notice });
   }
+
+  private crashed(strength: number): void {
+    this.audio.crash(strength);
+    this.rig.jolt(strength);
+    LENS.shock.value = Math.min(1, LENS.shock.value + strength / 13);
+    this.jolt = Math.max(this.jolt, strength / 3);
+  }
+
+  private damaged(events: readonly DamageEvent[]): void {
+    const { session } = this;
+    if (!session) return;
+    set({ health: healthOf(session.damage) });
+    if (events.includes('engine')) this.notify('engine');
+    else if (events.includes('wheelLost')) this.notify('wheel');
+    else if (events.includes('puncture')) this.notify('puncture');
+  }
+
+  private end(phase: 'finished' | 'retired'): void {
+    const { session } = this;
+    if (!session) return;
+    const { profile, weather } = get();
+    const open = !!session.stage.spec.endless;
+    const key = bestKey(profile.stage, weather);
+    const best = profile.bests[key];
+    const score = open ? session.distance : session.time;
+    const record = open ? score > (best ?? 0) : phase === 'finished' && score < (best ?? Infinity);
+    if (record) updateProfile({ bests: { ...profile.bests, [key]: score } });
+    this.voice.stop();
+    set({ phase, record, time: session.time, distance: session.distance, count: null });
+  }
+
+  // --- Frame ---
 
   private frame(time: number): void {
     const elapsed = Math.min(Math.max(time - this.lastTime, 0), 0.1);
     this.lastTime = time;
+    this.clock += elapsed;
     this.input.poll();
-    const running = useGameStore.getState().phase === 'running';
-    let ahead = 0;
-    if (running) {
-      const alpha = this.stepper.advance(elapsed, () => this.step());
-      this.checkRecovery(elapsed);
-      this.pose.sample(alpha);
-      this.velocity.copy(this.vehicle.body.linvel());
-      this.rig.update(elapsed, this.target);
-      this.rumble();
-      ahead = (alpha - 1) * PHYSICS_DT;
+    const { phase } = get();
+    this.input.driving = phase === 'running' || phase === 'countdown';
+    this.countFrames(elapsed);
+    if (phase === 'garage') {
+      this.audio.hush();
+      this.view.renderStudio(elapsed, this.dragged);
+      this.dragged = 0;
+      return;
     }
-    this.view.render(this.vehicle, this.target, this.rig, running ? elapsed : 0, ahead, this.braking());
-    this.updateHud(elapsed);
+    const { session } = this;
+    if (!session || phase === 'loading' || phase === 'error') return;
+    const moving = phase !== 'paused';
+    const live = phase === 'running';
+    let ahead = 0;
+    if (moving) {
+      if (phase === 'countdown') this.count(session, elapsed);
+      const alpha = this.stepper.advance(elapsed, () => this.step(session, phase));
+      session.update(elapsed, alpha, live);
+      ahead = (alpha - 1) * PHYSICS_DT;
+      if (live) this.whileDriving(session, elapsed);
+      if (phase === 'menu' || phase === 'intro') this.menuCamera(session);
+      else this.rig.update(elapsed, session.target);
+      this.poseMarshal(session, elapsed);
+      this.sound(session, phase);
+    } else {
+      this.audio.hush();
+    }
+    this.updateGlass(session, moving ? elapsed : 0);
+    session.car.showDriver(this.rig.view !== 'cockpit' || phase === 'menu' || phase === 'intro');
+    session.car.setDirt(this.dirt);
+    const sweep = this.wiperPhase < 1 ? this.wiperPhase : 2 - this.wiperPhase;
+    this.view.renderWorld(
+      {
+        vehicle: session.vehicle,
+        target: session.target,
+        rig: this.rig,
+        dt: moving ? elapsed : 0,
+        car: {
+          wheels: session.vehicle.wheels,
+          damage: session.damage,
+          braking: this.braking(session) || phase === 'countdown' || phase === 'menu',
+          steer: this.drive.steer,
+          speed: session.vehicle.speed,
+          lights: this.lights,
+          wiper: sweep,
+          ahead,
+        },
+      },
+      session.weather.moving,
+    );
+    this.updateHud(session, elapsed);
   }
 
-  private step(): void {
-    const { vehicle, world } = this;
-    this.drive = this.input.step(PHYSICS_DT, vehicle.mode, vehicle.speed);
-    vehicle.step(PHYSICS_DT, this.drive);
-    const before = vehicle.body.linvel();
-    world.step();
-    const { body } = vehicle;
-    const after = body.linvel();
-    const change = Math.hypot(after.x - before.x, after.y - before.y, after.z - before.z);
-    this.jolt = Math.max(this.jolt, change);
-    this.pose.push(body.translation(), body.rotation());
-    this.view.recordMarks(vehicle, this.target);
+  private step(session: Session, phase: string): void {
+    const { vehicle } = session;
+    const wanted = this.input.step(PHYSICS_DT, vehicle.mode, vehicle.speed);
+    if (phase === 'running') this.drive = wanted;
+    // On the line the driver can rev, but the handbrake holds the car.
+    else if (phase === 'countdown') this.drive = { steer: wanted.steer, throttle: wanted.throttle, brake: 0, handbrake: 1 };
+    else this.drive = { steer: 0, throttle: 0, brake: Math.abs(vehicle.speed) > 1 ? 0.7 : 0, handbrake: Math.abs(vehicle.speed) > 1 ? 0 : 1 };
+    session.step(this.drive, phase === 'running');
   }
 
-  private checkRecovery(elapsed: number): void {
-    const { x, z } = this.vehicle.body.translation();
-    this.overturnedFor = this.vehicle.overturned ? this.overturnedFor + elapsed : 0;
-    const outside = Math.max(Math.abs(x), Math.abs(z)) > WORLD_HALF - 4;
-    if (outside || this.overturnedFor > ROLLOVER_DELAY) this.recover();
+  private count(session: Session, elapsed: number): void {
+    const call = session.countdown.update(elapsed);
+    if (call === null) return;
+    const { language } = get().profile;
+    set({ count: call });
+    this.startGate.signal(call === 0 ? 0 : 4 - call, call === 0);
+    this.audio.beep(call === 0);
+    this.voice.say(call === 0 ? (language === 'it' ? 'via!' : 'go!') : String(call), language);
+    if (call === 0) {
+      set({ phase: 'running' });
+      window.setTimeout(() => set({ count: null }), 1200);
+    }
   }
 
-  private braking(): boolean {
-    const { automatic, drivetrain } = this.vehicle;
-    const reversing = automatic && drivetrain.gear < 0;
+  private whileDriving(session: Session, elapsed: number): void {
+    const { profile } = get();
+    const due = session.notesNow();
+    if (due.length > 0) this.voice.say(due.map((n) => noteText(n, profile.language)).join('. '), profile.language);
+    this.overturnedFor = session.vehicle.overturned ? this.overturnedFor + elapsed : 0;
+    if (session.lost || this.overturnedFor > ROLLOVER_DELAY) this.recover();
+    this.rumble(session);
+    this.getDirty(session, elapsed);
+    if (session.damage.engine > 0.45 && Math.random() < elapsed * 26 * session.damage.engine) this.smoke(session);
+    if (session.finished) this.end('finished');
+    else if (session.damage.retired) this.end('retired');
+  }
+
+  private smoke({ target, damage }: Session): void {
+    this.eye.set((Math.random() - 0.5) * 0.8, 0.55, 1.4).applyQuaternion(target.rotation).add(target.position);
+    this.look.copy(target.velocity).multiplyScalar(0.75);
+    this.look.y += 1;
+    this.view.dust.spawn(damage.engine > 0.75 ? 'smoke' : 'steam', this.eye, this.look);
+  }
+
+  private getDirty({ vehicle }: Session, dt: number): void {
+    const pace = Math.min(Math.abs(vehicle.speed) / 22, 1);
+    let splash = 0;
+    let wet = false;
+    for (const w of vehicle.wheels) {
+      if (!w.grounded) continue;
+      splash = Math.max(splash, (SURFACE_MUD[w.surface] ?? 0) * pace);
+      wet ||= w.surface === 'water';
+    }
+    if (wet && !this.wasWet && pace > 0.2) {
+      this.audio.splash();
+      // The first splash covers the glass at once.
+      this.mud = Math.min(1, this.mud + 0.25 * pace);
+      this.water = 1.6 * pace;
+      LENS.mudSeed.value = Math.random();
+    }
+    this.wasWet = wet;
+    this.mud = Math.min(1, this.mud + splash * dt);
+    this.dirt = Math.min(0.85, this.dirt + splash * dt * 0.06);
+    if (get().weather === 'rain') this.dirt = Math.max(0, this.dirt - dt * 0.004);
+  }
+
+  /** Extra water on the glass after a ford, on top of the rain. */
+  private water = 0;
+
+  private updateGlass(session: Session, dt: number): void {
+    const { view } = this.rig;
+    const inside = view === 'cockpit';
+    const { rain, snow } = session.weather.now;
+    const running = this.wipersOn || this.wiperPhase > 0;
+    if (running) {
+      this.wiperPhase += dt * 1.9;
+      if (this.wiperPhase >= 2) this.wiperPhase = this.wipersOn ? this.wiperPhase - 2 : 0;
+      if (inside) this.mud = Math.max(0, this.mud - dt * 0.5);
+    }
+    this.water = Math.max(0, this.water - dt * 0.7);
+    this.mud = Math.max(0, this.mud - dt * (inside ? 0.01 : 0.09));
+    // Outside views get a lighter touch, so the road stays readable.
+    LENS.water.value = Math.min(1, rain * (inside ? 1 : 0.25) + snow * (inside ? 0.12 : 0) + this.water * 0.7);
+    LENS.mud.value = this.mud * (inside ? 1 : 0.7);
+    LENS.swept.value = inside && running ? 1 : 0;
+    LENS.phase.value = this.wiperPhase;
+    LENS.shock.value = Math.max(0, LENS.shock.value - dt * 1.6);
+  }
+
+  private menuCamera({ target, stage }: Session): void {
+    // From the car's right, so the marshal ahead of it stands on the right of the screen.
+    const a = -0.95 + Math.sin(this.clock * 0.12) * 0.22;
+    this.turn.copy(target.rotation);
+    this.eye.set(Math.sin(a) * 7.4, 0.8 + Math.sin(this.clock * 0.17) * 0.25, 1.6 + Math.cos(a) * 7.4).applyQuaternion(this.turn).add(target.position);
+    this.eye.y = Math.max(this.eye.y, stage.heightAt(this.eye.x, this.eye.z) + 0.45);
+    this.look.set(0, 0.2, 1.5).applyQuaternion(this.turn).add(target.position);
+    this.rig.frame(this.eye, this.look, 42);
+  }
+
+  private poseMarshal({ stage, countdown }: Session, dt: number): void {
+    const { marshal } = this;
+    if (!marshal) return;
+    const { phase, count } = get();
+    const menu = phase === 'menu' || phase === 'intro';
+    const p = stage.poseAt(stage.start);
+    // In front of the car while it waits, at the roadside for the start.
+    const [ahead, right] = menu ? [4.1, 0.2] : [4.6, 2.5];
+    const x = p.x + Math.sin(p.heading) * ahead - Math.cos(p.heading) * right;
+    const z = p.z + Math.cos(p.heading) * ahead + Math.sin(p.heading) * right;
+    marshal.root.position.set(x, stage.heightAt(x, z) + LEG_LENGTH, z);
+    marshal.root.rotation.y = p.heading + Math.PI - (menu ? -0.25 : 0.42);
+    if (menu) marshal.pose({ stop: 1 });
+    else if (countdown.released) marshal.pose(count === 0 ? { go: 1 } : { stand: 1 });
+    else marshal.pose(count === null ? { stop: 1 } : count === 1 ? { raise: 1 } : { raise: 0.75, stand: 0.25 });
+    marshal.update(dt);
+  }
+
+  private sound(session: Session, phase: string): void {
+    const { vehicle, damage, weather } = session;
+    let slide = 0;
+    for (const w of vehicle.wheels) if (w.grounded) slide = Math.max(slide, w.attached ? w.slip - 1 : 1);
+    this.audio.update({
+      rpm: vehicle.drivetrain.rpm,
+      throttle: this.drive.throttle,
+      speed: vehicle.speed,
+      slide,
+      surface: vehicle.wheels.find((w) => w.grounded)?.surface ?? 'asphalt',
+      rain: weather.now.rain,
+      wind: weather.now.wind,
+      inside: this.rig.view === 'cockpit',
+      engine: damage.engine >= 1 ? 0 : phase === 'menu' || phase === 'intro' ? 0.55 : 1,
+      misfire: damage.engine,
+    });
+  }
+
+  private async showGarageCar(): Promise<void> {
+    const { profile } = get();
+    if (this.garageFor === profile.car) return;
+    this.garageFor = profile.car;
+    const car = await this.createCar(profile);
+    // Another car may have been picked while this one was loading.
+    const now = get().profile;
+    if (now.car !== car.spec.id) {
+      car.dispose();
+      return;
+    }
+    car.apply(now.setups[now.car]);
+    this.garageCar?.dispose();
+    this.garageCar = car;
+    this.view.studio.show(car);
+  }
+
+  private braking({ vehicle }: Session): boolean {
+    const reversing = vehicle.automatic && vehicle.drivetrain.gear < 0;
     return (reversing ? this.drive.throttle : this.drive.brake) > 0.05;
   }
 
-  private rumble(): void {
-    const { wheels, speed } = this.vehicle;
+  private rumble({ vehicle }: Session): void {
     let slip = 0;
     let rough = 0;
-    for (const wheel of wheels) {
+    for (const wheel of vehicle.wheels) {
       if (!wheel.grounded) continue;
       slip = Math.max(slip, wheel.slip - 1);
-      rough = Math.max(rough, SURFACES[wheel.surface].roughness);
+      rough = Math.max(rough, wheel.attached && !wheel.flat ? SURFACES[wheel.surface].roughness : 0.03);
     }
-    const pace = Math.min(Math.abs(speed) / 25, 1);
-    // Normal driving changes velocity by under 0.1 m/s per step; crashes by far more.
-    this.input.rumble(Math.max(0, this.jolt - 0.25) * 0.6 + rough * 9 * pace, Math.min(slip * 0.25, 0.6) * pace + rough * 14 * pace);
+    const pace = Math.min(Math.abs(vehicle.speed) / 25, 1);
+    this.input.rumble(this.jolt + rough * 9 * pace, Math.min(slip * 0.25, 0.6) * pace + rough * 14 * pace);
     this.jolt = 0;
   }
 
-  private updateHud(elapsed: number): void {
+  private countFrames(elapsed: number): void {
     this.frames++;
     this.fpsTimer += elapsed;
-    if (this.fpsTimer >= 0.5) {
-      useGameStore.setState({ fps: Math.round(this.frames / this.fpsTimer) });
-      this.frames = 0;
-      this.fpsTimer = 0;
-    }
+    if (this.fpsTimer < 0.5) return;
+    set({ fps: Math.round(this.frames / this.fpsTimer) });
+    this.frames = 0;
+    this.fpsTimer = 0;
+  }
+
+  private updateHud(session: Session, elapsed: number): void {
+    if (this.noticeFor > 0 && (this.noticeFor -= elapsed) <= 0) set({ notice: null });
     this.hudTimer += elapsed;
     if (this.hudTimer < HUD_INTERVAL) return;
     this.hudTimer %= HUD_INTERVAL;
-    const { speed, drivetrain } = this.vehicle;
-    const { x, z } = this.vehicle.body.translation();
-    useGameStore.setState({
-      speed,
-      gear: drivetrain.gear,
-      rpm: drivetrain.rpm,
-      surface: this.track.surfaceAt(x, z),
+    const { vehicle } = session;
+    const { x, z } = vehicle.body.translation();
+    set({
+      speed: vehicle.speed,
+      gear: vehicle.drivetrain.gear,
+      rpm: vehicle.drivetrain.rpm,
+      surface: session.stage.surfaceAt(x, z),
       padConnected: this.input.padConnected,
+      time: session.time,
+      distance: session.distance,
+      weather: session.weather.id,
+      notes: session.pace.upcoming(session.index, 3).filter((n) => n.index < session.stage.finish).map((note) => ({ note, distance: note.index - session.index })),
+      map: drawMap(session),
     });
   }
 }
+

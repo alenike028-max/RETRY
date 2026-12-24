@@ -1,19 +1,46 @@
 import { create } from 'zustand';
-import type { DrivingMode } from '../physics/assists';
+import type { PartDamage, PartId } from '../physics/damage';
 import type { SurfaceId } from '../physics/surfaces';
-import type { CameraView } from '../render/cameraRig';
-import { detectLanguage, type Language } from '../ui/i18n';
+import type { NoteKind, PaceNote } from '../world/route';
+import type { WeatherId } from '../world/weather';
+import { loadProfile, type Profile, saveProfile } from './profile';
 
-export type Phase = 'loading' | 'ready' | 'running' | 'paused' | 'error';
+export type Phase = 'loading' | 'intro' | 'menu' | 'garage' | 'countdown' | 'running' | 'paused' | 'finished' | 'retired' | 'error';
+export type Panel = 'controls' | 'graphics' | null;
+export type GarageTab = 'cars' | 'stages';
+
+export interface CarHealth {
+  readonly front: number;
+  readonly rear: number;
+  readonly left: number;
+  readonly right: number;
+  readonly engine: number;
+  readonly wheels: readonly { readonly level: number; readonly attached: boolean; readonly flat: boolean }[];
+  readonly parts: Readonly<Record<PartId, PartDamage['state']>> | null;
+}
+
+export interface NextNote {
+  readonly note: PaceNote;
+  readonly distance: number;
+}
+
+export interface MiniMap {
+  /** SVG path of the road ahead, with the car at 0,0 driving toward -Y. */
+  readonly path: string;
+  readonly marks: readonly { readonly x: number; readonly y: number; readonly kind: NoteKind }[];
+}
+
+export type Notice = 'wheel' | 'puncture' | 'engine' | 'penalty' | 'record' | 'voiceOn' | 'voiceOff';
 
 export interface GameState {
   phase: Phase;
   error: string;
-  language: Language;
-  showHelp: boolean;
-  mode: DrivingMode;
-  automatic: boolean;
-  view: CameraView;
+  panel: Panel;
+  tab: GarageTab;
+  /** True when a run is waiting behind the pause menu or garage. */
+  inRun: boolean;
+  profile: Profile;
+  weather: WeatherId;
   /** Signed, in m/s. */
   speed: number;
   gear: number;
@@ -22,22 +49,58 @@ export interface GameState {
   padConnected: boolean;
   backend: string;
   fps: number;
+  /** 3, 2, 1, 0 for go, or null. */
+  count: number | null;
+  time: number;
+  /** Metres driven and stage length. Length is Infinity in the open world. */
+  distance: number;
+  length: number;
+  health: CarHealth;
+  notes: readonly NextNote[];
+  map: MiniMap;
+  notice: Notice | null;
+  /** Set when a run ends with a new best. */
+  record: boolean;
+  /** Cars whose 3D model is not installed. */
+  missing: readonly string[];
 }
+
+export const NO_DAMAGE: CarHealth = {
+  front: 0, rear: 0, left: 0, right: 0, engine: 0,
+  wheels: [0, 1, 2, 3].map(() => ({ level: 0, attached: true, flat: false })),
+  parts: null,
+};
 
 /** What the interface shows. The game writes it; React only reads it. */
 export const useGameStore = create<GameState>(() => ({
   phase: 'loading',
   error: '',
-  language: detectLanguage(navigator.language),
-  showHelp: false,
-  mode: 'arcade',
-  automatic: true,
-  view: 'chase',
+  panel: null,
+  tab: 'cars',
+  inRun: false,
+  profile: loadProfile(),
+  weather: 'sun',
   speed: 0,
   gear: 1,
   rpm: 0,
-  surface: 'asphalt',
+  surface: 'gravel',
   padConnected: false,
   backend: '',
   fps: 0,
+  count: null,
+  time: 0,
+  distance: 0,
+  length: 0,
+  health: NO_DAMAGE,
+  notes: [],
+  map: { path: '', marks: [] },
+  notice: null,
+  record: false,
+  missing: [],
 }));
+
+export function updateProfile(change: Partial<Profile>): void {
+  const profile = { ...useGameStore.getState().profile, ...change };
+  useGameStore.setState({ profile });
+  saveProfile(profile);
+}

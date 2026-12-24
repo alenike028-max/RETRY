@@ -35,11 +35,11 @@ Done:
 - Six timed stages (3 to 6.2 km) and an endless open world. Roads are generated from a seed, with hairpins, bridges, fords, jumps, narrows, and barriers.
 - Seven weathers with their own grip. The open world drifts between them.
 - Damage: dents, scratches, cracked glass, bumpers, hood, doors, and wing that hang and then fall off, punctures, bent steering, lost wheels, engine failure. Two lost wheels or a dead engine end the run.
-- Marshal, start lights, 3-2-1 start, finish, results, best time per stage and weather.
+- Marshal in work clothes with a flag, start lights, 3-2-1 start, finish, results, best time per stage and weather.
 - Driver and co-driver in the car, pace notes on screen and spoken by the browser's voices.
 - Animals crossing, road signs, minimap.
-- Title screen, 3D garage (three cars, upgrades, paint, rims), stage selection, pause menu, rebindable keys, quality levels.
-- Rain, snow, mud, and water on the lens, with wipers in the cockpit view.
+- Title screen with a random stage and weather at each visit, 3D garage (three cars, upgrades, paint, rims), stage selection, pause menu, settings behind a cog (rebindable keys, graphics, credits).
+- Rain, snow, mud, and water on the lens, with wipers in the cockpit view. The dashboard shows gear and speed.
 - Synthesised sound.
 
 The game is live at https://retry-peach.vercel.app and updates on every push to `main`. The user chose to publish the supplied cars and driver. See `ASSETS.md`.
@@ -47,6 +47,7 @@ The game is live at https://retry-peach.vercel.app and updates on every push to 
 To do:
 
 - [ ] Handling feedback from the user
+- [ ] Music: Spotify's developer policy forbids games (checked 2026-12-25). Alternative offered: a player for the user's own files
 - [ ] A physical gamepad and rumble have never been tried
 - [ ] In-game benchmark comparing WebGPU and WebGL2
 - [ ] Licence: ask the user (MIT is the suggestion for code)

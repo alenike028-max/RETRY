@@ -15,6 +15,8 @@ const HALF_TURN = new Quaternion().setFromAxisAngle(UP, Math.PI);
 const CHASE = { distance: 6.3, height: 1.85, lookAhead: 5, lookHeight: 0.75, clearance: 0.7 };
 /** Just ahead of the windscreen, in the vehicle frame. */
 const HOOD = new Vector3(0, 0.78, 0.5);
+/** Drivers look a little down, at the road just ahead. */
+const COCKPIT_PITCH = new Quaternion().setFromAxisAngle(new Vector3(1, 0, 0), -0.13);
 const BUMPER = new Vector3(0, 0.05, 2.15);
 const SHAKE_LIMIT = 0.16;
 
@@ -98,6 +100,7 @@ export class CameraRig {
       const seat = this.view === 'hood' ? HOOD : this.view === 'bumper' ? BUMPER : this.eye;
       this.position.copy(seat).applyQuaternion(target.rotation).add(target.position);
       this.rotation.copy(target.rotation).multiply(HALF_TURN);
+      if (this.view === 'cockpit') this.rotation.multiply(COCKPIT_PITCH);
       return;
     }
     const x = Math.sin(this.yaw);

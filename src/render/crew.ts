@@ -4,6 +4,7 @@ import {
   AnimationMixer,
   CapsuleGeometry,
   Group,
+  type Material,
   Mesh,
   MeshStandardMaterial,
   MeshStandardNodeMaterial,
@@ -17,16 +18,17 @@ export type Pose = 'stand' | 'stop' | 'raise' | 'go' | 'drive' | 'drive_left' | 
 /** Feet to crotch, the origin of the driver model. */
 export const LEG_LENGTH = 0.86;
 
-/** A person in a race suit: driver, co-driver, or start marshal. */
+/** A posable person, in a race suit unless given other clothes. */
 export class Person {
   readonly root = new Group();
   private readonly mixer: AnimationMixer | null = null;
   private readonly actions = new Map<string, AnimationAction>();
   private readonly weights = new Map<string, number>();
-  private readonly arm: Object3D | null = null;
+  /** Right arm of the stand-in, used when the model is missing. */
+  readonly arm: Object3D | null = null;
   private wanted: Partial<Record<Pose, number>> = { stand: 1 };
 
-  constructor(model: Model | null) {
+  constructor(model: Model | null, clothes?: Material) {
     if (!model) {
       this.arm = this.buildStandIn();
       return;
@@ -36,7 +38,8 @@ export class Person {
       o.castShadow = true;
       // Skinned bounds are computed for the standing pose only.
       o.frustumCulled = false;
-      if (o instanceof Mesh && o.material instanceof MeshStandardMaterial) {
+      if (o instanceof Mesh && clothes) o.material = clothes;
+      else if (o instanceof Mesh && o.material instanceof MeshStandardMaterial) {
         // The source model glows, which suits a viewer but not daylight.
         o.material.emissive.set(0x000000);
         o.material.color.set(0xffffff);

@@ -55,7 +55,9 @@ export function lensOutput(scene: PassNode, noise: Texture, glow: boolean) {
   const uv = screenUV;
   const aspect = screenSize.x.div(screenSize.y);
   const flat = vec2(uv.x.mul(aspect), uv.y.oneMinus());
-  const wet = mix(float(1), sinceWiped(vec2(uv.x, uv.y.oneMinus())), LENS.swept);
+  // Inside the car, drops and mud are on the windows, not on the dashboard.
+  const outside = smoothstep(0.9, 1.5, scene.getViewZNode().negate());
+  const wet = mix(float(1), sinceWiped(vec2(uv.x, uv.y.oneMinus())).mul(outside), LENS.swept);
   const bend = drops(flat, 9, 0.5).add(drops(flat.add(3.7), 19, 0.22)).add(drops(flat.add(8.1), 34, 0.05)).mul(wet).mul(LENS.water.min(1));
   const seen = image.sample(uv.add(vec2(bend.x.div(aspect), bend.y.negate())));
   const glint = smoothstep(0.012, 0.06, bend.y).mul(0.12);
@@ -65,9 +67,9 @@ export function lensOutput(scene: PassNode, noise: Texture, glow: boolean) {
   const dirt = color('#38291a').mul(splash.mul(0.7).add(0.35)).mul(0.5);
 
   let shown = seen.rgb.add(glint.mul(LENS.water));
-  if (glow) shown = shown.add(bloom(image, 0.28, 0.45, 1.6).rgb);
+  if (glow) shown = shown.add(bloom(image, 0.1, 0.4, 2.2).rgb);
   // Deeper shadows and richer colour than the raw light gives.
-  const contrast = shown.div(0.18).max(0).pow(1.16).mul(0.18);
+  const contrast = shown.div(0.18).max(0).pow(1.2).mul(0.18);
   shown = mix(vec3(dot(contrast, vec3(0.2126, 0.7152, 0.0722))), contrast, 1.12).max(0);
   shown = mix(shown, dirt, cover.mul(0.93));
   const edge = dot(uv.sub(0.5), uv.sub(0.5));

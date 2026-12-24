@@ -21,6 +21,7 @@ import type { Damage, PartId } from '../physics/damage';
 import type { WheelState } from '../physics/vehicle';
 import type { Model } from './assets';
 import { buildCar, createRim } from './builtCar';
+import { DashDisplay, PART_AXIS, steeringTurn } from './cockpit';
 import { Person } from './crew';
 import { ENV, setRgb } from './environment';
 
@@ -57,6 +58,8 @@ export interface CarFrame {
   readonly braking: boolean;
   readonly steer: number;
   readonly speed: number;
+  readonly gear: number;
+  readonly rpm: number;
   readonly lights: boolean;
   /** Wiper travel, 0 parked to 1 fully across. */
   readonly wiper: number;
@@ -84,7 +87,7 @@ export class CarModel {
   private readonly glass: MeshPhysicalNodeMaterial[] = [];
   private readonly beams: SpotLight[] = [];
   private readonly crew: { driver: Person; codriver: Person };
-  private readonly axis = new Vector3(0, 0, 1);
+  private readonly display: DashDisplay | null = null;
   private readonly turn = new Quaternion();
   private shake = 0;
 
@@ -128,6 +131,10 @@ export class CarModel {
       this.wipers.push({ object, rest: object.quaternion.clone() });
       this.root.add(object);
     }
+    if (model && spec.display) {
+      this.display = new DashDisplay(spec.display);
+      this.root.add(this.display.mesh);
+    }
     this.crew = this.seatCrew(person);
     this.addBeams();
   }
@@ -168,11 +175,11 @@ export class CarModel {
       beam.visible = lamps && !(i === 0 && f.damage.panels.front > 0.4);
     });
     if (this.steering) {
-      this.turn.setFromAxisAngle(this.axis, f.steer * 2.1);
-      this.steering.quaternion.copy(this.steeringRest).multiply(this.turn);
+      this.steering.quaternion.copy(this.steeringRest).multiply(steeringTurn(f.steer, this.turn));
     }
+    this.display?.update(f);
     this.wipers.forEach(({ object, rest }) => {
-      this.turn.setFromAxisAngle(this.axis, f.wiper * WIPER_SWEEP);
+      this.turn.setFromAxisAngle(PART_AXIS, f.wiper * WIPER_SWEEP);
       object.quaternion.copy(rest).multiply(this.turn);
     });
     const left = Math.max(0, -f.steer);
@@ -244,6 +251,7 @@ export class CarModel {
 
   dispose(): void {
     this.root.removeFromParent();
+    this.display?.dispose();
     for (const { geometry } of this.dents) geometry.dispose();
   }
 

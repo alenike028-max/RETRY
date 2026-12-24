@@ -1,3 +1,4 @@
+import type { DashPlace } from '../render/cockpit';
 import type { Tune } from '../physics/vehicle';
 
 export type CarId = 'rx20' | 'yfour' | 'retry4';
@@ -24,22 +25,27 @@ export interface CarSpec {
   /** Driver's eye and hips in the vehicle frame. The co-driver mirrors the hips. */
   readonly eye: Point;
   readonly hips: Point;
+  /** Dashboard screen that shows gear and speed. */
+  readonly display?: DashPlace;
 }
 
 export const CARS: readonly CarSpec[] = [
   {
     id: 'yfour', name: 'Y-Four Rally', model: 'yaris.glb', base: [0.76, 0.76, 0.76], spread: 0.33,
     tune: { power: 1.12, brake: 1.04, grip: 0.99, mass: 1.02, spring: 1.05 }, power: 425,
-    eye: [0.33, 0.65, -0.2], hips: [0.34, -0.14, -0.42],
+    eye: [0.33, 0.7, -0.24], hips: [0.34, -0.14, -0.42],
+    display: { at: [0.326, 0.496, 0.343], width: 0.088, lean: 0.4 },
   },
   {
     id: 'rx20', name: 'RX-20 Rally', model: 'i20.glb', base: [0.15, 0.32, 0.5],
     tune: { power: 1, brake: 1, grip: 1, mass: 1, spring: 1 }, power: 380,
-    eye: [0.35, 0.51, -0.24], hips: [0.36, -0.12, -0.42],
+    eye: [0.35, 0.56, -0.28], hips: [0.36, -0.12, -0.42],
+    display: { at: [0.3405, 0.358, 0.396], width: 0.092, lean: 0.4 },
   },
   {
+    // No cabin to sit in, so the inside view starts at the windscreen.
     id: 'retry4', name: 'RETRY 4', tune: { power: 0.88, brake: 0.96, grip: 1.03, mass: 0.92, spring: 0.95 }, power: 335,
-    eye: [0.36, 0.72, -0.05], hips: [0.36, -0.1, -0.4],
+    eye: [0.3, 0.8, 0.5], hips: [0.36, -0.1, -0.4],
   },
 ];
 

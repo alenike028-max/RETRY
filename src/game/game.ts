@@ -10,13 +10,15 @@ import type { DriveInput } from '../physics/vehicle';
 import { loadModel } from '../render/assets';
 import { CameraRig } from '../render/cameraRig';
 import { CarModel } from '../render/carModel';
-import { LEG_LENGTH, Person } from '../render/crew';
+import { LEG_LENGTH } from '../render/crew';
 import { LENS } from '../render/lens';
+import { Marshal } from '../render/marshal';
 import { Gantry } from '../render/props';
 import { SceneRenderer } from '../render/sceneRenderer';
 import type { Profile } from '../state/profile';
 import { type GarageTab, type Notice, type Panel, updateProfile, useGameStore } from '../state/store';
 import { noteText } from '../ui/notes';
+import { openingScene } from '../world/opening';
 import { initPhysics, PHYSICS_DT } from '../world/physicsWorld';
 import { Stage } from '../world/stage';
 import { OPEN_WORLD, STAGES } from '../world/stages';
@@ -44,7 +46,7 @@ export class Game {
   private readonly rig = new CameraRig({ heightAt: (x, z) => this.session?.stage.heightAt(x, z) ?? 0 });
   private readonly audio = new GameAudio();
   private readonly voice = new CoDriverVoice();
-  private marshal: Person | null = null;
+  private marshal: Marshal | null = null;
   private readonly startGate = new Gantry('RETRY', true);
   private readonly finishGate = new Gantry('FINISH', false);
   private garageCar: CarModel | null = null;
@@ -86,12 +88,13 @@ export class Game {
     // `?renderer=webgl` forces the fallback, for checking it on a WebGPU machine.
     const forceWebGL = new URLSearchParams(window.location.search).get('renderer') === 'webgl';
     const view = new SceneRenderer(container, forceWebGL);
+    updateProfile(openingScene(get().profile, Math.random));
     const { profile } = get();
     const [backend] = await Promise.all([view.init(profile.quality), initPhysics(), loadModel('driver.glb')]);
     const game = new Game(view);
     set({ backend });
     game.applyProfile(profile);
-    game.marshal = new Person(await loadModel('driver.glb'));
+    game.marshal = new Marshal(await loadModel('driver.glb'));
     view.add(game.marshal.root);
     view.add(game.startGate.root);
     view.add(game.finishGate.root);
@@ -144,6 +147,7 @@ export class Game {
   }
 
   openPanel(panel: Panel): void {
+    this.pause();
     set({ panel });
   }
 
@@ -415,12 +419,16 @@ export class Game {
         target: session.target,
         rig: this.rig,
         dt: moving ? elapsed : 0,
+        // Eyes adjust to the darker cabin.
+        dim: phase === 'menu' || phase === 'intro' ? 0.76 : this.rig.view === 'cockpit' && session.car.spec.display ? 1.35 : 1,
         car: {
           wheels: session.vehicle.wheels,
           damage: session.damage,
           braking: this.braking(session) || phase === 'countdown' || phase === 'menu',
           steer: this.drive.steer,
           speed: session.vehicle.speed,
+          gear: session.vehicle.drivetrain.gear,
+          rpm: session.vehicle.drivetrain.rpm,
           lights: this.lights,
           wiper: sweep,
           ahead,
@@ -542,9 +550,9 @@ export class Game {
     const z = p.z + Math.cos(p.heading) * ahead + Math.sin(p.heading) * right;
     marshal.root.position.set(x, stage.heightAt(x, z) + LEG_LENGTH, z);
     marshal.root.rotation.y = p.heading + Math.PI - (menu ? -0.25 : 0.42);
-    if (menu) marshal.pose({ stop: 1 });
-    else if (countdown.released) marshal.pose(count === 0 ? { go: 1 } : { stand: 1 });
-    else marshal.pose(count === null ? { stop: 1 } : count === 1 ? { raise: 1 } : { raise: 0.75, stand: 0.25 });
+    // Still, with the flag across the road, until the last second.
+    if (!menu && countdown.released) marshal.signal(count === 0 ? 'go' : 'rest');
+    else marshal.signal(menu ? 'show' : count === 1 ? 'raise' : 'hold');
     marshal.update(dt);
   }
 

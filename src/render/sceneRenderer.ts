@@ -63,6 +63,8 @@ export interface WorldFrame {
   readonly rig: CameraRig;
   readonly car: Omit<CarFrame, 'dt'>;
   readonly dt: number;
+  /** Brightness multiplier. The title screen is darker, so its text stays easy to read. */
+  readonly dim: number;
 }
 
 export class SceneRenderer {
@@ -146,7 +148,7 @@ export class SceneRenderer {
     }
     this.worldPipeline = new RenderPipeline(this.renderer, lensOutput(world, this.noise, q.glow));
     const studio = pass(this.studio.scene, this.studio.camera).getTextureNode();
-    this.studioPipeline = new RenderPipeline(this.renderer, q.glow ? studio.add(bloom(studio, 0.3, 0.5, 1)) : studio);
+    this.studioPipeline = new RenderPipeline(this.renderer, q.glow ? studio.add(bloom(studio, 0.14, 0.5, 1.2)) : studio);
     this.resize();
   }
 
@@ -185,7 +187,6 @@ export class SceneRenderer {
     this.sun.intensity = w.sunPower;
     sunDirection(w, this.sunAt);
     this.scene.environmentIntensity = w.ambient;
-    this.renderer.toneMappingExposure = w.exposure;
     this.sky.apply(w, night);
     if (now) this.bake();
   }
@@ -207,7 +208,7 @@ export class SceneRenderer {
     this.skids.update(vehicle.wheels, this.left, vehicle.speed);
   }
 
-  renderWorld({ vehicle, target, rig, car, dt }: WorldFrame, blending: boolean): void {
+  renderWorld({ vehicle, target, rig, car, dt, dim }: WorldFrame, blending: boolean): void {
     if (this.car) {
       this.car.root.position.copy(target.position);
       this.car.root.quaternion.copy(target.rotation);
@@ -224,6 +225,7 @@ export class SceneRenderer {
     this.sky.follow(this.camera.position);
     this.landscape.update(this.camera.position);
     const w = this.weather;
+    if (w) this.renderer.toneMappingExposure = w.exposure * dim;
     if (w) this.rain.update(w.rain, w.snow, target.velocity);
     if (dt > 0) {
       ENV.clock.value += dt;
@@ -238,11 +240,9 @@ export class SceneRenderer {
   }
 
   renderStudio(dt: number, drag: number): void {
-    const exposure = this.renderer.toneMappingExposure;
-    this.renderer.toneMappingExposure = 0.85;
+    this.renderer.toneMappingExposure = 0.78;
     this.studio.update(dt, drag);
     this.studioPipeline.render();
-    this.renderer.toneMappingExposure = exposure;
   }
 
   private resize(): void {

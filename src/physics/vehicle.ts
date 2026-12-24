@@ -1,0 +1,374 @@
+import type RAPIER from '@dimforge/rapier3d-compat';
+import { Quaternion, Vector3 } from 'three';
+import { ASSISTS, type Assists, type DrivingMode } from './assists';
+import { CAR, GRAVITY, NOMINAL_LOAD, WHEELBASE } from './config';
+import { Drivetrain } from './drivetrain';
+import { SURFACES, type SurfaceId } from './surfaces';
+import { evaluateTire, LOW_SPEED_REFERENCE } from './tire';
+
+export interface Ground {
+  /** Terrain height, without surface micro-roughness. */
+  heightAt(x: number, z: number): number;
+  surfaceAt(x: number, z: number): SurfaceId;
+}
+
+export interface DriveInput {
+  /** -1 full left, 1 full right. */
+  steer: number;
+  throttle: number;
+  brake: number;
+  handbrake: number;
+}
+
+export interface WheelState {
+  /** Rotation speed in rad/s, positive when rolling forward. */
+  spin: number;
+  /** Accumulated rotation in radians, for rendering. */
+  angle: number;
+  /** Steering angle around +Y in radians, positive to the left. */
+  steer: number;
+  /** Distance from strut top to wheel centre. */
+  length: number;
+  load: number;
+  grounded: boolean;
+  /** Combined slip where 1 is peak grip. */
+  slip: number;
+  surface: SurfaceId;
+  contact: Vector3;
+  normal: Vector3;
+}
+
+const clamp = (v: number, lo: number, hi: number): number => Math.min(hi, Math.max(lo, v));
+const DOWN = new Vector3(0, -1, 0);
+
+/** Deterministic small bumps, so rough surfaces shake the car the same way every time. */
+function roughnessAt(x: number, z: number): number {
+  return (
+    0.5 * Math.sin(x * 3.1 + Math.sin(z * 1.7)) * Math.sin(z * 2.7) +
+    0.5 * Math.sin(x * 1.3 - z * 4.3 + 2 * Math.sin(x * 0.7))
+  );
+}
+
+/**
+ * Custom vehicle model. Rapier integrates the chassis and resolves collisions;
+ * suspension, tyres, and drivetrain are computed here every fixed step.
+ */
+export class Vehicle {
+  readonly body: RAPIER.RigidBody;
+  readonly drivetrain = new Drivetrain();
+  readonly wheels: WheelState[];
+  mode: DrivingMode = 'simcade';
+  automatic = true;
+  /** Signed forward speed in m/s. */
+  speed = 0;
+  /** Angle between heading and travel direction, in radians. Positive when sliding left. */
+  slideAngle = 0;
+
+  private readonly ground: Ground;
+  private readonly position = new Vector3();
+  private readonly rotation = new Quaternion();
+  private readonly velocity = new Vector3();
+  private readonly angular = new Vector3();
+  private readonly up = new Vector3();
+  private readonly forward = new Vector3();
+  private readonly left = new Vector3();
+  private readonly force = new Vector3();
+  private readonly torque = new Vector3();
+  private readonly tmp = new Vector3();
+  private readonly arm = new Vector3();
+  private readonly pointVel = new Vector3();
+  private readonly mount = new Vector3();
+  private readonly dirLong = new Vector3();
+  private readonly dirLat = new Vector3();
+  private readonly wheelForce = new Vector3();
+  private readonly compression = [0, 0, 0, 0];
+
+  constructor(rapier: typeof RAPIER, world: RAPIER.World, ground: Ground) {
+    this.ground = ground;
+    const { hx, hy, hz, y } = CAR.collider;
+    this.body = world.createRigidBody(
+      rapier.RigidBodyDesc.dynamic()
+        .setAdditionalMassProperties(CAR.mass, { x: 0, y: 0, z: 0 }, CAR.inertia, { x: 0, y: 0, z: 0, w: 1 })
+        .setCanSleep(false)
+        .setCcdEnabled(true),
+    );
+    world.createCollider(
+      rapier.ColliderDesc.roundCuboid(hx - 0.1, hy - 0.1, hz - 0.1, 0.1)
+        .setTranslation(0, y, 0)
+        .setDensity(0)
+        .setFriction(0.3)
+        .setRestitution(0.1),
+      this.body,
+    );
+    this.wheels = CAR.wheels.map(() => ({
+      spin: 0,
+      angle: 0,
+      steer: 0,
+      length: CAR.suspension.restLength,
+      load: 0,
+      grounded: false,
+      slip: 0,
+      surface: 'asphalt' as SurfaceId,
+      contact: new Vector3(),
+      normal: new Vector3(0, 1, 0),
+    }));
+  }
+
+  /** Places the car upright on the ground, at rest. Heading is the yaw around +Y. */
+  place(x: number, z: number, heading: number): void {
+    const n = this.groundNormal(x, z, new Vector3());
+    const q = new Quaternion()
+      .setFromUnitVectors(new Vector3(0, 1, 0), n)
+      .multiply(new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), heading));
+    const height = CAR.suspension.restLength - 0.09 + CAR.wheelRadius - CAR.suspension.mountY;
+    const y = this.ground.heightAt(x, z) + height;
+    this.body.setTranslation({ x, y, z }, true);
+    this.body.setRotation(q, true);
+    this.body.setLinvel({ x: 0, y: 0, z: 0 }, true);
+    this.body.setAngvel({ x: 0, y: 0, z: 0 }, true);
+    this.drivetrain.reset();
+    for (const wheel of this.wheels) {
+      wheel.spin = 0;
+      wheel.steer = 0;
+      wheel.slip = 0;
+    }
+    this.speed = 0;
+    this.slideAngle = 0;
+  }
+
+  /** Computes and applies all vehicle forces. Call once before each world step. */
+  step(dt: number, input: DriveInput): void {
+    const assists = ASSISTS[this.mode];
+    this.readBody();
+    const { throttle, brake } = this.selectGear(input);
+    this.updateSteering(input.steer, assists);
+
+    this.force.set(0, 0, 0);
+    this.torque.set(0, 0, 0);
+    this.updateSuspension();
+    this.updateWheels(dt, throttle, brake, input.handbrake, assists);
+    this.applyAero();
+    this.applyStability(input.steer, assists);
+
+    this.body.resetForces(true);
+    this.body.resetTorques(true);
+    this.body.addForce(this.force, true);
+    this.body.addTorque(this.torque, true);
+  }
+
+  private readBody(): void {
+    this.position.copy(this.body.translation());
+    this.rotation.copy(this.body.rotation() as Quaternion);
+    this.velocity.copy(this.body.linvel());
+    this.angular.copy(this.body.angvel());
+    this.up.set(0, 1, 0).applyQuaternion(this.rotation);
+    this.forward.set(0, 0, 1).applyQuaternion(this.rotation);
+    this.left.set(1, 0, 0).applyQuaternion(this.rotation);
+    this.speed = this.velocity.dot(this.forward);
+    const lateral = this.velocity.dot(this.left);
+    this.slideAngle = this.velocity.length() > 2 ? Math.atan2(lateral, Math.abs(this.speed)) : 0;
+  }
+
+  /** In automatic mode the brake doubles as reverse once stopped. */
+  private selectGear(input: DriveInput): { throttle: number; brake: number } {
+    const box = this.drivetrain;
+    let { throttle, brake } = input;
+    if (this.automatic) {
+      if (box.gear >= 0 && brake > 0.1 && throttle < 0.1 && this.speed < 0.6) box.shiftTo(-1);
+      else if (box.gear <= 0 && throttle > 0.1 && this.speed > -0.6) box.shiftTo(1);
+      if (box.gear < 0) [throttle, brake] = [brake, throttle];
+      box.autoShift(this.speed, throttle);
+    }
+    return { throttle, brake };
+  }
+
+  private updateSteering(steer: number, assists: Assists): void {
+    const speed = Math.abs(this.speed);
+    const surface = SURFACES[this.wheels[0]?.surface ?? 'asphalt'];
+    // Lock shrinks with speed toward the slip angle where the front tyres peak.
+    const lockAtSpeed = Math.min(CAR.maxSteer, surface.slipPeakLat * 1.35);
+    const lock = lockAtSpeed + (CAR.maxSteer - lockAtSpeed) * Math.exp(-speed / 13);
+
+    let follow = 0;
+    if (this.speed > 3) {
+      const yawRate = this.angular.dot(this.up);
+      const lateral = this.velocity.dot(this.left) + yawRate * (WHEELBASE / 2);
+      follow = Math.atan2(lateral, this.speed) * assists.counterSteer * clamp((this.speed - 3) / 6, 0, 1);
+    }
+    const angle = clamp(-steer * lock + follow, -CAR.maxSteer, CAR.maxSteer);
+    CAR.wheels.forEach((config, i) => {
+      const wheel = this.wheels[i];
+      if (wheel) wheel.steer = config.front ? angle : 0;
+    });
+  }
+
+  private updateSuspension(): void {
+    const s = CAR.suspension;
+    CAR.wheels.forEach((config, i) => {
+      const wheel = this.wheels[i];
+      if (!wheel) return;
+      this.mount.set(config.x, s.mountY, config.z).applyQuaternion(this.rotation).add(this.position);
+
+      // March the strut to the ground. Two refinements suffice on smooth terrain.
+      let reach = s.restLength + CAR.wheelRadius;
+      const maxReach = reach;
+      const contact = wheel.contact;
+      const drop = Math.max(this.up.y, 0.2);
+      for (let k = 0; k < 3; k++) {
+        contact.copy(this.mount).addScaledVector(this.up, -reach);
+        reach += (contact.y - this.surfaceHeight(contact.x, contact.z)) / drop;
+        if (reach > maxReach + 0.5) break;
+      }
+      wheel.grounded = this.up.y > 0.2 && reach < maxReach && reach > -0.5;
+      wheel.surface = this.ground.surfaceAt(contact.x, contact.z);
+      if (!wheel.grounded) {
+        wheel.length = s.restLength;
+        wheel.load = 0;
+        this.compression[i] = 0;
+        return;
+      }
+      contact.copy(this.mount).addScaledVector(this.up, -reach);
+      this.groundNormal(contact.x, contact.z, wheel.normal);
+      this.compression[i] = maxReach - reach;
+      wheel.length = Math.max(s.restLength - s.travel, reach - CAR.wheelRadius);
+    });
+
+    CAR.wheels.forEach((_, i) => {
+      const wheel = this.wheels[i];
+      if (!wheel?.grounded) return;
+      const x = this.compression[i] ?? 0;
+      const opposite = this.compression[i ^ 1] ?? 0;
+      this.velocityAt(wheel.contact, this.pointVel);
+      const rate = -this.pointVel.dot(wheel.normal) / Math.max(this.up.dot(wheel.normal), 0.3);
+      const damper = rate > 0 ? s.damperBump : s.damperRebound;
+      const bump = Math.max(0, x - s.travel) * s.bumpStop;
+      const load = s.spring * x + damper * clamp(rate, -4, 4) + s.antiRoll * (x - opposite) + bump;
+      wheel.load = clamp(load, 0, NOMINAL_LOAD * 9);
+    });
+  }
+
+  private updateWheels(dt: number, throttle: number, brake: number, handbrake: number, assists: Assists): void {
+    const clutchOpen = handbrake > 0.3;
+    const spins = this.wheels.map((w) => w.spin);
+    const mean = spins.reduce((a, b) => a + b, 0) / 4;
+    const driveTorque = this.drivetrain.update(dt, throttle, mean, clutchOpen) / 4;
+    const inertia = CAR.wheelInertia + this.drivetrain.reflectedInertia(clutchOpen);
+    const frontMean = ((spins[0] ?? 0) + (spins[1] ?? 0)) / 2;
+    const rearMean = ((spins[2] ?? 0) + (spins[3] ?? 0)) / 2;
+    const { diff, brakes, wheelRadius: radius } = CAR;
+    const centre = clutchOpen ? 0 : clamp((rearMean - frontMean) * diff.centre, -diff.centreMax, diff.centreMax) / 2;
+
+    CAR.wheels.forEach((config, i) => {
+      const wheel = this.wheels[i];
+      if (!wheel) return;
+      const surface = SURFACES[wheel.surface];
+
+      let velLong = 0;
+      let velLat = 0;
+      if (wheel.grounded) {
+        this.velocityAt(wheel.contact, this.pointVel);
+        this.dirLong
+          .copy(this.forward)
+          .multiplyScalar(Math.cos(wheel.steer))
+          .addScaledVector(this.left, Math.sin(wheel.steer))
+          .projectOnPlane(wheel.normal)
+          .normalize();
+        this.dirLat.crossVectors(wheel.normal, this.dirLong);
+        velLong = this.pointVel.dot(this.dirLong);
+        velLat = this.pointVel.dot(this.dirLat);
+      }
+      const tire = evaluateTire(surface, assists.grip, wheel.load, NOMINAL_LOAD, velLong, velLat, wheel.spin * radius);
+      const holdTorque = tire.limit * radius;
+
+      let drive = driveTorque;
+      if (assists.tractionControl > 0 && wheel.grounded) {
+        const cap = holdTorque * (1.9 - assists.tractionControl);
+        drive = clamp(drive, -cap, cap);
+      }
+      const other = spins[i ^ 1] ?? 0;
+      drive += clamp((other - wheel.spin) * diff.axle, -diff.axleMax, diff.axleMax);
+      drive += config.front ? centre : -centre;
+
+      let brakeTorque = brake * (config.front ? brakes.front : brakes.rear);
+      if (assists.abs > 0 && wheel.grounded && Math.abs(velLong) > 2) {
+        const cap = holdTorque * 0.96;
+        brakeTorque = Math.min(brakeTorque, cap + (brakeTorque - cap) * (1 - assists.abs));
+      }
+      if (!config.front) brakeTorque += handbrake * brakes.handbrake;
+      brakeTorque += surface.rolling * wheel.load * radius;
+
+      // Implicit solve for wheel speed against the tyre's secant stiffness.
+      const effective = inertia + dt * radius * radius * tire.stiffnessLong;
+      let spin = (inertia * wheel.spin + dt * drive + dt * radius * tire.stiffnessLong * velLong) / effective;
+      const brakeDelta = (dt * brakeTorque) / effective;
+      spin = Math.abs(spin) <= brakeDelta ? 0 : spin - Math.sign(spin) * brakeDelta;
+      wheel.spin = clamp(spin, -260, 260);
+      wheel.angle = (wheel.angle + wheel.spin * dt) % (Math.PI * 2);
+      wheel.slip = wheel.grounded ? tire.rho : 0;
+      if (!wheel.grounded) return;
+
+      let forceLong = tire.stiffnessLong * (wheel.spin * radius - velLong);
+      let forceLat = -tire.stiffnessLat * velLat;
+      const total = Math.hypot(forceLong, forceLat);
+      if (total > tire.limit) {
+        forceLong *= tire.limit / total;
+        forceLat *= tire.limit / total;
+      }
+      this.wheelForce
+        .copy(wheel.normal)
+        .multiplyScalar(wheel.load)
+        .addScaledVector(this.dirLong, forceLong)
+        .addScaledVector(this.dirLat, forceLat);
+      this.addForceAt(this.wheelForce, wheel.contact);
+    });
+  }
+
+  private applyAero(): void {
+    const speed = this.velocity.length();
+    this.force.addScaledVector(this.velocity, -CAR.aero.drag * speed);
+    this.force.addScaledVector(this.up, -CAR.aero.lift * this.speed * this.speed);
+    // Air damping keeps jumps controllable without affecting grounded handling.
+    if (this.wheels.every((w) => !w.grounded)) this.torque.addScaledVector(this.angular, -700);
+  }
+
+  /** Nudges yaw rate toward what the driver is asking for. */
+  private applyStability(steer: number, assists: Assists): void {
+    if (assists.stability === 0 || Math.abs(this.speed) < LOW_SPEED_REFERENCE) return;
+    const grounded = this.wheels.filter((w) => w.grounded).length;
+    if (grounded < 3) return;
+    const surface = SURFACES[this.wheels[0]?.surface ?? 'asphalt'];
+    const grip = (surface.mu * assists.grip * GRAVITY) / Math.max(Math.abs(this.speed), 6);
+    const target = -steer * grip * Math.sign(this.speed);
+    const yawRate = this.angular.dot(this.up);
+    const excess = yawRate - clamp(yawRate, Math.min(target, 0) - 0.15, Math.max(target, 0) + 0.15);
+    this.torque.addScaledVector(this.up, -excess * CAR.inertia.y * 6 * assists.stability);
+  }
+
+  private surfaceHeight(x: number, z: number): number {
+    const { roughness } = SURFACES[this.ground.surfaceAt(x, z)];
+    return this.ground.heightAt(x, z) + roughness * roughnessAt(x, z);
+  }
+
+  private groundNormal(x: number, z: number, out: Vector3): Vector3 {
+    const e = 0.25;
+    const dx = this.ground.heightAt(x + e, z) - this.ground.heightAt(x - e, z);
+    const dz = this.ground.heightAt(x, z + e) - this.ground.heightAt(x, z - e);
+    return out.set(-dx, 2 * e, -dz).normalize();
+  }
+
+  private velocityAt(point: Vector3, out: Vector3): Vector3 {
+    this.arm.subVectors(point, this.position);
+    return out.crossVectors(this.angular, this.arm).add(this.velocity);
+  }
+
+  private addForceAt(force: Vector3, point: Vector3): void {
+    this.force.add(force);
+    this.arm.subVectors(point, this.position);
+    this.torque.add(this.tmp.crossVectors(this.arm, force));
+  }
+
+  /** True when the car lies on its side or roof. */
+  get overturned(): boolean {
+    return this.up.dot(DOWN) > -0.25;
+  }
+}

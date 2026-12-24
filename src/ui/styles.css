@@ -1,0 +1,246 @@
+:root {
+  --ink: #14181b;
+  --paper: #f3f1ec;
+  --signal: #ff5a2b;
+  --panel: rgb(16 20 23 / 78%);
+  --rule: rgb(243 241 236 / 18%);
+  color: var(--paper);
+  background: var(--ink);
+  font: 400 1rem/1.4 Bahnschrift, 'DIN Alternate', 'Roboto Condensed', 'Segoe UI', sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+}
+
+body {
+  overflow: hidden;
+}
+
+#view canvas {
+  position: fixed;
+  inset: 0;
+  display: block;
+}
+
+#root {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+}
+
+.wordmark {
+  font-size: 4.5rem;
+  font-weight: 700;
+  font-stretch: 75%;
+  line-height: 0.9;
+  letter-spacing: -0.02em;
+}
+
+.quiet {
+  color: rgb(243 241 236 / 72%);
+}
+
+.cover {
+  display: grid;
+  height: 100%;
+  padding: 3rem;
+  align-content: end;
+  gap: 0.75rem;
+  background: var(--ink);
+}
+
+.menu {
+  display: grid;
+  grid-template-columns: minmax(16rem, 22rem) minmax(24rem, 38rem);
+  gap: 4rem;
+  width: 100%;
+  height: 100%;
+  padding: 3rem;
+  align-items: end;
+  overflow: auto;
+  pointer-events: auto;
+  background: linear-gradient(90deg, rgb(16 20 23 / 92%), rgb(16 20 23 / 70%) 65%, rgb(16 20 23 / 25%));
+}
+
+.menu-title {
+  margin: 0.75rem 0 1.75rem;
+  font-size: 1.5rem;
+}
+
+.menu-lead .quiet {
+  margin-top: 0.5rem;
+}
+
+button {
+  padding: 0.55rem 0.9rem;
+  border: 1px solid var(--rule);
+  border-radius: 3px;
+  color: inherit;
+  background: transparent;
+  font: inherit;
+  cursor: pointer;
+}
+
+button:hover {
+  border-color: var(--paper);
+}
+
+button:focus-visible {
+  outline: 3px solid var(--paper);
+  outline-offset: 3px;
+}
+
+.primary {
+  width: 100%;
+  padding: 0.9rem 1.1rem;
+  border-color: var(--signal);
+  color: var(--ink);
+  background: var(--signal);
+  font-size: 1.35rem;
+  font-weight: 700;
+  text-align: left;
+}
+
+.toggles {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.5rem;
+  margin-top: 1.75rem;
+}
+
+.controls {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.controls caption {
+  margin-bottom: 0.5rem;
+  font-size: 1.25rem;
+  text-align: left;
+}
+
+.controls :is(th, td) {
+  padding: 0.32rem 1rem 0.32rem 0;
+  border-bottom: 1px solid var(--rule);
+  font-weight: 400;
+  text-align: left;
+  white-space: pre;
+}
+
+.controls thead th {
+  color: rgb(243 241 236 / 72%);
+}
+
+.help {
+  position: fixed;
+  top: 1.5rem;
+  left: 1.5rem;
+  padding: 1rem 1.25rem;
+  border-radius: 4px;
+  background: var(--panel);
+}
+
+.status,
+.diagnostics {
+  position: fixed;
+  padding: 0.75rem 1rem;
+  border-radius: 4px;
+  background: var(--panel);
+}
+
+.status {
+  bottom: 1.75rem;
+  left: 2rem;
+}
+
+.diagnostics {
+  top: 1.25rem;
+  right: 2rem;
+  font-size: 0.875rem;
+  text-align: right;
+}
+
+.surface {
+  padding-left: 0.7rem;
+  border-left: 0.3rem solid var(--surface, var(--paper));
+  font-size: 1.75rem;
+  line-height: 1.15;
+}
+
+.surface + p {
+  margin-top: 0.3rem;
+}
+
+.surface[data-surface='asphalt'] { --surface: #9aa0a6; }
+.surface[data-surface='gravel'] { --surface: #d8bd8a; }
+.surface[data-surface='mud'] { --surface: #9a6a3c; }
+.surface[data-surface='snow'] { --surface: #fff; }
+.surface[data-surface='grass'] { --surface: #8fb24c; }
+
+.instruments {
+  position: fixed;
+  right: 2rem;
+  bottom: 1.75rem;
+  display: grid;
+  grid-template: 'revs revs' auto 'speed gear' auto / 1fr auto;
+  gap: 0.5rem 1.25rem;
+  width: 19rem;
+  padding: 1rem 1.25rem 0.75rem;
+  border-radius: 4px;
+  background: var(--panel);
+}
+
+.revs {
+  display: grid;
+  grid-area: revs;
+  grid-auto-columns: 1fr;
+  grid-auto-flow: column;
+  gap: 2px;
+  height: 0.9rem;
+}
+
+.revs i {
+  background: rgb(243 241 236 / 16%);
+}
+
+.revs .on {
+  background: var(--paper);
+}
+
+.revs .on.red {
+  background: var(--signal);
+}
+
+.speed {
+  grid-area: speed;
+  font-size: 4.25rem;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.speed small {
+  margin-left: 0.4rem;
+  font-size: 1rem;
+  font-weight: 400;
+}
+
+.gear {
+  grid-area: gear;
+  min-width: 3.25rem;
+  color: var(--signal);
+  font-size: 4.25rem;
+  font-weight: 700;
+  line-height: 1;
+  text-align: right;
+}
+
+@media (max-width: 70rem) {
+  .menu {
+    grid-template-columns: 1fr;
+    gap: 2rem;
+    align-items: start;
+  }
+}

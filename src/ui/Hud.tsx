@@ -1,49 +1,80 @@
+import type { PartId } from '../physics/damage';
 import { useGameStore } from '../state/store';
-import { gearLabel, revFraction, speedKmh } from './format';
-import type { Strings } from './i18n';
+import { useText } from './context';
+import { formatTime, gearLabel, revFraction, speedKmh } from './format';
+import { NoteIcon } from './NoteIcon';
+import { noteText } from './notes';
 
-const SEGMENTS = 24;
+const SEGMENTS = 28;
 /** Fraction of maximum revs where the bar turns red. */
 const RED_FROM = 0.88;
 
-export function Hud({ text }: { text: Strings }) {
+export function Hud() {
   return (
-    <>
-      <Status text={text} />
-      <Diagnostics text={text} />
+    <div className="hud">
+      <Progress />
+      <PaceNotes />
+      <Map />
       <Instruments />
-    </>
+      <DamageDiagram />
+      <Banner />
+    </div>
   );
 }
 
-function Status({ text }: { text: Strings }) {
+function Progress() {
+  const text = useText();
+  const time = useGameStore((s) => formatTime(s.time));
+  const metres = useGameStore((s) => Math.floor(s.distance / 10) * 10);
+  const length = useGameStore((s) => s.length);
   const surface = useGameStore((s) => s.surface);
-  const mode = useGameStore((s) => s.mode);
-  const automatic = useGameStore((s) => s.automatic);
+  const weather = useGameStore((s) => s.weather);
+  const km = (m: number): string => (m / 1000).toFixed(2);
   return (
-    <div className="status">
-      <p className="surface" data-surface={surface}>
-        {text.surfaces[surface]}
-      </p>
+    <div className="progress">
+      <p className="clock">{time}</p>
       <p>
-        {text.modes[mode]}, {(automatic ? text.automatic : text.manual).toLowerCase()}
+        {km(metres)}
+        {Number.isFinite(length) ? ` / ${km(length)}` : ''} km
+      </p>
+      {Number.isFinite(length) && <progress max={length} value={Math.min(metres, length)} aria-label={text.distance} />}
+      <p className="quiet">
+        {text.surfaces[surface]}, {text.weather[weather].toLowerCase()}
       </p>
     </div>
   );
 }
 
-function Diagnostics({ text }: { text: Strings }) {
-  const fps = useGameStore((s) => s.fps);
-  const backend = useGameStore((s) => s.backend);
-  const padConnected = useGameStore((s) => s.padConnected);
+function PaceNotes() {
+  const notes = useGameStore((s) => s.notes);
+  const language = useGameStore((s) => s.profile.language);
   return (
-    <div className="diagnostics">
-      <p>
-        {fps} fps, {backend}
-      </p>
-      {padConnected && <p>{text.padReady}</p>}
-      <p>{text.hintBar}</p>
-    </div>
+    <ol className="notes">
+      {notes.map(({ note, distance }) => {
+        const danger = ['jump', 'ford', 'animals', 'narrow', 'hairpin'].includes(note.kind);
+        return (
+          <li key={note.index} className={danger ? 'danger' : ''}>
+            <NoteIcon note={note} />
+            <strong>{noteText(note, language)}</strong>
+            <span>{Math.max(0, Math.round(distance / 10) * 10)} m</span>
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
+function Map() {
+  const { path, marks } = useGameStore((s) => s.map);
+  return (
+    <svg className="minimap" viewBox="-190 -400 380 480" aria-hidden="true">
+      <path d={path} className="casing" />
+      <path d={path} />
+      {marks.map((m, i) => (
+        <rect key={i} x={m.x - 9} y={m.y - 9} width={18} height={18} transform={`rotate(45 ${m.x} ${m.y})`} />
+      ))}
+      <path d="M0 -20L13 14L0 6L-13 14Z" className="me" />
+    </svg>
   );
 }
 
@@ -53,6 +84,7 @@ function Instruments() {
   const lit = useGameStore((s) => Math.round(revFraction(s.rpm) * SEGMENTS));
   return (
     <div className="instruments">
+      <p className="gear">{gear}</p>
       <div className="revs" aria-hidden="true">
         {Array.from({ length: SEGMENTS }, (_, i) => (
           <i key={i} className={`${i < lit ? 'on' : ''} ${i >= SEGMENTS * RED_FROM ? 'red' : ''}`} />
@@ -62,7 +94,70 @@ function Instruments() {
         {speed}
         <small>km/h</small>
       </p>
-      <p className="gear">{gear}</p>
     </div>
+  );
+}
+
+/** Grey when intact, through yellow and orange to red. */
+function heat(level: number): string {
+  if (level < 0.06) return 'rgb(243 241 236 / 30%)';
+  return `hsl(${Math.round(52 - 52 * Math.min(1, level))} 95% 55%)`;
+}
+
+/** The car from above, front at the top. */
+function DamageDiagram() {
+  const text = useText();
+  const { front, rear, left, right, engine, wheels, parts } = useGameStore((s) => s.health);
+  const part = (id: PartId, level: number): { fill: string; className: string } => {
+    const state = parts?.[id] ?? 'fixed';
+    return { fill: state === 'fixed' ? heat(level) : heat(1), className: state };
+  };
+  return (
+    <figure className="damage">
+      <svg viewBox="0 0 100 180" role="img" aria-label={text.damage}>
+        <path d="M24 14Q50 2 76 14V24H24Z" {...part('bumper_front', front)} />
+        <path d="M26 27H74L71 58H29Z" {...part('hood', front * 0.9)} />
+        <path d="M31 62H69L66 74H34Z" fill={heat(Math.max(front, left, right) * 0.6)} />
+        <path d="M34 77H66V122H34Z" fill={heat(Math.max(left, right) * 0.4)} />
+        <path d="M20 64H29V124H20Z" {...part('door_l', left)} />
+        <path d="M71 64H80V124H71Z" {...part('door_r', right)} />
+        <path d="M30 126H70L73 146H27Z" fill={heat(rear * 0.8)} />
+        <path d="M22 149H78V155H22Z" {...part('wing', rear)} />
+        <path d="M24 158H76V166Q50 176 24 166Z" {...part('bumper_rear', rear)} />
+        {wheels.map((w, i) => {
+          // Wheels are listed front left, front right, rear left, rear right.
+          const [x, y] = [i % 2 === 0 ? 6 : 84, i < 2 ? 30 : 128];
+          return (
+            <g key={i} className={w.attached ? '' : 'gone'}>
+              <rect x={x} y={y} width={10} height={24} rx={2} fill={w.flat ? heat(0.8) : heat(w.level)} />
+              {!w.attached && <path d={`M${x - 2} ${y + 4}l14 16m0-16l-14 16`} className="cross" />}
+            </g>
+          );
+        })}
+      </svg>
+      <figcaption style={{ color: engine > 0.06 ? heat(engine) : undefined }}>
+        {text.engine} {Math.round((1 - Math.min(1, engine)) * 100)}%
+      </figcaption>
+    </figure>
+  );
+}
+
+function Banner() {
+  const text = useText();
+  const count = useGameStore((s) => s.count);
+  const notice = useGameStore((s) => s.notice);
+  return (
+    <>
+      <div aria-live="assertive">
+        {count !== null && (
+          <p key={count} className={count === 0 ? 'count go' : 'count'}>
+            {count === 0 ? text.go : count}
+          </p>
+        )}
+      </div>
+      <p className={notice ? 'notice shown' : 'notice'} role="status">
+        {notice && text.notice[notice]}
+      </p>
+    </>
   );
 }

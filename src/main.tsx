@@ -1,26 +1,26 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
-import type { Action } from './input/actions';
 import { Game } from './game/game';
 import { useGameStore } from './state/store';
 import { App } from './ui/App';
 import './ui/styles.css';
 
-const root = document.getElementById('root');
+const container = document.getElementById('root');
 const view = document.getElementById('view');
-if (!root || !view) throw new Error('Missing page containers');
+if (!container || !view) throw new Error('Missing page containers');
 
-let game: Game | undefined;
-const act = (action: Action): void => game?.act(action);
-
-createRoot(root).render(
-  <StrictMode>
-    <App act={act} />
-  </StrictMode>,
-);
+const root = createRoot(container);
+const draw = (game: Game | null): void =>
+  root.render(
+    <StrictMode>
+      <App game={game} />
+    </StrictMode>,
+  );
+draw(null);
 
 try {
-  game = await Game.start(view);
+  const game = await Game.start(view);
+  draw(game);
   // Lets automated checks read the simulation. Stripped from production builds.
   if (import.meta.env.DEV) Object.assign(window, { retry: { game, store: useGameStore } });
 } catch (cause) {

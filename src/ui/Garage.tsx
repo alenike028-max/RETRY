@@ -1,0 +1,212 @@
+import type { CSSProperties } from 'react';
+import { carById, CARS, MAX_LEVEL, PAINTS, RIM_COLORS, RIM_STYLES, statsFor, UPGRADES } from '../game/cars';
+import { bestKey } from '../game/bestKey';
+import type { WeatherChoice } from '../state/profile';
+import { useGameStore } from '../state/store';
+import { OPEN_WORLD, STAGES, type StageSpec } from '../world/stages';
+import { WEATHER_IDS } from '../world/weather';
+import { useGame, useText } from './context';
+import { formatTime } from './format';
+import { Choice } from './Settings';
+import { StageMap, useStageShape } from './StageMap';
+
+const ALL_STAGES = [...STAGES, OPEN_WORLD];
+
+export function Garage() {
+  const text = useText();
+  const game = useGame();
+  const tab = useGameStore((s) => s.tab);
+  return (
+    <main className={`garage ${tab}`}>
+      <header>
+        <button type="button" className="esc" onClick={() => game?.closeGarage()}>
+          <kbd>Esc</kbd> {text.back}
+        </button>
+        <div role="tablist" className="tabs">
+          {(['cars', 'stages'] as const).map((id) => (
+            <button key={id} type="button" role="tab" aria-selected={tab === id} onClick={() => game?.openGarage(id)}>
+              {text[id]}
+            </button>
+          ))}
+        </div>
+      </header>
+      {tab === 'cars' ? <Cars /> : <Stages />}
+      <button type="button" className="primary play" onClick={() => void game?.play()}>
+        {text.play}
+      </button>
+    </main>
+  );
+}
+
+function Cars() {
+  const text = useText();
+  const game = useGame();
+  const id = useGameStore((s) => s.profile.car);
+  const setup = useGameStore((s) => s.profile.setups[s.profile.car]);
+  const missing = useGameStore((s) => s.missing.includes(s.profile.car));
+  const car = carById(id);
+  const stats = statsFor(car, setup);
+  const at = CARS.indexOf(car);
+  const go = (step: number): void => {
+    const next = CARS[(at + step + CARS.length) % CARS.length];
+    if (next) game?.chooseCar(next.id);
+  };
+  return (
+    <>
+      <div className="car-name" key={id}>
+        <h1>{car.name}</h1>
+        <p>
+          {stats.power} CV, {stats.weight} kg, {stats.topSpeed} km/h
+        </p>
+        {missing && <p className="quiet">{text.standIn}</p>}
+      </div>
+      <nav className="picker" aria-label={text.cars}>
+        <button type="button" aria-label={text.previous} onClick={() => go(-1)}>←</button>
+        {CARS.map((c) => (
+          <button key={c.id} type="button" aria-pressed={c.id === id} onClick={() => game?.chooseCar(c.id)}>
+            {c.name}
+          </button>
+        ))}
+        <button type="button" aria-label={text.next} onClick={() => go(1)}>→</button>
+      </nav>
+      <aside className="spec">
+        <dl className="bars">
+          {(['speed', 'acceleration', 'braking', 'handling'] as const).map((k) => (
+            <div key={k}>
+              <dt>{text.stats[k]}</dt>
+              <dd style={{ '--v': stats[k] } as CSSProperties}>
+                <span className="sr">{Math.round(stats[k] * 100)}%</span>
+              </dd>
+            </div>
+          ))}
+        </dl>
+        <h2>{text.upgrades}</h2>
+        <ul className="upgrades">
+          {UPGRADES.map((u) => (
+            <li key={u}>
+              <span>{text.upgrade[u]}</span>
+              {Array.from({ length: MAX_LEVEL }, (_, i) => i + 1).map((level) => (
+                <button
+                  key={level}
+                  type="button"
+                  className={setup.levels[u] >= level ? 'on' : ''}
+                  aria-label={`${text.upgrade[u]}, ${text.level} ${level}`}
+                  aria-pressed={setup.levels[u] >= level}
+                  // Clicking the current level takes it off again.
+                  onClick={() => game?.changeSetup({ levels: { ...setup.levels, [u]: setup.levels[u] === level ? level - 1 : level } })}
+                />
+              ))}
+            </li>
+          ))}
+        </ul>
+        <h2>{text.paint}</h2>
+        <div className="swatches">
+          <button type="button" className="livery" aria-pressed={setup.paint === null} onClick={() => game?.changeSetup({ paint: null })}>
+            {text.livery}
+          </button>
+          {PAINTS.map((c) => (
+            <Swatch key={c} color={c} on={setup.paint === c} label={text.paint} pick={() => game?.changeSetup({ paint: c })} />
+          ))}
+          <input
+            type="color" aria-label={text.customColor} title={text.customColor} value={setup.paint ?? '#ff5a2b'}
+            onChange={(e) => game?.changeSetup({ paint: e.target.value })}
+          />
+        </div>
+        <h2>{text.rims}</h2>
+        <div className="options">
+          {RIM_STYLES.map((r) => (
+            <button key={r} type="button" aria-pressed={setup.rims === r} onClick={() => game?.changeSetup({ rims: r })}>
+              {text.rim[r]}
+            </button>
+          ))}
+        </div>
+        {setup.rims !== 'original' && (
+          <div className="swatches">
+            {RIM_COLORS.map((c) => (
+              <Swatch key={c} color={c} on={setup.rimColor === c} label={text.rimColor} pick={() => game?.changeSetup({ rimColor: c })} />
+            ))}
+          </div>
+        )}
+      </aside>
+    </>
+  );
+}
+
+function Swatch({ color, on, label, pick }: { color: string; on: boolean; label: string; pick: () => void }) {
+  return <button type="button" className="swatch" style={{ background: color }} aria-label={`${label} ${color}`} aria-pressed={on} onClick={pick} />;
+}
+
+function Stages() {
+  const text = useText();
+  const game = useGame();
+  const profile = useGameStore((s) => s.profile);
+  const inRun = useGameStore((s) => s.inRun);
+  const stage = ALL_STAGES.find((s) => s.id === profile.stage) ?? OPEN_WORLD;
+  const open = stage.endless === true;
+  const weathers: readonly WeatherChoice[] = [...WEATHER_IDS, 'random'];
+  return (
+    <div className="stages">
+      <ul className="stage-list">
+        {ALL_STAGES.map((s) => (
+          <li key={s.id}>
+            <button
+              type="button"
+              aria-pressed={s.id === stage.id}
+              onClick={() => game?.chooseStage(s.id, s.endless ? 'random' : s.weather)}
+            >
+              <strong>{s.name}</strong>
+              <span>{s.location}</span>
+              <em>{s.endless ? '∞' : `${(s.length / 1000).toLocaleString(profile.language, { minimumFractionDigits: 1 })} km`}</em>
+            </button>
+          </li>
+        ))}
+      </ul>
+      <section className="stage-detail">
+        <h1>{stage.name}</h1>
+        <p>{stage.location}</p>
+        <StageMap spec={stage} />
+        {open ? <p>{text.openWorld}</p> : <StageFacts spec={stage} />}
+        <h2>{text.conditions}</h2>
+        <div className="options">
+          {weathers.map((w) => (
+            <button key={w} type="button" aria-pressed={profile.weather === w} onClick={() => game?.chooseStage(stage.id, w)}>
+              {text.weather[w]}
+            </button>
+          ))}
+        </div>
+        {inRun && <p className="quiet">{text.restarts}</p>}
+        <Choice
+          label={text.driving}
+          value={profile.mode}
+          options={[['arcade', text.modes.arcade], ['simcade', text.modes.simcade]]}
+          onChange={(mode) => game?.changeSettings({ mode })}
+        />
+        <Choice
+          label={text.gearbox}
+          value={profile.automatic ? 'auto' : 'manual'}
+          options={[['auto', text.automatic], ['manual', text.manual]]}
+          onChange={(v) => game?.changeSettings({ automatic: v === 'auto' })}
+        />
+      </section>
+    </div>
+  );
+}
+
+function StageFacts({ spec }: { spec: StageSpec }) {
+  const text = useText();
+  const weather = useGameStore((s) => s.profile.weather);
+  const best = useGameStore((s) => s.profile.bests[bestKey(spec.id, weather)]);
+  const { bends } = useStageShape(spec);
+  const surfaces = [...new Set(spec.surfaces.map(([, s]) => text.surfaces[s]))].join(', ');
+  return (
+    <p className="facts">
+      <span>{surfaces}</span>
+      <span>
+        {text.bends}: {bends}
+      </span>
+      <span>
+        {text.best}: {best ? formatTime(best) : text.none}
+      </span>
+    </p>
+  );
+}

@@ -1,4 +1,4 @@
-export type SurfaceId = 'asphalt' | 'gravel' | 'mud' | 'snow' | 'grass';
+export type SurfaceId = 'asphalt' | 'gravel' | 'mud' | 'snow' | 'grass' | 'sand' | 'water';
 
 export interface Surface {
   /** Peak friction coefficient at nominal load. */
@@ -25,4 +25,7 @@ export const SURFACES: Readonly<Record<SurfaceId, Surface>> = {
   mud: { mu: 0.52, slipPeakLong: 0.24, slipPeakLat: 0.3, shape: 1.1, rolling: 0.065, roughness: 0.014 },
   snow: { mu: 0.38, slipPeakLong: 0.16, slipPeakLat: 0.2, shape: 1.2, rolling: 0.03, roughness: 0.005 },
   grass: { mu: 0.5, slipPeakLong: 0.2, slipPeakLat: 0.25, shape: 1.15, rolling: 0.05, roughness: 0.018 },
+  sand: { mu: 0.55, slipPeakLong: 0.26, slipPeakLat: 0.32, shape: 1.08, rolling: 0.07, roughness: 0.008 },
+  /** A ford: stony bed under shallow water. */
+  water: { mu: 0.55, slipPeakLong: 0.18, slipPeakLat: 0.24, shape: 1.15, rolling: 0.06, roughness: 0.016 },
 };

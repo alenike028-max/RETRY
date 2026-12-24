@@ -3,26 +3,25 @@ import type { Game } from '../game/game';
 import { useGameStore } from '../state/store';
 import { OPEN_WORLD, STAGES } from '../world/stages';
 import { GameContext, useGame, useText } from './context';
-import { CreditsPanel } from './Credits';
 import { formatTime } from './format';
 import { Garage } from './Garage';
 import { Hud } from './Hud';
-import { ControlsPanel, GraphicsPanel } from './Settings';
+import { Settings, SettingsButton } from './Settings';
 import { StageMap } from './StageMap';
 
 /** Interface over the 3D view. */
 export function App({ game }: { game: Game | null }) {
   const language = useGameStore((s) => s.profile.language);
   const panel = useGameStore((s) => s.panel);
+  const ready = useGameStore((s) => !['loading', 'error', 'intro'].includes(s.phase));
   useEffect(() => {
     document.documentElement.lang = language;
   }, [language]);
   return (
     <GameContext value={game}>
       <Screen />
-      {panel === 'controls' && <ControlsPanel />}
-      {panel === 'graphics' && <GraphicsPanel />}
-      {panel === 'credits' && <CreditsPanel />}
+      {ready && !panel && <SettingsButton />}
+      {panel && <Settings page={panel} />}
     </GameContext>
   );
 }
@@ -89,9 +88,6 @@ function Title() {
             </button>
             <button type="button" onClick={() => game?.openGarage('cars')}>
               {text.gameMode}
-            </button>
-            <button type="button" onClick={() => game?.openPanel('credits')}>
-              {text.credits}
             </button>
           </nav>
           <button type="button" className="next-stage" onClick={() => game?.openGarage('stages')}>

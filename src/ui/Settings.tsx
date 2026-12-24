@@ -1,8 +1,9 @@
-import { type ReactNode, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { BINDING_IDS, type BindingId, keyName } from '../input/bindings';
 import type { Quality } from '../state/profile';
 import { useGameStore } from '../state/store';
 import { useGame, useText } from './context';
+import { Credits } from './Credits';
 
 const PAD: Readonly<Record<BindingId, string>> = {
   throttle: 'RT / R2', brake: 'LT / L2', left: '', right: '', handbrake: 'A / ✕', shiftDown: 'LB / L1', shiftUp: 'RB / R1', reset: 'B / ○',
@@ -29,26 +30,55 @@ export function Choice<T extends string>({ label, options, value, onChange }: {
   );
 }
 
-/** Dialog in the middle of the screen. */
-export function Sheet({ title, children }: { title: string; children: ReactNode }) {
+const PAGES = { controls: Controls, graphics: Graphics, credits: Credits } as const;
+
+/** Everything behind the cog, one tab at a time. */
+export function Settings({ page }: { page: keyof typeof PAGES }) {
   const text = useText();
   const game = useGame();
+  const Page = PAGES[page];
   return (
     <div className="veil">
-      <section className="sheet" role="dialog" aria-modal="true" aria-label={title}>
+      <section className="sheet" role="dialog" aria-modal="true" aria-label={text.settings}>
         <header>
-          <h2>{title}</h2>
+          <h2>{text.settings}</h2>
+          <div role="tablist" className="tabs">
+            {(['controls', 'graphics', 'credits'] as const).map((id) => (
+              <button key={id} type="button" role="tab" aria-selected={page === id} onClick={() => game?.openPanel(id)}>
+                {text[id]}
+              </button>
+            ))}
+          </div>
           <button type="button" className="esc" onClick={() => game?.openPanel(null)} autoFocus>
             <kbd>Esc</kbd> {text.close}
           </button>
         </header>
-        {children}
+        <div role="tabpanel" key={page}>
+          <Page />
+        </div>
       </section>
     </div>
   );
 }
 
-export function ControlsPanel() {
+export function SettingsButton() {
+  const text = useText();
+  const game = useGame();
+  const teeth = Array.from({ length: 8 }, (_, i) => `rotate(${i * 45} 12 12)`);
+  return (
+    <button type="button" className="cog" aria-label={text.settings} title={text.settings} onClick={() => game?.openPanel('controls')}>
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <circle cx="12" cy="12" r="6.6" />
+        <circle cx="12" cy="12" r="2.5" />
+        {teeth.map((t) => (
+          <path key={t} d="M10.6 5.6L11 2.8H13L13.4 5.6" transform={t} />
+        ))}
+      </svg>
+    </button>
+  );
+}
+
+function Controls() {
   const text = useText();
   const game = useGame();
   const bindings = useGameStore((s) => s.profile.bindings);
@@ -61,7 +91,7 @@ export function ControlsPanel() {
   };
 
   return (
-    <Sheet title={text.controls}>
+    <>
       <p className="quiet">{text.rebindHint}</p>
       <table className="bindings">
         <thead>
@@ -108,18 +138,18 @@ export function ControlsPanel() {
       <button type="button" onClick={() => game?.resetBindings()}>
         {text.restore}
       </button>
-    </Sheet>
+    </>
   );
 }
 
-export function GraphicsPanel() {
+function Graphics() {
   const text = useText();
   const game = useGame();
   const profile = useGameStore((s) => s.profile);
   const backend = useGameStore((s) => s.backend);
   const fps = useGameStore((s) => s.fps);
   return (
-    <Sheet title={text.graphics}>
+    <>
       <Choice<Quality>
         label={text.quality}
         value={profile.quality}
@@ -148,6 +178,6 @@ export function GraphicsPanel() {
       <p className="quiet">
         {backend}, {fps} fps
       </p>
-    </Sheet>
+    </>
   );
 }

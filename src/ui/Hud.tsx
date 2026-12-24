@@ -10,8 +10,9 @@ const SEGMENTS = 28;
 const RED_FROM = 0.88;
 
 export function Hud() {
+  const inside = useGameStore((s) => s.profile.view === 'cockpit');
   return (
-    <div className="hud">
+    <div className={inside ? 'hud inside' : 'hud'}>
       <Progress />
       <PaceNotes />
       <Map />

@@ -31,9 +31,12 @@ export function Garage() {
         </div>
       </header>
       {tab === 'cars' ? <Cars /> : <Stages />}
-      <button type="button" className="primary play" onClick={() => void game?.play()}>
-        {text.play}
-      </button>
+      <footer>
+        {tab === 'cars' && <Picker />}
+        <button type="button" className="primary play" onClick={() => void game?.play()}>
+          {text.play}
+        </button>
+      </footer>
     </main>
   );
 }
@@ -46,13 +49,8 @@ function Cars() {
   const missing = useGameStore((s) => s.missing.includes(s.profile.car));
   const car = carById(id);
   const stats = statsFor(car, setup);
-  const at = CARS.indexOf(car);
-  const go = (step: number): void => {
-    const next = CARS[(at + step + CARS.length) % CARS.length];
-    if (next) game?.chooseCar(next.id);
-  };
   return (
-    <>
+    <div className="cars-page">
       <div className="car-name" key={id}>
         <h1>{car.name}</h1>
         <p>
@@ -60,15 +58,6 @@ function Cars() {
         </p>
         {missing && <p className="quiet">{text.standIn}</p>}
       </div>
-      <nav className="picker" aria-label={text.cars}>
-        <button type="button" aria-label={text.previous} onClick={() => go(-1)}>←</button>
-        {CARS.map((c) => (
-          <button key={c.id} type="button" aria-pressed={c.id === id} onClick={() => game?.chooseCar(c.id)}>
-            {c.name}
-          </button>
-        ))}
-        <button type="button" aria-label={text.next} onClick={() => go(1)}>→</button>
-      </nav>
       <aside className="spec">
         <dl className="bars">
           {(['speed', 'acceleration', 'braking', 'handling'] as const).map((k) => (
@@ -128,7 +117,28 @@ function Cars() {
           </div>
         )}
       </aside>
-    </>
+    </div>
+  );
+}
+
+function Picker() {
+  const text = useText();
+  const game = useGame();
+  const id = useGameStore((s) => s.profile.car);
+  const go = (step: number): void => {
+    const next = CARS[(CARS.findIndex((c) => c.id === id) + step + CARS.length) % CARS.length];
+    if (next) game?.chooseCar(next.id);
+  };
+  return (
+    <nav className="picker" aria-label={text.cars}>
+      <button type="button" aria-label={text.previous} onClick={() => go(-1)}>←</button>
+      {CARS.map((c) => (
+        <button key={c.id} type="button" aria-pressed={c.id === id} onClick={() => game?.chooseCar(c.id)}>
+          {c.name}
+        </button>
+      ))}
+      <button type="button" aria-label={text.next} onClick={() => go(1)}>→</button>
+    </nav>
   );
 }
 
@@ -145,7 +155,7 @@ function Stages() {
   const open = stage.endless === true;
   const weathers: readonly WeatherChoice[] = [...WEATHER_IDS, 'random'];
   return (
-    <div className="stages">
+    <div className="stages-page">
       <ul className="stage-list">
         {ALL_STAGES.map((s) => (
           <li key={s.id}>
@@ -163,7 +173,7 @@ function Stages() {
       </ul>
       <section className="stage-detail">
         <h1>{stage.name}</h1>
-        <p>{stage.location}</p>
+        <p className="quiet">{stage.location}</p>
         <StageMap spec={stage} />
         {open ? <p>{text.openWorld}</p> : <StageFacts spec={stage} />}
         <h2>{text.conditions}</h2>
@@ -174,7 +184,7 @@ function Stages() {
             </button>
           ))}
         </div>
-        {inRun && <p className="quiet">{text.restarts}</p>}
+        {inRun && <p className="quiet restarts">{text.restarts}</p>}
         <Choice
           label={text.driving}
           value={profile.mode}

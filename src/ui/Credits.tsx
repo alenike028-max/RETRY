@@ -1,5 +1,4 @@
 import { useText } from './context';
-import { Sheet } from './Settings';
 
 const AUTHOR = 'Alessandro Fina';
 const SKETCHFAB = 'https://sketchfab.com';
@@ -33,15 +32,15 @@ function Out({ href, children }: { href: string; children: string }) {
   );
 }
 
-export function CreditsPanel() {
+export function Credits() {
   const text = useText();
   return (
-    <Sheet title={text.credits}>
+    <>
       <p className="author">
         <span className="quiet">{text.gameBy}</span>
         <strong>{AUTHOR}</strong>
       </p>
-      <h3>{text.models}</h3>
+      <h2>{text.models}</h2>
       <ul className="credits">
         {MODELS.map((m) => (
           <li key={m.title}>
@@ -54,6 +53,6 @@ export function CreditsPanel() {
       </ul>
       <p className="quiet">{text.modelChanges}</p>
       <p className="quiet">{text.trademarks}</p>
-    </Sheet>
+    </>
   );
 }

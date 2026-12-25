@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
 import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vitest/config';
+import { handle, memoryStore } from './server/leaderboard';
 
 const MODELS = 'public/models/';
 /** Lets browsers keep a model for good: a changed file gets a new address. */
@@ -16,6 +17,25 @@ export default defineConfig({
   define: { MODEL_HASHES: JSON.stringify(hashes) },
   plugins: [
     react(),
+    {
+      // Local play has a leaderboard of its own, which is empty again after a restart.
+      name: 'local-leaderboard',
+      configureServer(server) {
+        const store = memoryStore();
+        server.middlewares.use('/api/times', (request, response) => {
+          const parts: Buffer[] = [];
+          request.on('data', (part: Buffer) => parts.push(part));
+          request.on('end', () => {
+            const { method = 'GET', url = '', headers } = request;
+            const body = method === 'POST' ? { body: Buffer.concat(parts).toString() } : {};
+            const asked = new Request(`http://localhost/api/times${url.replace(/^\/(?=\?|$)/, '')}`, { method, headers: { 'x-driver': String(headers['x-driver'] ?? '') }, ...body });
+            void handle(asked, store).then(async (answer) => {
+              response.writeHead(answer.status, { 'Content-Type': 'application/json' }).end(await answer.text());
+            });
+          });
+        });
+      },
+    },
     {
       name: 'preload-models',
       transformIndexHtml: () =>

@@ -31,6 +31,10 @@ export interface Profile {
   readonly bests: Readonly<Record<string, number>>;
   /** Checkpoint times of each best run. */
   readonly bestSplits: Readonly<Record<string, readonly number[]>>;
+  /** Name on the online leaderboard. Empty until the player chooses to publish times. */
+  readonly driverName: string;
+  /** Private code that marks this player's times. Never shown. */
+  readonly driverId: string;
 }
 
 const KEY = 'retry.profile';
@@ -54,6 +58,8 @@ export function defaultProfile(browserLanguage: string): Profile {
     playlist: null,
     bests: {},
     bestSplits: {},
+    driverName: '',
+    driverId: '',
   };
 }
 
@@ -73,6 +79,7 @@ export function parseProfile(text: string | null, browserLanguage: string): Prof
   const bests = (saved.bests ?? {}) as Record<string, unknown>;
   const bestSplits = (saved.bestSplits ?? {}) as Record<string, unknown>;
   return {
+    ...base,
     language: pick('language', ['it', 'en'] as const, base.language),
     car: pick('car', CARS.map((c) => c.id), base.car),
     setups: Object.fromEntries(CARS.map((c) => [c.id, parseSetup(setups[c.id])])) as Record<CarId, CarSetup>,
@@ -92,6 +99,7 @@ export function parseProfile(text: string | null, browserLanguage: string): Prof
     bestSplits: Object.fromEntries(
       Object.entries(bestSplits).filter((e): e is [string, number[]] => Array.isArray(e[1]) && e[1].every((t) => typeof t === 'number')),
     ),
+    ...(typeof saved.driverName === 'string' && typeof saved.driverId === 'string' && { driverName: saved.driverName.slice(0, 16), driverId: saved.driverId }),
   };
 }
 

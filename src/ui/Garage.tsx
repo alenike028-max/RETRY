@@ -7,6 +7,7 @@ import { OPEN_WORLD, STAGES, type StageSpec } from '../world/stages';
 import { WEATHER_IDS } from '../world/weather';
 import { useGame, useText } from './context';
 import { formatTime } from './format';
+import { StageRanking } from './Leaderboard';
 import { Choice } from './Settings';
 import { StageMap, useStageShape } from './StageMap';
 
@@ -198,6 +199,7 @@ function Stages() {
           onChange={(v) => game?.changeSettings({ automatic: v === 'auto' })}
         />
       </section>
+      {!open && profile.weather !== 'random' && <StageRanking stage={stage.id} weather={profile.weather} mode={profile.mode} />}
     </div>
   );
 }

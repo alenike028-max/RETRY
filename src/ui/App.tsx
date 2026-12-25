@@ -6,6 +6,7 @@ import { GameContext, useGame, useText } from './context';
 import { formatGap, formatTime } from './format';
 import { Garage } from './Garage';
 import { Hud } from './Hud';
+import { RunRanking } from './Leaderboard';
 import { Settings, SettingsButton } from './Settings';
 import { StageMap } from './StageMap';
 
@@ -151,9 +152,9 @@ function Pause() {
 function Results() {
   const text = useText();
   const game = useGame();
-  const { phase, time, distance, record, splits } = useGameStore();
+  const { phase, time, distance, record, splits, finished } = useGameStore();
   return (
-    <main className="veil">
+    <main className="veil results">
       <section className="pause">
         <h1>{phase === 'finished' ? text.finished : text.retired}</h1>
         {phase === 'retired' && <p className="quiet">{text.retiredHint}</p>}
@@ -192,6 +193,7 @@ function Results() {
           {text.menu}
         </button>
       </section>
+      {finished && <RunRanking run={finished} />}
     </main>
   );
 }

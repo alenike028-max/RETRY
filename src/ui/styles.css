@@ -218,7 +218,7 @@ kbd { padding: 0.05rem 0.35rem; border: 1px solid var(--rule); border-radius: 3p
 .swatch[aria-pressed='true'] { outline: 2px solid var(--paper); outline-offset: 2px; }
 
 .garage.stages { background: linear-gradient(90deg, rgb(13 16 18 / 82%), rgb(13 16 18 / 60%)); }
-.stages-page { display: grid; grid-template-columns: 17rem minmax(0, 46rem); gap: 1.2rem; align-items: start; justify-content: center; min-height: 0; overflow: auto; pointer-events: auto; animation: rise 0.4s; }
+.stages-page { display: grid; grid-template-columns: 17rem minmax(0, 40rem) minmax(0, 17rem); gap: 1.2rem; align-items: start; justify-content: center; min-height: 0; overflow: auto; pointer-events: auto; animation: rise 0.4s; }
 .stage-list { display: grid; gap: 0.35rem; }
 .stage-list button { display: grid; grid-template-columns: 1fr auto; width: 100%; padding: 0.5rem 0.85rem; background: var(--panel); line-height: 1.3; }
 .stage-list button[aria-pressed='true'] { background: linear-gradient(rgb(210 100 60 / 20%), rgb(210 100 60 / 20%)), var(--panel); }
@@ -285,7 +285,12 @@ kbd { padding: 0.05rem 0.35rem; border: 1px solid var(--rule); border-radius: 3p
 .notice { position: absolute; bottom: 9.5rem; left: 50%; padding: 0.4rem 1rem; border-radius: 4px; color: var(--ink); background: var(--paper); font-size: 1.1rem; font-weight: 600; opacity: 0; text-shadow: none; translate: -50% 0; transition: opacity 0.2s; }
 .notice.shown { opacity: 1; }
 
+@media (max-width: 1100px) {
+  .stages-page { grid-template-columns: 17rem minmax(0, 46rem); }
+  .stages-page .ranking { grid-column: 2; }
+}
 @media (max-width: 700px) {
+  .stages-page .ranking { grid-column: 1; }
   .stages-page { grid-template-columns: 1fr; }
   .stage-list { grid-template-columns: 1fr 1fr; }
   .car-name h1 { font-size: 2rem; }
@@ -312,3 +317,23 @@ kbd { padding: 0.05rem 0.35rem; border: 1px solid var(--rule); border-radius: 3p
 .splits td:last-child { text-align: right; }
 @keyframes split { from { opacity: 0; transform: translateY(-0.6rem); } }
 @media (prefers-reduced-motion: reduce) { .split { animation: none; } }
+
+/* Online leaderboard */
+.results { display: flex; flex-wrap: wrap; gap: 2rem; align-items: center; justify-content: center; overflow: auto; }
+.ranking { width: 100%; padding: 1rem 1.1rem; border: 1px solid var(--rule); border-radius: 8px; background: var(--panel); }
+.results > .ranking, .results > div { width: 17rem; }
+.ranking h2 { margin: 0; font-size: 1.05rem; font-weight: 600; }
+.ranking ol { display: grid; gap: 0.15rem; margin: 0.6rem 0 0; padding: 0; list-style: none; }
+.ranking li { display: grid; grid-template-columns: 1.4rem minmax(0, 1fr) auto; gap: 0.4rem; align-items: center; padding: 0.2rem 0.4rem; border-radius: 4px; line-height: 1.2; }
+.ranking li[aria-current] { background: rgb(210 100 60 / 26%); }
+.ranking .place { color: var(--quiet); }
+.ranking .who > * { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ranking strong { font-weight: 600; }
+.ranking small { color: var(--quiet); }
+.ranking .time { font-variant-numeric: tabular-nums; }
+.ranking .mine { margin-top: 0.6rem; font-weight: 600; }
+.rename { margin-top: 0.45rem; }
+.driver-name { display: grid; gap: 0.45rem; margin-top: 0.6rem; }
+.driver-name input { min-width: 0; padding: 0.45rem 0.6rem; border: 1px solid var(--rule); border-radius: 4px; color: inherit; background: none; font: inherit; pointer-events: auto; }
+.driver-name p { font-size: 0.9rem; }
+.driver-name .wrong { color: #e58a66; }

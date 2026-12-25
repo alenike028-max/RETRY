@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import type { FinishedRun } from '../online/leaderboard';
 import type { PartDamage, PartId } from '../physics/damage';
 import type { SurfaceId } from '../physics/surfaces';
 import type { NoteKind, PaceNote } from '../world/route';
@@ -77,6 +78,8 @@ export interface GameState {
   notice: Notice | null;
   /** Set when a run ends with a new best. */
   record: boolean;
+  /** The run that just reached the finish, for the leaderboard. Null in the open world. */
+  finished: FinishedRun | null;
   /** Cars whose 3D model is not installed. */
   missing: readonly string[];
 }
@@ -116,6 +119,7 @@ export const useGameStore = create<GameState>(() => ({
   map: { path: '', marks: [] },
   notice: null,
   record: false,
+  finished: null,
   missing: [],
 }));
 

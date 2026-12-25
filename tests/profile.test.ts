@@ -12,7 +12,7 @@ describe('saved profile', () => {
   });
 
   it('survives a round trip', () => {
-    const saved = { ...defaultProfile('it'), car: 'rx20' as const, weather: 'rain' as const, volume: 0.2, bests: { 'lupo:sun': 201.5 }, bestSplits: { 'lupo:sun': [41.2, 90.5] } };
+    const saved = { ...defaultProfile('it'), car: 'rx20' as const, weather: 'rain' as const, volume: 0.2, bests: { 'lupo:sun': 201.5 }, bestSplits: { 'lupo:sun': [41.2, 90.5] }, driverName: 'Anna', driverId: 'code' };
     expect(parseProfile(JSON.stringify(saved), 'en')).toEqual(saved);
   });
 

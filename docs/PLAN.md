@@ -52,6 +52,8 @@ Done:
 - Radio with five stations, tech house by default, of freely licensed music, streamed from the Internet Archive.
 - Music player for the user's own files: playlists, shuffle, covers, card while driving, quieter when the co-driver speaks. Copies stay in the browser (IndexedDB).
 
+The online leaderboard keeps each driver's best time for every stage, weather, and driving mode. The server checks that a time is possible, but it cannot prove that a run was really driven.
+
 The game is live at https://retry-peach.vercel.app and updates on every push to `main`. The user chose to publish the supplied cars and driver. See `ASSETS.md`.
 
 To do:

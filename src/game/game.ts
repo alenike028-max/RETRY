@@ -1,6 +1,7 @@
 import { Quaternion, Vector3 } from 'three';
 import { CoDriverVoice } from '../audio/codriver';
 import { GameAudio } from '../audio/gameAudio';
+import type { DrivingMode } from '../physics/assists';
 import type { Action } from '../input/actions';
 import { type BindingId, DEFAULT_BINDINGS, rebind } from '../input/bindings';
 import { InputManager } from '../input/inputManager';
@@ -72,6 +73,8 @@ export class Game {
   private overturnedFor = 0;
   private frames = 0;
   private fpsTimer = 0;
+  /** Arcade as soon as any part of the run was driven with its help. */
+  private runMode: DrivingMode = 'arcade';
   private jolt = 0;
   private clock = 0;
   private noticeFor = 0;
@@ -134,6 +137,7 @@ export class Game {
     this.audio.unlock();
     if (this.stale || get().phase !== 'menu') await this.build();
     this.view.setQuality(get().profile.quality);
+    this.runMode = get().profile.mode;
     set({ phase: 'countdown', panel: null, inRun: true, count: null, time: 0, record: false, notice: null, splits: [], split: null });
     if (this.session) this.rig.snap(this.session.target);
   }
@@ -289,6 +293,7 @@ export class Game {
     this.rig.view = p.view;
     if (this.session) {
       this.session.vehicle.mode = p.mode;
+      if (p.mode === 'arcade') this.runMode = 'arcade';
       this.session.vehicle.automatic = p.automatic;
     }
   }
@@ -422,7 +427,11 @@ export class Game {
       updateProfile({ bests: { ...profile.bests, [key]: score }, bestSplits });
     }
     this.voice.stop();
-    set({ phase, record, time: session.time, distance: session.distance, count: null });
+    const finished =
+      phase === 'finished' && !open
+        ? { stage: profile.stage, weather, mode: this.runMode, car: profile.car, time: session.time, splits: get().splits.map((s) => s.time) }
+        : null;
+    set({ phase, record, finished, time: session.time, distance: session.distance, count: null });
   }
 
   // --- Frame ---

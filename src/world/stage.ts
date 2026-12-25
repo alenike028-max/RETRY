@@ -33,15 +33,18 @@ export class Stage implements Ground {
   readonly start = START_INDEX;
   readonly finish: number;
   readonly roadside: Roadside;
+  /** Snow lies on everything. */
+  snowy: boolean;
   private readonly checkpoints: number[] = [];
 
   constructor(
     readonly spec: StageSpec,
-    /** Fresh snow lies on everything. */
-    public snowy: boolean,
+    /** Fresh snow has fallen. */
+    fresh: boolean,
     /** Seed for what changes between runs of the same stage. */
     luck = 1,
   ) {
+    this.snowy = fresh || spec.frozen === true;
     this.route = new Route(spec);
     if (spec.endless) this.route.extend(2200);
     this.finish = spec.endless ? Infinity : START_INDEX + spec.length;

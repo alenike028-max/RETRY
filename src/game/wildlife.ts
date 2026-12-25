@@ -1,16 +1,17 @@
 import type RAPIER_NS from '@dimforge/rapier3d-compat';
 import type { Object3D } from 'three/webgpu';
-import { Deer } from '../render/props';
+import type { Model } from '../render/assets';
+import { Beast } from '../render/beast';
 import { WORLD_GROUP } from '../world/colliders';
+import { type Build, BUILDS, CROSSING, type Species } from '../world/fauna';
 import { RAPIER } from '../world/physicsWorld';
 import type { Stage } from '../world/stage';
 
-const HEIGHT = 0.98;
-/** The car's distance that startles the animal into crossing. */
-const STARTLED = 75;
+export type Herd = ReadonlyMap<Species, Model | null>;
 
 interface Animal {
-  readonly deer: Deer;
+  readonly beast: Beast;
+  readonly build: Build;
   readonly body: RAPIER_NS.RigidBody;
   readonly at: number;
   readonly dx: number;
@@ -20,7 +21,7 @@ interface Animal {
   phase: number;
 }
 
-/** Deer that cross the road where the signs warn about them. */
+/** Animals that cross the road where the signs warn about them. */
 export class Wildlife {
   private readonly animals: Animal[] = [];
   private seen = 0;
@@ -29,6 +30,8 @@ export class Wildlife {
     private readonly stage: Stage,
     private readonly world: RAPIER_NS.World,
     private readonly scene: { add(o: Object3D): void; remove(o: Object3D): void },
+    /** Models of the species that live here. Missing ones get a stand-in. */
+    private readonly herd: Herd,
   ) {}
 
   /** Call before each physics step. */
@@ -37,11 +40,13 @@ export class Wildlife {
     for (let f = features[this.seen]; f && f.from < index + 260; f = features[this.seen]) {
       this.seen++;
       if (f.kind !== 'animals' || f.to < index) continue;
+      const kinds = CROSSING[this.stage.spec.biome];
+      const species = kinds[Math.floor(Math.random() * kinds.length)] ?? 'doe';
       const count = 1 + Math.floor(Math.random() * 3);
-      for (let i = 0; i < count; i++) this.place((f.from + f.to) / 2 + i * 3.5);
+      for (let i = 0; i < count; i++) this.place(species, (f.from + f.to) / 2 + i * 3.5);
     }
     for (const a of this.animals) {
-      if (a.state === 'hit' || (a.state === 'waiting' && a.at - index > STARTLED)) continue;
+      if (a.state === 'hit' || (a.state === 'waiting' && a.at - index > a.build.startled)) continue;
       a.state = 'running';
       const v = a.body.linvel();
       const moved = Math.hypot(v.x - a.dx * a.pace, v.z - a.dz * a.pace);
@@ -51,28 +56,29 @@ export class Wildlife {
         a.body.lockRotations(false, true);
         continue;
       }
-      a.phase += dt * a.pace * 1.9;
+      a.phase += dt;
       const p = a.body.translation();
-      const y = this.stage.heightAt(p.x, p.z) + HEIGHT + Math.abs(Math.sin(a.phase / 2)) * 0.18;
+      const y = this.stage.heightAt(p.x, p.z) + a.build.centre;
       a.body.setTranslation({ x: p.x, y, z: p.z }, true);
       a.body.setLinvel({ x: a.dx * a.pace, y: 0, z: a.dz * a.pace }, true);
     }
   }
 
-  update(): void {
+  update(dt: number): void {
     for (const a of this.animals) {
-      a.deer.root.position.copy(a.body.translation());
-      a.deer.root.quaternion.copy(a.body.rotation());
-      a.deer.gallop(a.phase, a.state === 'running' ? 0.75 : 0.04);
+      a.beast.root.position.copy(a.body.translation());
+      a.beast.root.quaternion.copy(a.body.rotation());
+      if (a.state !== 'hit') a.beast.update(dt, a.state === 'running' ? a.pace : 0);
     }
   }
 
   dispose(): void {
-    for (const { deer } of this.animals) this.scene.remove(deer.root);
+    for (const { beast } of this.animals) this.scene.remove(beast.root);
     this.animals.length = 0;
   }
 
-  private place(at: number): void {
+  private place(species: Species, at: number): void {
+    const build = BUILDS[species];
     const { route } = this.stage;
     const side = Math.random() < 0.5 ? 1 : -1;
     const h = route.headingAt(at);
@@ -83,17 +89,18 @@ export class Wildlife {
     const yaw = Math.atan2(dx, dz);
     const body = this.world.createRigidBody(
       RAPIER.RigidBodyDesc.dynamic()
-        .setTranslation(x, this.stage.heightAt(x, z) + HEIGHT, z)
+        .setTranslation(x, this.stage.heightAt(x, z) + build.centre, z)
         .setRotation({ x: 0, y: Math.sin(yaw / 2), z: 0, w: Math.cos(yaw / 2) })
         .setGravityScale(0)
         .lockRotations(),
     );
     this.world.createCollider(
-      RAPIER.ColliderDesc.capsule(0.4, 0.3).setRotation({ x: Math.SQRT1_2, y: 0, z: 0, w: Math.SQRT1_2 }).setMass(85).setCollisionGroups(WORLD_GROUP),
+      RAPIER.ColliderDesc.capsule(build.half, build.radius).setRotation({ x: Math.SQRT1_2, y: 0, z: 0, w: Math.SQRT1_2 }).setMass(build.mass).setCollisionGroups(WORLD_GROUP),
       body,
     );
-    const deer = new Deer();
-    this.scene.add(deer.root);
-    this.animals.push({ deer, body, at, dx, dz, pace: 5 + Math.random() * 3, state: 'waiting', phase: 0 });
+    const beast = new Beast(species, this.herd.get(species) ?? null);
+    this.scene.add(beast.root);
+    const [slow, fast] = build.pace;
+    this.animals.push({ beast, build, body, at, dx, dz, pace: slow + Math.random() * (fast - slow), state: 'waiting', phase: 0 });
   }
 }

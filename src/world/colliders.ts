@@ -24,7 +24,14 @@ const SOLID: Readonly<Partial<Record<PropKind, readonly (readonly [number, numbe
   generator: [[0.7, 0.53, 0.34, 0, 0.53, 0]],
   tyres: [[0.29, 0.34, 0.29, 0, 0.34, 0]],
   block: [[0.62, 0.5, 0.25, 0, 0.5, 0]],
-  bale: [[0.55, 0.38, 0.3, 0, 0.38, 0]],
+  bale: [[0.36, 0.5, 0.73, 0, 0.5, 0]],
+  cabin: [[3.1, 2.2, 2.1, 0, 2.2, 0]],
+  izba: [[5.4, 2.8, 3.5, 0, 2.8, 0]],
+  barn: [[2.4, 2.8, 6, 0, 2.8, 0]],
+  hay: [[0.95, 0.75, 0.85, 0, 0.75, 0]],
+  goat: [[0.25, 0.6, 0.6, 0, 0.6, 0]],
+  bighorn: [[0.25, 0.6, 0.6, 0, 0.6, 0]],
+  moose: [[0.4, 1, 1.2, 0, 1, 0]],
   gate: [[0.45, 2.5, 0.45, 6.2, 2.5, 0], [0.45, 2.5, 0.45, -6.2, 2.5, 0]],
   post: [[0.25, 2.7, 0.25, 0, 2.7, 0]],
   podium: [[4.2, 0.5, 2, 0, -0.1, -0.6], [4.2, 1.8, 0.1, 0, 2.1, -2.5]],
@@ -72,7 +79,7 @@ export function addSectionColliders(world: RAPIER_NS.World, section: Section): R
     turn.setFromEuler(euler.set(b.pitch, b.yaw, 0, 'YXZ'));
     const thick = b.kind === 'concrete' ? 0.24 : 0.12;
     return world.createCollider(
-      RAPIER.ColliderDesc.cuboid(thick, BARRIER_HEIGHT / 2 + 0.2, 1.08)
+      RAPIER.ColliderDesc.cuboid(thick, BARRIER_HEIGHT / 2 + 0.2, b.length / 2 + 0.08)
         .setTranslation(b.x, b.y + BARRIER_HEIGHT / 2 - 0.2, b.z)
         .setRotation(turn)
         .setCollisionGroups(WORLD_GROUP)

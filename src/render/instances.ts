@@ -1,6 +1,9 @@
 import { DynamicDrawUsage, Group, InstancedMesh, type Matrix4 } from 'three/webgpu';
 import type { PropPart } from './props';
 
+/** Layer of small or distant things, which the ambient occlusion pass skips to save time. */
+export const DETAIL_LAYER = 1;
+
 /** Copies of one object, grouped by the world chunk they belong to. */
 export class InstancePool {
   readonly root = new Group();
@@ -8,11 +11,18 @@ export class InstancePool {
   private meshes: InstancedMesh[] = [];
   private capacity = 0;
   private stale = false;
+  private readonly casts: readonly boolean[];
 
   constructor(
     private readonly parts: readonly PropPart[],
-    private readonly shadows = true,
-  ) {}
+    shadows = true,
+    private readonly detail = false,
+  ) {
+    // Small parts cost a draw call and add nothing visible to the shadow.
+    const sizes = parts.map((p) => p.geometry.getAttribute('position').count);
+    const least = Math.max(...sizes) * 0.12;
+    this.casts = sizes.map((n) => shadows && n >= least);
+  }
 
   set(key: string, matrices: readonly Matrix4[]): void {
     if (matrices.length === 0) return;
@@ -46,12 +56,13 @@ export class InstancePool {
       mesh.removeFromParent();
       mesh.dispose();
     }
-    this.meshes = this.parts.map(({ geometry, material }) => {
+    this.meshes = this.parts.map(({ geometry, material }, i) => {
       const mesh = new InstancedMesh(geometry, material, capacity);
       mesh.instanceMatrix.setUsage(DynamicDrawUsage);
       mesh.frustumCulled = false;
-      mesh.castShadow = this.shadows;
+      mesh.castShadow = this.casts[i] ?? false;
       mesh.receiveShadow = true;
+      if (this.detail) mesh.layers.set(DETAIL_LAYER);
       this.root.add(mesh);
       return mesh;
     });

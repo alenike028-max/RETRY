@@ -23,6 +23,13 @@ export interface StageSpec {
   readonly hills: number;
   readonly halfWidth: number;
   readonly weather: WeatherId;
+  /** Snow lies here all year round. */
+  readonly frozen?: boolean;
+}
+
+/** The weather a stage really gets: rain turns to snow where it is frozen. */
+export function weatherOn(spec: StageSpec, weather: WeatherId): WeatherId {
+  return spec.frozen && weather === 'rain' ? 'snow' : weather;
 }
 
 export const STAGES: readonly StageSpec[] = [
@@ -39,7 +46,7 @@ export const STAGES: readonly StageSpec[] = [
   {
     id: 'bianco', name: 'Lago Bianco', location: 'Lapponia, Finlandia', length: 4000, seed: 42, biome: 'nordic',
     surfaces: [[0, 'snow']], features: ['crest', 'animals', 'jump', 'bridge', 'narrow', 'crest'],
-    twist: 0.45, hills: 0.6, halfWidth: 4.2, weather: 'snow',
+    twist: 0.45, hills: 0.6, halfWidth: 4.2, weather: 'snow', frozen: true,
   },
   {
     id: 'dune', name: 'Dune Rosse', location: 'Merzouga, Marocco', length: 3400, seed: 58, biome: 'desert',

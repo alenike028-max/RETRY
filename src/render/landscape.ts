@@ -17,13 +17,14 @@ import {
 import { type BarrierKind, type River, riverCentre, type Route } from '../world/route';
 import { RIVER_HALF_LENGTH, type Stage } from '../world/stage';
 import type { Chunk } from '../world/streamer';
-import { FAR_SIZE, NEAR_SIZE, type Section, SECTION, type SignKind, type Tile } from '../world/tile';
+import { type BarrierSegment, FAR_SIZE, NEAR_SIZE, type Section, SECTION, type SignKind, type Tile } from '../world/tile';
 import type { Model } from './assets';
 import { ENV } from './environment';
 import { createGroundMaterial } from './groundMaterial';
 import { InstancePool } from './instances';
-import { barrierParts, signParts } from './props';
-import { type ParkedModels, RoadsideView } from './roadsideView';
+import { barrierParts, type PropPart, signParts } from './props';
+import { snowCovered } from './snow';
+import { type ParkedModels, plainParts, RoadsideView } from './roadsideView';
 import { Vegetation } from './vegetation';
 
 const SIGNS: readonly SignKind[] = ['left', 'right', 'hairpinLeft', 'hairpinRight', 'jump', 'crest', 'narrow', 'animals', 'ford', 'bridge'];
@@ -32,6 +33,22 @@ const SKIRT = 7;
 const FAR_SINK = 7;
 const NEAR_REACH = 78;
 const OFF_ROAD = 99;
+
+/** Size of the stone bridge model: its length, half the space between the parapets, and the height of its roadway. */
+const BRIDGE = { length: 55.5, inside: 3.85, road: 13.05 };
+
+function rockParts(scenery: Model | null): PropPart[] {
+  return [0, 1, 2, 3, 4].flatMap((i) => {
+    const rock = scenery?.scene.getObjectByName(`rock_${i}`);
+    return rock ? plainParts(rock).slice(0, 1) : [];
+  });
+}
+
+function railParts(scenery: Model | null): PropPart[] | null {
+  const rail = scenery?.scene.getObjectByName('rail');
+  // The beams of the model stand beside its middle.
+  return rail ? plainParts(rail).map(({ geometry, material }) => ({ geometry: geometry.translate(0.18, 0, 0), material })) : null;
+}
 
 /** Draws the chunks that the streamer loads. */
 export class Landscape {
@@ -45,22 +62,28 @@ export class Landscape {
   private readonly barriers: Record<BarrierKind, InstancePool>;
   private readonly signs = new Map<SignKind, InstancePool>();
   private readonly decks: InstancePool;
+  /** Stone bridges. Without their model, plain slabs carry the road. */
+  private readonly bridges: InstancePool | null;
   private readonly indices = new Map<number, BufferAttribute>();
 
   constructor(noise: DataTexture, detail: DataTexture, plants: Model | null, atlas: Texture, parked: ParkedModels) {
     this.ground = createGroundMaterial(noise, detail);
     this.water = waterMaterial(noise);
-    this.plants = new Vegetation(plants, atlas);
+    const { scenery } = parked;
+    this.plants = new Vegetation(plants, atlas, rockParts(scenery));
     this.roadside = new RoadsideView(parked);
     const parts = barrierParts();
     this.barriers = {
-      rail: new InstancePool(parts.rail),
+      rail: new InstancePool(railParts(scenery) ?? parts.rail),
       concrete: new InstancePool(parts.concrete),
       wood: new InstancePool(parts.wood),
       bridge: new InstancePool(parts.bridge),
     };
     for (const kind of SIGNS) this.signs.set(kind, new InstancePool(signParts(kind)));
-    const concrete = new MeshStandardNodeMaterial({ color: '#8d8a83', roughness: 0.9 });
+    const bridge = scenery?.scene.getObjectByName('bridge');
+    this.bridges = bridge ? new InstancePool(plainParts(bridge)) : null;
+    if (this.bridges) this.root.add(this.bridges.root);
+    const concrete = snowCovered(new MeshStandardNodeMaterial({ color: '#8d8a83', roughness: 0.9 }));
     this.decks = new InstancePool([{ geometry: new BoxGeometry(1, 1, 1), material: concrete }]);
     this.root.add(this.plants.root, this.roadside.root, this.decks.root, ...Object.values(this.barriers).map((p) => p.root), ...[...this.signs.values()].map((p) => p.root));
   }
@@ -91,14 +114,18 @@ export class Landscape {
       this.plants.remove(data.key);
       return;
     }
-    for (const pool of [...Object.values(this.barriers), ...this.signs.values(), this.decks]) pool.delete(key);
+    for (const pool of this.pools()) pool.delete(key);
     this.roadside.remove(key);
   }
 
   update(eye: Vector3): void {
-    for (const pool of [...Object.values(this.barriers), ...this.signs.values(), this.decks]) pool.flush();
+    for (const pool of this.pools()) pool.flush();
     this.plants.update(eye);
     this.roadside.update(eye);
+  }
+
+  private pools(): InstancePool[] {
+    return [...Object.values(this.barriers), ...this.signs.values(), this.decks, ...(this.bridges ? [this.bridges] : [])];
   }
 
   private show(key: string, geometry: BufferGeometry, material: MeshStandardNodeMaterial, shadows: boolean): void {
@@ -117,14 +144,21 @@ export class Landscape {
     const at = (x: number, y: number, z: number, yaw: number, pitch = 0, scale = one): Matrix4 =>
       new Matrix4().compose(new Vector3(x, y, z), turn.setFromEuler(euler.set(pitch, yaw, 0, 'YXZ')).clone(), scale);
     for (const kind of Object.keys(this.barriers) as BarrierKind[]) {
-      this.barriers[kind].set(s.key, s.barriers.filter((b) => b.kind === kind).map((b) => at(b.x, b.y, b.z, b.yaw, b.pitch)));
+      // The stone bridge has parapets of its own.
+      if (kind === 'bridge' && this.bridges) continue;
+      // The front of a barrier faces the road.
+      const facing = (b: BarrierSegment): Matrix4 => {
+        const size = new Vector3(1, 1, b.length / 2);
+        return b.side > 0 ? at(b.x, b.y, b.z, b.yaw, b.pitch, size) : at(b.x, b.y, b.z, b.yaw + Math.PI, -b.pitch, size);
+      };
+      this.barriers[kind].set(s.key, s.barriers.filter((b) => b.kind === kind).map(facing));
     }
     for (const [kind, pool] of this.signs) {
       pool.set(s.key, s.signs.filter((sign) => sign.kind === kind).map((sign) => at(sign.x, sign.y, sign.z, sign.yaw)));
     }
     const { route } = stage;
     const from = s.number * SECTION;
-    const slabs = s.decks.map((d) => at(d.x, d.y - 0.47, d.z, d.yaw, 0, new Vector3(d.width, 0.86, 2.05)));
+    const slabs = (this.bridges ? [] : s.decks).map((d) => at(d.x, d.y - 0.47, d.z, d.yaw, 0, new Vector3(d.width, 0.86, 2.05)));
     for (const f of route.features) {
       if (!f.river || f.from < from || f.from >= from + SECTION) continue;
       const mesh = new Mesh(riverGeometry(f.river), this.water);
@@ -133,6 +167,13 @@ export class Landscape {
       this.root.add(mesh);
       this.meshes.set(s.key, [...(this.meshes.get(s.key) ?? []), mesh]);
       if (f.kind !== 'bridge') continue;
+      if (this.bridges) {
+        const i = (f.from + f.to) / 2;
+        const inside = route.half(i) + 0.62;
+        const span = new Vector3(inside / BRIDGE.inside, 1, (f.to - f.from + 12) / BRIDGE.length);
+        this.bridges.set(s.key, [at(route.x(i), route.y(i) - BRIDGE.road - 0.05, route.z(i), route.headingAt(i), 0, span)]);
+        continue;
+      }
       for (const i of [f.from + 15, f.to - 15]) {
         for (const side of [1, -1]) {
           const h = route.headingAt(i);

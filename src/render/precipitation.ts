@@ -31,8 +31,10 @@ class Drops {
     const motion = velocity.sub(this.viewer);
     const along = snow ? vec3(0, 1, 0).add(motion.mul(0.02)) : motion.normalize();
     const across = along.cross(toEye).normalize();
-    const length = snow ? float(0.045).add(motion.length().mul(0.004)) : motion.length().mul(0.021);
-    const width = snow ? float(0.045) : float(0.011);
+    // Flakes come in many sizes, a few of them large.
+    const flake = seed.x.mul(seed.z).mul(0.075).add(0.03);
+    const length = snow ? flake.add(motion.length().mul(0.004)) : motion.length().mul(0.021);
+    const width = snow ? flake : float(0.011);
     const m = new MeshBasicNodeMaterial({ transparent: true, depthWrite: false, side: DoubleSide });
     m.positionNode = centre.add(across.mul(positionGeometry.x).mul(width)).add(along.normalize().mul(positionGeometry.y).mul(length));
     m.colorNode = snow ? mix(ENV.fog, vec3(1), 0.7) : mix(ENV.fog, vec3(0.9, 0.95, 1), 0.45);
@@ -54,7 +56,7 @@ class Drops {
 
 export class Precipitation {
   readonly rain = new Drops(9000, false);
-  readonly snow = new Drops(7000, true);
+  readonly snow = new Drops(13000, true);
 
   update(rain: number, snow: number, velocity: Vector3): void {
     this.rain.update(rain, velocity);

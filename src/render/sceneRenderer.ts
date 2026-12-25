@@ -11,6 +11,7 @@ import {
   Scene,
   Vector3,
   WebGPURenderer,
+  Layers,
 } from 'three/webgpu';
 import { ao } from 'three/addons/tsl/display/GTAONode.js';
 import { bloom } from 'three/addons/tsl/display/BloomNode.js';
@@ -24,6 +25,7 @@ import type { CameraRig, CameraTarget } from './cameraRig';
 import type { CarFrame, CarModel } from './carModel';
 import { Dust } from './dust';
 import { ENV, setBiome } from './environment';
+import { DETAIL_LAYER } from './instances';
 import { Landscape } from './landscape';
 import { LENS, lensOutput } from './lens';
 import { createNoiseTexture, createRoadTexture } from './noiseTexture';
@@ -109,11 +111,11 @@ export class SceneRenderer {
 
   /** Starts the GPU backend and loads shared assets. Returns the backend in use. */
   async init(quality: Quality): Promise<'WebGPU' | 'WebGL 2'> {
-    const parked = Promise.all(['yaris_parked.glb', 'i20_parked.glb', 'lancia_parked.glb', 'audi_parked.glb', 'visitors.glb', 'camp.glb'].map(loadModel));
+    const parked = Promise.all(['yaris_parked.glb', 'i20_parked.glb', 'lancia_parked.glb', 'audi_parked.glb', 'visitors.glb', 'camp.glb', 'people.glb', 'scenery.glb'].map(loadModel));
     const [, plants, atlas] = await Promise.all([this.renderer.init(), loadModel('plants.glb'), loadTreeAtlas()]);
-    const [yaris = null, i20 = null, lancia = null, audi = null, visitors = null, camp = null] = await parked;
+    const [yaris = null, i20 = null, lancia = null, audi = null, visitors = null, camp = null, people = null, scenery = null] = await parked;
     this.baker = new PMREMGenerator(this.renderer);
-    this.landscape = new Landscape(this.noise, createRoadTexture(), plants, atlas, { rally: [yaris, i20, null, lancia, audi], visitors, camp });
+    this.landscape = new Landscape(this.noise, createRoadTexture(), plants, atlas, { rally: [yaris, i20, null, lancia, audi], visitors, camp, people, scenery });
     this.studio = new Studio(this.renderer, this.noise);
     this.scene.add(this.sky.root, this.landscape.root, this.skids.root, this.dust.mesh, this.rain.rain.mesh, this.rain.snow.mesh, this.sun, this.sun.target);
     this.setQuality(quality);
@@ -138,10 +140,15 @@ export class SceneRenderer {
     shadow.bias = -0.0004;
     shadow.normalBias = 0.035;
 
+    const everything = new Layers();
+    everything.enable(DETAIL_LAYER);
+    shadow.camera.layers.enable(DETAIL_LAYER);
     const world = pass(this.scene, this.camera);
+    world.setLayers(everything);
     if (q.ao) {
       const before = pass(this.scene, this.camera, { samples: 1 });
       before.transparent = false;
+      before.setLayers(new Layers());
       before.setMRT(mrt({ output: normalView }));
       const shade = ao(before.getTextureNode('depth'), before.getTextureNode(), this.camera);
       shade.resolutionScale = 0.5;

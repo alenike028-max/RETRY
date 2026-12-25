@@ -1,7 +1,5 @@
-import { attribute, color, float, mix, positionGeometry, sin, smoothstep, time, uv, vec3 } from 'three/tsl';
+import { color, positionGeometry, sin, time, uv, vec3 } from 'three/tsl';
 import {
-  BufferAttribute,
-  type BufferGeometry,
   CylinderGeometry,
   DoubleSide,
   Group,
@@ -11,7 +9,6 @@ import {
   Object3D,
   PlaneGeometry,
   Quaternion,
-  SkinnedMesh,
   SphereGeometry,
   Vector3,
 } from 'three/webgpu';
@@ -33,7 +30,7 @@ const FLAG: Readonly<Record<Signal, readonly [pole: Vector3, cloth: Vector3]>> =
   rest: [new Vector3(-0.2, -1, 0.25), new Vector3(0, 0, -1)],
 };
 
-/** The official who starts the stage: plain work clothes, hi-vis vest, and a green flag. */
+/** The official who starts the stage, with a green flag. */
 export class Marshal {
   readonly root: Group;
   private readonly person: Person;
@@ -46,8 +43,7 @@ export class Marshal {
   private readonly pole = new Vector3();
 
   constructor(model: Model | null) {
-    if (model) markLimbs(model.scene);
-    this.person = new Person(model, workClothes());
+    this.person = new Person(model);
     this.root = this.person.root;
     const hand = this.root.getObjectByName('hand_R') ?? this.person.arm;
     this.grip.position.set(0, hand === this.person.arm ? -0.55 : 0.09, 0);
@@ -72,53 +68,6 @@ export class Marshal {
     this.root.updateWorldMatrix(false, true);
     this.root.worldToLocal(this.grip.getWorldPosition(this.flag.position));
   }
-}
-
-/** Notes how strongly each vertex follows the arm and hand bones. */
-function markLimbs(scene: Object3D): void {
-  scene.traverse((o) => {
-    if (!(o instanceof SkinnedMesh)) return;
-    const geometry = o.geometry as BufferGeometry;
-    const names = o.skeleton.bones.map((b) => b.name);
-    const index = geometry.getAttribute('skinIndex');
-    const weight = geometry.getAttribute('skinWeight');
-    const limb = new Float32Array(index.count * 2);
-    for (let i = 0; i < index.count; i++) {
-      for (let k = 0; k < 4; k++) {
-        const name = names[index.getComponent(i, k)] ?? '';
-        const w = weight.getComponent(i, k);
-        if (/arm|hand/.test(name)) limb[i * 2] = (limb[i * 2] ?? 0) + w;
-        if (name.startsWith('hand')) limb[i * 2 + 1] = (limb[i * 2 + 1] ?? 0) + w;
-      }
-    }
-    geometry.setAttribute('limb', new BufferAttribute(limb, 2));
-  });
-}
-
-/** Colours the driver model by height, so it shares nothing with the race suit. */
-function workClothes(): MeshStandardNodeMaterial {
-  const p = positionGeometry;
-  const across = p.x.abs();
-  // Share of the vertex that follows the arms and the hands.
-  const limb = attribute<'vec2'>('limb', 'vec2');
-  const band = (value: typeof p.y, from: number, to: number) => smoothstep(from - 0.004, from + 0.004, value).mul(smoothstep(to - 0.004, to + 0.004, value).oneMinus());
-  const trousers = color('#3d444a');
-  const sleeves = color('#59636a');
-  const vest = color('#c8d422');
-  const tape = color('#c9ced0');
-  const arm = smoothstep(0.45, 0.55, limb.x);
-  const torso = mix(vest, tape, band(p.y, 0.13, 0.18).max(band(p.y, 0.29, 0.34)).max(band(across, 0.09, 0.13).mul(smoothstep(0.34, 0.35, p.y))));
-  let shade = mix(trousers, torso, smoothstep(0.015, 0.025, p.y));
-  shade = mix(shade, sleeves, arm);
-  shade = mix(shade, color('#15181a'), smoothstep(0.45, 0.55, limb.y));
-  shade = mix(shade, color('#17130f'), smoothstep(-0.74, -0.73, p.y).oneMinus());
-  const visor = band(p.y, 0.735, 0.83).mul(smoothstep(0.05, 0.06, p.z));
-  const helmet = mix(color('#d9d9d4'), color('#0d1013'), visor);
-  const head = smoothstep(0.625, 0.635, p.y);
-  const material = new MeshStandardNodeMaterial();
-  material.colorNode = mix(shade, helmet, head);
-  material.roughnessNode = mix(float(0.88), mix(float(0.4), float(0.15), visor), head);
-  return material;
 }
 
 /** Pole along +Y from the hand, cloth along +X near its tip. */

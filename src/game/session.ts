@@ -18,7 +18,7 @@ import { Course, type CourseEvent } from './course';
 import { Debris } from './debris';
 import { PaceCaller } from './paceCaller';
 import { PoseBuffer } from './poseBuffer';
-import { Wildlife } from './wildlife';
+import { type Herd, Wildlife } from './wildlife';
 
 export interface SessionEvents {
   crash(strength: number): void;
@@ -61,6 +61,7 @@ export class Session {
     weather: WeatherId,
     private readonly view: SceneRenderer,
     private readonly events: SessionEvents,
+    herd: Herd,
   ) {
     this.weather = new WeatherBlend(weather);
     this.damage = new Damage();
@@ -76,7 +77,7 @@ export class Session {
     this.streamer.loadAround(this.index, 420);
     this.vehicle = new Vehicle(RAPIER, this.world, stage, tuneFor(car.spec, setup));
     this.debris = new Debris(this.world, view);
-    this.wildlife = new Wildlife(stage, this.world, view);
+    this.wildlife = new Wildlife(stage, this.world, view, herd);
     this.target = { position: this.pose.position, rotation: this.pose.rotation, velocity: this.velocity };
     view.setCar(car);
     view.applyWeather(this.weather.now, stage.snowy ? 1 : 0, true);
@@ -122,7 +123,7 @@ export class Session {
     this.pose.sample(alpha);
     this.velocity.copy(this.vehicle.body.linvel());
     this.debris.update();
-    this.wildlife.update();
+    this.wildlife.update(live ? dt : 0);
     this.moveAlong();
     this.streamer.update(this.index, 3);
     if (!live) return;

@@ -17,7 +17,11 @@ import {
 import type { Plant, PlantKind, Tile } from '../world/tile';
 import type { Model } from './assets';
 import { ENV } from './environment';
+import { DETAIL_LAYER } from './instances';
 import { type PropPart, rockPart } from './props';
+
+/** Which model a plant uses. Rocks come in several shapes. */
+type Shape = PlantKind | `rock_${number}`;
 
 /** Atlas column and height in metres at scale 1. Bushes reuse a small tree. */
 const BILLBOARDS: Readonly<Partial<Record<PlantKind, readonly [column: number, size: number]>>> = {
@@ -28,6 +32,7 @@ const BILLBOARDS: Readonly<Partial<Record<PlantKind, readonly [column: number, s
 };
 const FAR_TREES = 9000;
 const NEAR_TREES = 700;
+const ROCKS = 200;
 const GRASS = 9000;
 const UP = new Vector3(0, 1, 0);
 
@@ -37,7 +42,8 @@ export class Vegetation {
   treeRange = 85;
   grassRange = 48;
   private readonly tiles = new Map<string, Tile>();
-  private readonly models = new Map<PlantKind, InstancedMesh[]>();
+  private readonly models = new Map<Shape, InstancedMesh[]>();
+  private readonly rocks: number;
   private readonly grass: InstancedMesh[] = [];
   private readonly far: Mesh;
   private readonly place: InstancedBufferAttribute;
@@ -50,12 +56,14 @@ export class Vegetation {
   private readonly scale = new Vector3();
   private stale = false;
 
-  constructor(plants: Model | null, atlas: Texture) {
+  constructor(plants: Model | null, atlas: Texture, rocks: readonly PropPart[]) {
     const instanced = (part: PropPart, capacity: number, shadows: boolean): InstancedMesh => {
       const mesh = new InstancedMesh(part.geometry, part.material, capacity);
       mesh.instanceMatrix.setUsage(DynamicDrawUsage);
       mesh.frustumCulled = false;
       mesh.castShadow = shadows;
+      // Only grass casts none.
+      if (!shadows) mesh.layers.set(DETAIL_LAYER);
       mesh.receiveShadow = true;
       mesh.count = 0;
       this.root.add(mesh);
@@ -72,7 +80,9 @@ export class Vegetation {
       const source = kind === 'bush' ? 'tree_b' : kind;
       this.models.set(kind, part(source).map((p) => instanced(p, NEAR_TREES, true)));
     }
-    this.models.set('rock', [instanced(rockPart(), NEAR_TREES, true)]);
+    const shapes = rocks.length > 0 ? rocks : [rockPart()];
+    this.rocks = shapes.length;
+    shapes.forEach((shape, i) => this.models.set(`rock_${i}`, [instanced(shape, ROCKS, true)]));
     for (const name of ['grass_a', 'grass_b']) this.grass.push(...part(name).map((p) => instanced(p, GRASS / 2, false)));
 
     const quad = new PlaneGeometry(1, 1).translate(0, 0.5, 0);
@@ -106,7 +116,7 @@ export class Vegetation {
     if (!moved && !this.stale) return;
     this.stale = false;
     this.at.copy(eye);
-    const counts = new Map<PlantKind, number>();
+    const counts = new Map<Shape, number>();
     const range = this.treeRange ** 2;
     let far = 0;
     let tufts = 0;
@@ -144,15 +154,16 @@ export class Vegetation {
     this.place.needsUpdate = this.look.needsUpdate = true;
   }
 
-  private addModel(p: Plant, counts: Map<PlantKind, number>): void {
-    const n = counts.get(p.kind) ?? 0;
-    if (n >= NEAR_TREES) return;
-    counts.set(p.kind, n + 1);
+  private addModel(p: Plant, counts: Map<Shape, number>): void {
+    const shape: Shape = p.kind === 'rock' ? `rock_${Math.floor(p.yaw * 50) % this.rocks}` : p.kind;
+    const n = counts.get(shape) ?? 0;
+    if (n >= (p.kind === 'rock' ? ROCKS : NEAR_TREES)) return;
+    counts.set(shape, n + 1);
     const s = p.scale * (p.kind === 'bush' ? 0.26 : 1);
     this.position.set(p.x, p.y, p.z);
     this.turn.setFromAxisAngle(UP, p.yaw);
     this.matrix.compose(this.position, this.turn, this.scale.set(s, p.kind === 'bush' ? s * 0.85 : s, s));
-    for (const mesh of this.models.get(p.kind) ?? []) mesh.setMatrixAt(n, this.matrix);
+    for (const mesh of this.models.get(shape) ?? []) mesh.setMatrixAt(n, this.matrix);
   }
 
   private addGrass(tile: Tile, eye: Vector3, tufts: number): number {
@@ -182,7 +193,7 @@ function foliage(source: MeshStandardNodeMaterial, grass: boolean): MeshStandard
   if (source.map) {
     const texel = texture(source.map, uv());
     const own = leafy ? texel.rgb.mul(ENV.leaf).mul(grass ? 0.5 : source.name === 'Needles' ? 1.7 : 0.8) : texel.rgb;
-    const lying = ENV.snow.mul(smoothstep(leafy ? -0.1 : 0.35, 0.75, normalWorld.y)).mul(0.88);
+    const lying = ENV.snow.mul(smoothstep(leafy ? -0.45 : 0.25, 0.7, normalWorld.y)).mul(0.88);
     m.colorNode = vec4(mix(own, vec3(0.88, 0.92, 0.96), lying), texel.a);
   }
   if (leafy) {
@@ -207,7 +218,7 @@ function billboards(atlas: Texture): MeshStandardNodeMaterial {
   const shade = sin(look.y.mul(7)).mul(0.14).add(0.86);
   const isSpruce = smoothstep(1.4, 1.6, look.x);
   const own = texel.rgb.mul(ENV.leaf).mul(shade).mul(mix(float(0.62), float(1.35), isSpruce));
-  m.colorNode = vec4(mix(own, vec3(0.85, 0.9, 0.95), ENV.snow.mul(smoothstep(0.1, 0.5, texel.g.add(uv().y.mul(0.3)))).mul(0.55)), texel.a);
+  m.colorNode = vec4(mix(own, vec3(0.85, 0.9, 0.95), ENV.snow.mul(smoothstep(0, 0.22, texel.g.add(uv().y.mul(0.15)))).mul(0.82)), texel.a);
   m.normalNode = cameraViewMatrix.mul(vec4(away.mul(0.5).add(vec3(0, 0.85, 0)).normalize(), 0)).xyz;
   return m;
 }

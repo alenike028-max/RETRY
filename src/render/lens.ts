@@ -1,11 +1,14 @@
-import { atan, color, dot, float, floor, fract, hash, mix, mod, screenSize, screenUV, sin, smoothstep, texture, uniform, vec2, vec3, vec4 } from 'three/tsl';
+import { atan, color, cos, dot, float, floor, fract, hash, mix, mod, screenSize, screenUV, sin, smoothstep, texture, uniform, vec2, vec3, vec4 } from 'three/tsl';
 import type { Node, PassNode, Texture } from 'three/webgpu';
+import { ENV } from './environment';
 import { bloom } from 'three/addons/tsl/display/BloomNode.js';
 
 /** What is on the glass between the player and the world. */
 export const LENS = {
   /** Raindrops, 0..1. */
   water: uniform(0),
+  /** Snowflakes that land on the glass and melt, 0..1. */
+  flakes: uniform(0),
   mud: uniform(0),
   /** Moves the mud pattern, so new splashes land elsewhere. */
   mudSeed: uniform(0),
@@ -41,6 +44,23 @@ function drops(uv: Vec2Node, scale: number, speed: number): Vec2Node {
   return offset.mul(body).mul(-0.55);
 }
 
+/** Flakes that land in a grid, spread a little, and melt. Returns how much they cover. */
+function flakes(uv: Vec2Node, scale: number): FloatNode {
+  const grid = uv.mul(scale);
+  const cell = floor(grid);
+  const seed = hash(cell.x.add(cell.y.mul(131)).add(scale * 7));
+  const age = LENS.time.mul(0.3).add(seed.mul(9));
+  const life = fract(age);
+  // Each landing picks another spot in the cell.
+  const turn = hash(cell.x.add(cell.y.mul(131)).add(floor(age).mul(17)).add(scale));
+  const from = fract(grid).sub(vec2(turn.mul(0.5).add(0.25), fract(turn.mul(23)).mul(0.5).add(0.25)));
+  const landed = smoothstep(LENS.flakes.mul(0.55).sub(0.04), LENS.flakes.mul(0.55), fract(turn.mul(61))).oneMinus();
+  const size = fract(turn.mul(37)).mul(0.13).add(0.08).mul(life.mul(-0.4).add(1));
+  const arms = cos(atan(from.y, from.x).mul(6).add(turn.mul(20))).mul(0.05).add(sin(from.x.mul(31).add(turn.mul(50))).mul(0.12)).add(1);
+  const body = smoothstep(size.mul(0.1), size, from.length().mul(arms)).oneMinus();
+  return body.mul(smoothstep(0, 0.03, life)).mul(smoothstep(0.4, 0.85, life).oneMinus()).mul(landed);
+}
+
 /** 0 right after a blade has passed, rising to 1 before the next pass. */
 function sinceWiped(uv: Vec2Node): FloatNode {
   const aspect = screenSize.x.div(screenSize.y);
@@ -74,6 +94,8 @@ export function lensOutput(scene: PassNode, noise: Texture, glow: boolean) {
   // Deeper shadows and richer colour than the raw light gives.
   const contrast = shown.div(0.18).max(0).pow(1.2).mul(0.18);
   shown = mix(vec3(dot(contrast, vec3(0.2126, 0.7152, 0.0722))), contrast, 1.12).max(0);
+  const cold = flakes(flat, 7).max(flakes(flat.add(5.3), 13)).max(flakes(flat.add(2.9), 22).mul(0.8)).mul(wet);
+  shown = mix(shown, ENV.fog.mul(0.95).add(0.05), cold.mul(0.7));
   shown = mix(shown, dirt, cover.mul(0.93));
   const edge = dot(uv.sub(0.5), uv.sub(0.5));
   const vignette = float(1).sub(edge.mul(0.55)).sub(edge.mul(LENS.shock).mul(1.6)).max(0);

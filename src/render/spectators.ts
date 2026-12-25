@@ -1,4 +1,4 @@
-import { attribute, cameraViewMatrix, color, cos, float, fract, max, mix, normalGeometry, positionGeometry, sin, smoothstep, step, vec3, vec4 } from 'three/tsl';
+import { attribute, cameraViewMatrix, color, cos, float, fract, max, mix, normalGeometry, positionGeometry, sin, smoothstep, step, texture, uv, vec3, vec4 } from 'three/tsl';
 import {
   BoxGeometry,
   BufferAttribute,
@@ -9,14 +9,20 @@ import {
   Group,
   InstancedBufferAttribute,
   InstancedBufferGeometry,
+  MathUtils,
   Mesh,
   MeshStandardNodeMaterial,
+  type Node,
   Quaternion,
+  MeshStandardMaterial,
   SphereGeometry,
+  type Texture,
   Vector3,
 } from 'three/webgpu';
 import type { Mood, Spectator } from '../world/roadside';
+import type { Model } from './assets';
 import { ENV } from './environment';
+import { DETAIL_LAYER } from './instances';
 import { merge } from './props';
 
 /** What a vertex belongs to. Decides its colour. */
@@ -27,6 +33,9 @@ const HAIR = 3;
 const DARK = 4;
 const FLAG = 5;
 const VEST = 6;
+/** Parts of the downloaded people, who bring a texture. Only the crowd's clothes change colour. */
+export const CROWD = 7;
+export const STAFF = 8;
 
 type Point = readonly [x: number, y: number, z: number];
 
@@ -56,8 +65,18 @@ const ARMS: Readonly<Record<Mood, readonly [left: readonly [Point, Point], right
   cheer: [[[0.34, 1.6, 0.05], [0.26, 1.92, 0.08]], [[-0.34, 1.6, 0.05], [-0.26, 1.92, 0.08]]],
   wave: [[[0.27, 1.12, 0.02], [0.24, 0.9, 0.12]], [[-0.34, 1.56, 0.06], [-0.32, 1.86, 0.1]]],
   warn: [[[0.42, 1.44, 0.08], [0.6, 1.68, 0.12]], [[-0.42, 1.44, 0.08], [-0.6, 1.68, 0.12]]],
+  work: [[[0.27, 1.12, 0.02], [0.24, 0.9, 0.12]], [[-0.27, 1.12, 0.02], [-0.24, 0.9, 0.12]]],
 };
 
+/** A flag on a stick, held in a fist. */
+function banner([x, y, z]: Point, swing: number): BufferGeometry[] {
+  return [
+    mark(limb([x, y - 0.1, z], [x - 0.04, y + 0.64, z + 0.02], 0.012, 0.012), DARK, swing),
+    mark(new BoxGeometry(0.62, 0.4, 0.008, 5, 1, 1).translate(x - 0.36, y + 0.42, z + 0.02), FLAG, swing),
+  ];
+}
+
+/** Stand-in for the downloaded people. */
 function figure(mood: Mood): BufferGeometry {
   const top = mood === 'warn' ? VEST : TOP;
   const parts = [
@@ -75,7 +94,7 @@ function figure(mood: Mood): BufferGeometry {
       mark(new SphereGeometry(0.075, 8, 6).translate(s * 0.19, 1.4, 0), top),
     );
   }
-  const swings = mood === 'watch' ? [0, 0] : mood === 'wave' ? [0, 1] : [1, 1];
+  const swings = mood === 'watch' || mood === 'work' ? [0, 0] : mood === 'wave' ? [0, 1] : [1, 1];
   ARMS[mood].forEach(([elbow, hand], i) => {
     const swing = swings[i] ?? 0;
     parts.push(
@@ -85,15 +104,12 @@ function figure(mood: Mood): BufferGeometry {
     );
   });
   if (mood === 'watch') parts.push(mark(new BoxGeometry(0.15, 0.08, 0.012).translate(-0.06, 1.47, 0.32), DARK));
-  if (mood === 'wave') {
-    parts.push(mark(limb([-0.32, 1.78, 0.1], [-0.36, 2.5, 0.12], 0.012, 0.012), DARK, 1.2));
-    parts.push(mark(new BoxGeometry(0.62, 0.4, 0.008, 5, 1, 1).translate(-0.68, 2.28, 0.12), FLAG, 1.5));
-  }
+  if (mood === 'wave') parts.push(...banner([-0.32, 1.86, 0.1], 1));
   return merge(parts);
 }
 
 /** Colours, movement, and a leap out of the way when the car comes close. */
-function crowdMaterial(): MeshStandardNodeMaterial {
+function crowdMaterial(map: Texture | null): MeshStandardNodeMaterial {
   const m = new MeshStandardNodeMaterial({ roughness: 0.9, metalness: 0 });
   const place = attribute<'vec4'>('place', 'vec4');
   const look = attribute<'vec2'>('look', 'vec2').x;
@@ -125,7 +141,7 @@ function crowdMaterial(): MeshStandardNodeMaterial {
   const skin = mix(color('#dba888'), color('#5b3826'), varied(5).mul(varied(5)));
   const hair = mix(mix(color('#17110d'), color('#5a3b22'), varied(29)), mix(vec3(0.3), cos(hue(31)).mul(0.2).add(0.24), 0.6), step(0.7, varied(37)));
   const flag = mix(vec3(0.75), cos(hue(41)).mul(0.3).add(0.32), step(0.12, positionGeometry.y.sub(2.2).abs()));
-  const own = skin
+  let own: Node<'vec3'> = skin
     .mul(is(SKIN))
     .add(jacket.mul(is(TOP)))
     .add(trousers.mul(is(LEGS)))
@@ -133,50 +149,137 @@ function crowdMaterial(): MeshStandardNodeMaterial {
     .add(vec3(0.018).mul(is(DARK)))
     .add(flag.mul(is(FLAG)))
     .add(mix(color('#e8691c'), vec3(0.8), step(positionGeometry.y.sub(1.2).abs(), 0.035)).mul(is(VEST)));
+  if (map) {
+    const texel = texture(map, uv()).rgb;
+    const dye = mix(vec3(0.75), cos(hue(7)).mul(0.4).add(0.8), 0.7).mul(varied(43).mul(0.5).add(0.6));
+    const flesh = smoothstep(1.06, 1.22, texel.r.div(texel.g.max(0.004)));
+    own = own.add(texel.mul(mix(dye, vec3(1), flesh)).mul(is(CROWD))).add(texel.mul(is(STAFF)));
+  }
+  // Snow settles on heads and shoulders.
+  own = mix(own, color('#dfe6ee'), ENV.snow.mul(smoothstep(0.6, 0.95, normalGeometry.y)).mul(0.7));
   m.colorNode = vec4(own, 1);
   m.emissiveNode = own.mul(is(VEST)).mul(float(0.12));
   return m;
 }
 
-const MOODS: readonly Mood[] = ['watch', 'cheer', 'wave', 'warn'];
+const MOODS: readonly Mood[] = ['watch', 'cheer', 'wave', 'warn', 'work'];
 const CAPACITY = 420;
+/** Metres within which people are drawn in full detail. */
+const NEAR = 20;
+
+/** Copies of one figure. */
+class Troop {
+  readonly meshes: readonly Mesh[];
+  private readonly geometries: readonly InstancedBufferGeometry[];
+  private readonly place = new InstancedBufferAttribute(new Float32Array(CAPACITY * 4), 4);
+  private readonly look = new InstancedBufferAttribute(new Float32Array(CAPACITY * 2), 2);
+
+  constructor(sources: readonly BufferGeometry[], material: MeshStandardNodeMaterial, shadows = true) {
+    for (const a of [this.place, this.look]) a.setUsage(DynamicDrawUsage);
+    this.geometries = sources.map((source) => {
+      const geometry = new InstancedBufferGeometry();
+      for (const name of ['position', 'normal', 'uv', 'body']) geometry.setAttribute(name, source.getAttribute(name));
+      geometry.setIndex(source.getIndex());
+      geometry.setAttribute('place', this.place);
+      geometry.setAttribute('look', this.look);
+      geometry.instanceCount = 0;
+      return geometry;
+    });
+    this.meshes = this.geometries.map((geometry) => {
+      const mesh = new Mesh(geometry, material);
+      mesh.frustumCulled = false;
+      mesh.castShadow = shadows;
+      mesh.layers.set(DETAIL_LAYER);
+      mesh.receiveShadow = true;
+      return mesh;
+    });
+  }
+
+  show(people: readonly Spectator[]): void {
+    const count = Math.min(people.length, CAPACITY);
+    for (let i = 0; i < count; i++) {
+      const p = people[i];
+      if (!p) break;
+      this.place.setXYZW(i, p.x, p.y, p.z, 1);
+      this.look.setXY(i, p.look, p.yaw);
+    }
+    for (const g of this.geometries) g.instanceCount = count;
+    for (const m of this.meshes) m.visible = count > 0;
+    this.place.needsUpdate = this.look.needsUpdate = true;
+  }
+}
+
+/** Marks a downloaded person: raised hands move most. Returns the highest point too, where a flag fits. */
+export function prepare(source: BufferGeometry, part: number, lively: boolean): { geometry: BufferGeometry; top: Point; swing: number } {
+  const geometry = source.clone();
+  const p = geometry.getAttribute('position');
+  const body = new Float32Array(p.count * 2);
+  let top: Point = [0, 0, 0];
+  let swing = 0;
+  let crown = 0;
+  for (let i = 0; i < p.count; i++) if (Math.abs(p.getX(i)) < 0.1) crown = Math.max(crown, p.getY(i));
+  for (let i = 0; i < p.count; i++) {
+    const [x, y, z] = [p.getX(i), p.getY(i), p.getZ(i)];
+    const raised = lively ? MathUtils.smoothstep(y, 1.35, 1.9) * MathUtils.smoothstep(Math.abs(x), 0.14, 0.3) : 0;
+    // Heads are never dyed: colour alone does not tell every skin from cloth.
+    const head = y > crown - 0.29 && Math.abs(x) < 0.17;
+    body.set([part === CROWD && head ? STAFF : part, raised], i * 2);
+    if (y > top[1]) [top, swing] = [[x, y, z], raised];
+  }
+  geometry.setAttribute('body', new BufferAttribute(body, 2));
+  return { geometry, top, swing };
+}
 
 /** Draws the people closest to the viewer. */
 export class Spectators {
   readonly root = new Group();
-  private readonly groups = new Map<Mood, { geometry: InstancedBufferGeometry; place: InstancedBufferAttribute; look: InstancedBufferAttribute; mesh: Mesh }>();
+  /** Figures to choose from for each mood, each with a detailed and a simple version. */
+  private readonly casts = new Map<Mood, readonly (readonly [near: Troop, far: Troop])[]>();
 
-  constructor() {
-    const material = crowdMaterial();
+  constructor(model: Model | null) {
+    const meshes = new Map<string, Mesh>();
+    model?.scene.updateMatrixWorld(true);
+    model?.scene.traverse((o) => {
+      if (o instanceof Mesh) meshes.set(o.name, o);
+    });
+    const [first] = meshes.values();
+    const map = first?.material instanceof MeshStandardMaterial ? first.material.map : null;
+    const material = crowdMaterial(map);
     for (const mood of MOODS) {
-      const source = figure(mood);
-      const geometry = new InstancedBufferGeometry();
-      for (const name of ['position', 'normal', 'uv', 'body']) geometry.setAttribute(name, source.getAttribute(name));
-      const place = new InstancedBufferAttribute(new Float32Array(CAPACITY * 4), 4);
-      const look = new InstancedBufferAttribute(new Float32Array(CAPACITY * 2), 2);
-      for (const a of [place, look]) a.setUsage(DynamicDrawUsage);
-      geometry.setAttribute('place', place);
-      geometry.setAttribute('look', look);
-      geometry.instanceCount = 0;
-      const mesh = new Mesh(geometry, material);
-      mesh.frustumCulled = false;
-      mesh.castShadow = mesh.receiveShadow = true;
-      this.root.add(mesh);
-      this.groups.set(mood, { geometry, place, look, mesh });
+      const role = mood === 'wave' ? 'cheer' : mood;
+      const cast: [Troop, Troop][] = [];
+      for (let i = 0; ; i++) {
+        const [near, far] = [meshes.get(`${role}_${i}_near`), meshes.get(`${role}_${i}_far`)];
+        if (!near || !far) break;
+        const part = role === 'cheer' || role === 'watch' ? CROWD : STAFF;
+        const [close, distant] = [near, far].map((mesh) => prepare(mesh.geometry, part, role === 'cheer'));
+        if (!close || !distant) break;
+        // Flags go to those with a hand above their head.
+        const flag = mood === 'wave' ? merge(banner(close.top, close.swing)) : null;
+        if (flag && (close.top[1] < 1.9 || close.swing < 0.5)) continue;
+        cast.push([new Troop([close.geometry, ...(flag ? [flag] : [])], material), new Troop([distant.geometry, ...(flag ? [flag] : [])], material, false)]);
+      }
+      if (cast.length === 0) {
+        const troop = new Troop([figure(mood)], material);
+        cast.push([troop, troop]);
+      }
+      for (const troop of new Set(cast.flat())) this.root.add(...troop.meshes);
+      this.casts.set(mood, cast);
     }
   }
 
-  show(people: readonly Spectator[]): void {
-    for (const [mood, { geometry, place, look, mesh }] of this.groups) {
-      let n = 0;
-      for (const p of people) {
-        if (p.mood !== mood || n >= CAPACITY) continue;
-        place.setXYZW(n, p.x, p.y, p.z, 1);
-        look.setXY(n++, p.look, p.yaw);
-      }
-      geometry.instanceCount = n;
-      mesh.visible = n > 0;
-      place.needsUpdate = look.needsUpdate = true;
+  show(people: readonly Spectator[], eye: Vector3): void {
+    const close = (p: Spectator): boolean => (p.x - eye.x) ** 2 + (p.z - eye.z) ** 2 < NEAR * NEAR;
+    for (const [mood, cast] of this.casts) {
+      const mine = people.filter((p) => p.mood === mood);
+      cast.forEach(([near, far], i) => {
+        const these = mine.filter((p) => Math.floor(p.look * 997) % cast.length === i);
+        if (near === far) near.show(these);
+        else {
+          near.show(these.filter(close));
+          far.show(these.filter((p) => !close(p)));
+        }
+      });
     }
   }
 }

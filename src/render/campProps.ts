@@ -1,4 +1,4 @@
-import { attribute, color, max, min, mix, normalWorld, smoothstep, texture, uv, vec3 } from 'three/tsl';
+import { attribute, max, min, mix, smoothstep, texture, uv, vec3 } from 'three/tsl';
 import {
   BoxGeometry,
   BufferAttribute,
@@ -9,7 +9,6 @@ import {
   DoubleSide,
   Mesh,
   MeshStandardNodeMaterial,
-  type Node,
   type Object3D,
   PlaneGeometry,
   SRGBColorSpace,
@@ -20,6 +19,7 @@ import { BRANDS, type PropKind } from '../world/roadside';
 import type { Model } from './assets';
 import { ENV } from './environment';
 import { merge, type PropPart } from './props';
+import { snowCovered, whitened } from './snow';
 
 /** Background and lettering of each invented sponsor. */
 const COLOURS = [['#1b4b86', '#f2f0ea'], ['#d99a08', '#16181a'], ['#a8231c', '#f2f0ea'], ['#0e6b62', '#f2f0ea'], ['#1a1e22', '#ff5a2b']] as const;
@@ -40,7 +40,7 @@ const box = (w: number, h: number, d: number, x: number, y: number, z: number): 
 function painted(): MeshStandardNodeMaterial {
   const m = new MeshStandardNodeMaterial({ roughness: 0.75, side: DoubleSide });
   const own = attribute<'vec3'>('tint', 'vec3');
-  m.colorNode = mix(min(own, vec3(1)), color('#dfe6ee'), ENV.snow.mul(smoothstep(0.35, 0.8, normalWorld.y)).mul(0.85));
+  m.colorNode = whitened(min(own, vec3(1)));
   m.emissiveNode = max(own.sub(1), vec3(0)).add(min(own, vec3(1)).mul(ENV.night).mul(vec3(0.3, 0.26, 0.2)));
   return m;
 }
@@ -183,8 +183,6 @@ export interface KindParts {
   readonly shared: readonly PropPart[];
 }
 
-const whitened = (tone: Node<'vec3'>): Node<'vec3'> => mix(tone, color('#dfe6ee'), ENV.snow.mul(smoothstep(0.35, 0.8, normalWorld.y)).mul(0.85));
-
 /** Paint or canvas in a team's colour. The canvas texture is blue where the colour goes. */
 function branded(css: string, map: Texture | null): MeshStandardNodeMaterial {
   const m = new MeshStandardNodeMaterial({ roughness: map ? 0.85 : 0.4, side: DoubleSide });
@@ -204,12 +202,8 @@ function branded(css: string, map: Texture | null): MeshStandardNodeMaterial {
 }
 
 function textured(source: MeshStandardNodeMaterial): MeshStandardNodeMaterial {
-  const m = new MeshStandardNodeMaterial({ map: source.map, roughness: 0.75, metalness: 0.1, side: DoubleSide });
-  if (source.map) {
-    const own = texture(source.map, uv()).rgb;
-    m.colorNode = whitened(own);
-    m.emissiveNode = own.mul(ENV.night).mul(0.12);
-  }
+  const m = snowCovered(new MeshStandardNodeMaterial({ map: source.map, roughness: 0.75, metalness: 0.1, side: DoubleSide, alphaTest: source.alphaTest }));
+  if (source.map) m.emissiveNode = texture(source.map, uv()).rgb.mul(ENV.night).mul(0.12);
   return m;
 }
 
@@ -253,7 +247,7 @@ const furnishing = (): BufferGeometry[] => [
 ];
 
 /** Parts for each kind of object. Kinds from the downloaded pack have simple stand-ins, or nothing, when it is missing. */
-export function campParts(pack: Model | null): Record<Exclude<PropKind, 'post'>, KindParts> {
+export function campParts(pack: Model | null, scenery: Model | null = null): Record<Exclude<PropKind, 'post'>, KindParts> {
   const solid = painted();
   const labels = BRANDS.map((name, i) => lettering(name, COLOURS[i]?.[0] ?? '#222222', COLOURS[i]?.[1] ?? '#ffffff'));
   const checkpoint = lettering('CHECKPOINT', '#16191b', '#e3a90c');
@@ -277,8 +271,28 @@ export function campParts(pack: Model | null): Record<Exclude<PropKind, 'post'>,
       shared: kind === 'tent' ? [...shared, ...plain(furnishing()).shared] : shared,
     };
   };
-  const straw = [tint(box(1.1, 0.75, 0.6, 0, 0.36, 0), '#b9974e'), tint(box(1.12, 0.76, 0.05, 0, 0.36, 0.14), '#8d7037'), tint(box(1.12, 0.76, 0.05, 0, 0.36, -0.14), '#8d7037')];
+  const straw = [tint(box(0.71, 1, 1.47, 0, 0.5, 0), '#b9974e')];
+  const fromLand = (name: string, shape?: (g: BufferGeometry) => BufferGeometry): KindParts => {
+    const root = scenery?.scene.getObjectByName(name);
+    if (!root) return nothing;
+    const { shared } = modelParts(root, solid);
+    return { variants: [], shared: shape ? shared.map(({ geometry, material }) => ({ geometry: shape(geometry), material })) : shared };
+  };
+  /** The scanned straw is grey. This makes it golden. */
+  const golden = (kind: KindParts): KindParts => {
+    for (const { material } of kind.shared) if (material instanceof MeshStandardNodeMaterial) material.color.setRGB(1.75, 1.35, 0.72);
+    return kind;
+  };
+  const bales = fromLand('hay_small', (g) => merge([g, g.clone().translate(0.03, 0.5, 0.04)]));
   return {
+    cabin: fromLand('cabin'),
+    izba: fromLand('izba'),
+    barn: fromLand('barn'),
+    hay: golden(fromLand('hay_round')),
+    goat: fromLand('goat'),
+    bighorn: fromLand('bighorn'),
+    moose: fromLand('moose'),
+    fox: fromLand('fox'),
     tent: fromPack('tent', () => everyTeam(tent)),
     truck: fromPack('truck', () => nothing),
     trailer: fromPack('trailer', () => everyTeam(truck)),
@@ -287,7 +301,7 @@ export function campParts(pack: Model | null): Record<Exclude<PropKind, 'post'>,
     generator: fromPack('generator', () => nothing),
     crate: fromPack('crate', () => nothing),
     tyres: fromPack('tyres', () => plain(tyres())),
-    bale: plain(straw),
+    bale: bales.shared.length > 0 ? golden(bales) : plain(straw),
     block: fromPack('block', () => plain([tint(box(1.24, 1, 0.5, 0, 0.5, 0), '#a8231c')])),
     barrel: fromPack('barrel', () => nothing),
     barrier: fromPack('barrier', () => plain(tape())),

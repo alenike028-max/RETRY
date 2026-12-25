@@ -1,3 +1,4 @@
+import { COUNTRYSIDE, STILL } from './fauna';
 import { seededRandom } from './noise';
 import type { Stage } from './stage';
 
@@ -14,7 +15,7 @@ interface Item {
 }
 
 /** What a spectator does. */
-export type Mood = 'watch' | 'cheer' | 'wave' | 'warn';
+export type Mood = 'watch' | 'cheer' | 'wave' | 'warn' | 'work';
 
 export interface Spectator extends Item {
   readonly mood: Mood;
@@ -34,8 +35,9 @@ export interface StandingCar extends Item {
   readonly wreck: boolean;
 }
 
-export type PropKind = 
+export type PropKind =
   | 'tent' | 'truck' | 'trailer' | 'flag' | 'chest' | 'generator' | 'crate' | 'tyres' | 'bale' | 'block' | 'barrel'
+  | 'cabin' | 'izba' | 'barn' | 'hay' | 'goat' | 'bighorn' | 'moose' | 'fox'
   | 'barrier' | 'tape' | 'cone' | 'triangle' | 'sign' | 'gate' | 'podium' | 'post';
 
 export interface Prop extends Item {
@@ -237,7 +239,63 @@ export class Roadside {
       if (this.usable(flag, 2.4)) items.props.push({ ...flag, kind: 'flag', brand: Math.floor(random() * BRANDS.length) });
       zones.push({ from, to: from + length, side, depth });
     }
+    this.settle(number, items, zones);
     return { zones, items };
+  }
+
+  /** Houses, hay, and animals in the land beside the road. */
+  private settle(number: number, items: RoadsideItems, zones: Zone[]): void {
+    const { stage } = this;
+    const { route, spec } = stage;
+    const random = seededRandom(spec.seed * 389 + number * 6571 + 11);
+    const last = Math.min(route.count - 1, stage.finish - 40);
+    /** A free place whose corners, `reach` metres out, are level and off the road. */
+    const place = (gap: number, reach: number, turn: number): Item | undefined => {
+      const at = number * BLOCK + 14 + Math.floor(random() * (BLOCK - 28));
+      const side = random() < 0.5 ? 1 : -1;
+      if (at > last || stage.flatAt(at) > 0) return undefined;
+      if (route.features.some((f) => f.river && at > f.from - 30 && at < f.to + 30)) return undefined;
+      if (zones.some((z) => z.side === side && at > z.from - 12 - reach && at < z.to + 12 + reach)) return undefined;
+      const spot = this.spot(at, side, gap, turn);
+      if (!this.usable(spot, gap * 0.8)) return undefined;
+      let low = spot.y;
+      for (const [dx, dz] of [[1, 1], [-1, 1], [1, -1], [-1, -1]] as const) {
+        const [x, z] = [spot.x + dx * reach, spot.z + dz * reach];
+        const y = stage.terrainAt(x, z);
+        if (Math.abs(y - spot.y) > 0.8 || !this.usable({ ...spot, x, y, z }, 3.5, 0.8)) return undefined;
+        low = Math.min(low, y);
+      }
+      zones.push({ from: at - reach - 3, to: at + reach + 3, side, depth: gap + reach + 4 });
+      return { ...spot, y: low };
+    };
+    const buildings = COUNTRYSIDE[spec.biome];
+    const kind = buildings[Math.floor(random() * buildings.length)];
+    if (kind) {
+      for (let tries = 0; tries < 8; tries++) {
+        const hay = kind === 'hay';
+        const spot = place(hay ? 7 + random() * 5 : 13 + random() * 6, hay ? 2.5 : 6, (random() - 0.5) * 0.5);
+        if (!spot) continue;
+        items.props.push({ ...spot, kind, brand: 0 });
+        if (hay) for (const [dx, dz] of [[2.4, 0.5], [0.4, -2.3]] as const) {
+          const [x, z] = [spot.x + dx, spot.z + dz];
+          items.props.push({ ...spot, x, y: stage.terrainAt(x, z), z, yaw: spot.yaw + dx, kind, brand: 0 });
+        }
+        break;
+      }
+    }
+    const animals = STILL[spec.biome];
+    const animal = animals[Math.floor(random() * animals.length)];
+    if (!animal || random() < 0.4) return;
+    const herd = animal === 'fox' || animal === 'moose' ? 1 : 2 + Math.floor(random() * 2);
+    for (let tries = 0; tries < 20; tries++) {
+      const spot = place(9 + random() * 9, 1.6, random() * Math.PI * 2);
+      if (!spot) continue;
+      for (let n = 0; n < herd; n++) {
+        const [x, z] = [spot.x + (n === 0 ? 0 : n === 1 ? 1.9 : -1.2), spot.z + (n === 0 ? 0 : n === 1 ? 0.7 : 1.8)];
+        items.props.push({ ...spot, x, y: stage.terrainAt(x, z), z, yaw: random() * Math.PI * 2, kind: animal, brand: 0 });
+      }
+      break;
+    }
   }
 
   /** A crashed car partly on the road, with somebody warning the others. */
@@ -296,7 +354,7 @@ export class Roadside {
       items.props.push({ ...this.spot(at - 2.4, side, 11.6), kind: 'tyres', brand });
       if (random() < 0.75) items.cars.push(this.car(this.spot(at, side, 9.6, (random() - 0.5) * 0.2), rallyCar(random)));
       for (let m = 0; m < 2; m++) {
-        items.people.push(this.person(this.spot(at - 2 + random() * 5, side, 5.2 + random() * 1.4, (random() - 0.5) * 2.4), 'watch', random()));
+        items.people.push(this.person(this.spot(at - 2 + random() * 5, side, 5.2 + random() * 1.4, (random() - 0.5) * 2.4), 'work', random()));
       }
     };
     const crowd = (from: number, to: number, side: 1 | -1): void => {

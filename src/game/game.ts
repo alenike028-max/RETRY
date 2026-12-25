@@ -22,8 +22,9 @@ import { noteText } from '../ui/notes';
 import { openingScene } from '../world/opening';
 import { initPhysics, PHYSICS_DT } from '../world/physicsWorld';
 import { Stage } from '../world/stage';
-import { OPEN_WORLD, STAGES } from '../world/stages';
-import { WEATHER_IDS, type WeatherId } from '../world/weather';
+import { CROSSING } from '../world/fauna';
+import { OPEN_WORLD, STAGES, weatherOn } from '../world/stages';
+import { WEATHER_IDS } from '../world/weather';
 import { bestKey } from './bestKey';
 import { carById, type CarId, type CarSetup } from './cars';
 import { FixedStepper } from './fixedStepper';
@@ -101,7 +102,7 @@ export class Game {
     const game = new Game(view);
     set({ backend });
     game.applyProfile(profile);
-    game.marshal = new Marshal(await loadModel('driver.glb'));
+    game.marshal = new Marshal(await loadModel('marshal.glb'));
     view.add(game.marshal.root);
     view.add(game.startGate.root);
     view.add(game.finishGate.root);
@@ -292,13 +293,15 @@ export class Game {
     const open = profile.stage === OPEN_WORLD.id;
     const spec = open ? { ...OPEN_WORLD, seed: 1 + Math.floor(Math.random() * 1e6) } : (STAGES.find((s) => s.id === profile.stage) ?? OPEN_WORLD);
     const random = WEATHER_IDS[Math.floor(Math.random() * WEATHER_IDS.length)] ?? 'sun';
-    const weather: WeatherId = profile.weather === 'random' ? random : profile.weather;
+    const weather = weatherOn(spec, profile.weather === 'random' ? random : profile.weather);
+    const species = [...new Set(CROSSING[spec.biome])];
+    const herd = new Map(await Promise.all(species.map(async (s) => [s, await loadModel(`${s}.glb`)] as const)));
     const car = await this.createCar(profile);
     this.session?.dispose();
     this.session = new Session(new Stage(spec, weather === 'snow', 1 + Math.floor(Math.random() * 1e6)), car, profile.setups[profile.car], weather, this.view, {
       crash: (strength) => this.crashed(strength),
       damage: (events) => this.damaged(events),
-    });
+    }, herd);
     this.applyProfile(profile);
     this.rig.eye.set(...car.spec.eye);
     this.lights = weather === 'night' || weather === 'fog' || weather === 'rain';
@@ -572,7 +575,8 @@ export class Game {
     this.water = Math.max(0, this.water - dt * 0.7);
     this.mud = Math.max(0, this.mud - dt * (inside ? 0.01 : 0.09));
     // Outside views get a lighter touch, so the road stays readable.
-    LENS.water.value = Math.min(1, rain * (inside ? 1 : 0.25) + snow * (inside ? 0.12 : 0) + this.water * 0.7);
+    LENS.water.value = Math.min(1, rain * (inside ? 1 : 0.25) + snow * (inside ? 0.2 : 0.05) + this.water * 0.7);
+    LENS.flakes.value = snow * (inside ? 1 : 0.5);
     LENS.mud.value = this.mud * (inside ? 1 : 0.7);
     LENS.swept.value = inside && running ? 1 : 0;
     LENS.phase.value = this.wiperPhase;

@@ -20,6 +20,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { BarrierKind } from '../world/route';
 import type { SignKind } from '../world/tile';
 import { ENV } from './environment';
+import { snowCovered } from './snow';
 
 export interface PropPart {
   readonly geometry: BufferGeometry;
@@ -37,11 +38,11 @@ const box = (w: number, h: number, d: number, x = 0, y = 0, z = 0): BufferGeomet
 
 /** Two-metre barrier pieces, running along Z with their base at Y = 0. */
 export function barrierParts(): Record<BarrierKind, PropPart[]> {
-  const steel = new MeshStandardNodeMaterial({ color: '#a4aab0', roughness: 0.38, metalness: 0.75 });
-  const post = new MeshStandardNodeMaterial({ color: '#5b6066', roughness: 0.6, metalness: 0.5 });
-  const concrete = new MeshStandardNodeMaterial({ color: '#a7a299', roughness: 0.93 });
-  const red = new MeshStandardNodeMaterial({ color: '#b3231a', roughness: 0.7 });
-  const wood = new MeshStandardNodeMaterial({ color: '#76573a', roughness: 0.9 });
+  const steel = snowCovered(new MeshStandardNodeMaterial({ color: '#a4aab0', roughness: 0.38, metalness: 0.75 }));
+  const post = snowCovered(new MeshStandardNodeMaterial({ color: '#5b6066', roughness: 0.6, metalness: 0.5 }));
+  const concrete = snowCovered(new MeshStandardNodeMaterial({ color: '#a7a299', roughness: 0.93 }));
+  const red = snowCovered(new MeshStandardNodeMaterial({ color: '#b3231a', roughness: 0.7 }));
+  const wood = snowCovered(new MeshStandardNodeMaterial({ color: '#76573a', roughness: 0.9 }));
   // W-beam: two ridges with a valley between them.
   const beam = merge([
     box(0.05, 0.1, 2.04, 0, 0.76, 0),
@@ -151,7 +152,7 @@ export function signParts(kind: SignKind): PropPart[] {
   const position = face.getAttribute('position');
   for (let i = 0; i < uv.count; i++) uv.setXY(i, 0.5 + position.getX(i) / 1.15, 0.43 + position.getY(i) / 1.15);
   face.scale(1, 0.95, 1).translate(0, 1.95, 0.035);
-  const grey = new MeshStandardNodeMaterial({ color: '#8b9196', roughness: 0.5, metalness: 0.6 });
+  const grey = snowCovered(new MeshStandardNodeMaterial({ color: '#8b9196', roughness: 0.5, metalness: 0.6 }));
   return [
     { geometry: face, material: new MeshStandardNodeMaterial({ map: signTexture(kind), roughness: 0.4 }) },
     { geometry: merge([new CylinderGeometry(0.035, 0.035, 2.5, 8).translate(0, 1.2, 0), face.clone().rotateY(Math.PI)]), material: grey },
@@ -167,7 +168,7 @@ export function rockPart(): PropPart {
     p.setXYZ(i, x * s, y * s * 0.72, z * s);
   }
   geometry.computeVertexNormals();
-  return { geometry, material: new MeshStandardNodeMaterial({ color: '#7a746a', roughness: 0.95 }) };
+  return { geometry, material: snowCovered(new MeshStandardNodeMaterial({ color: '#7a746a', roughness: 0.95 })) };
 }
 
 /** Lattice of tubes: four chords and zigzag braces, along Y. */
@@ -247,9 +248,9 @@ export class Gantry {
   private readonly line: Mesh;
 
   constructor(text: string, withLights: boolean) {
-    const dark = new MeshStandardNodeMaterial({ color: '#1b1f22', roughness: 0.55, metalness: 0.3 });
+    const dark = snowCovered(new MeshStandardNodeMaterial({ color: '#1b1f22', roughness: 0.55, metalness: 0.3 }));
     const width = 12.4;
-    const steel = new MeshStandardNodeMaterial({ color: '#b4babf', roughness: 0.4, metalness: 0.6 });
+    const steel = snowCovered(new MeshStandardNodeMaterial({ color: '#b4babf', roughness: 0.4, metalness: 0.6 }));
     this.add(merge(trussLegs(width / 2)), steel);
     this.add(merge(trussBeam(width)), steel);
     this.add(box(width + 0.1, 1.25, 0.3, 0, 5.4, 0), dark);

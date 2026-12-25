@@ -60,6 +60,10 @@ export interface BarrierSegment {
   readonly z: number;
   readonly yaw: number;
   readonly pitch: number;
+  /** 1 left of the road, -1 right of it. */
+  readonly side: 1 | -1;
+  /** Pieces are longer outside a bend than inside it. */
+  readonly length: number;
 }
 
 /** Two metres of bridge deck. */
@@ -186,6 +190,8 @@ function* grow(stage: Stage, ix: number, iz: number, type: 'near' | 'far', size:
       const near = route.nearest(x, z, 34);
       const gap = near.distance - route.half(near.index);
       if (gap < 0.9 || near.distance === Infinity) continue;
+      // Tents stand on trampled ground.
+      if (gap > 6 && gap < 14 && stage.flatAt(near.index) > 0) continue;
       const y = stage.terrainAt(x, z);
       const river = stage.riverAt(x, z);
       if (river && y < river.level + 0.1) continue;
@@ -315,6 +321,8 @@ function barrierSegments(stage: Stage, b: Barrier, from: number, to: number): Ba
       z: (a[2] + c[2]) / 2,
       yaw: Math.atan2(c[0] - a[0], c[2] - a[2]),
       pitch: -Math.atan2(c[1] - a[1], run),
+      side: b.side,
+      length: Math.hypot(run, c[1] - a[1]),
     });
   }
   return out;

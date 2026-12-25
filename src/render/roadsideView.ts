@@ -5,6 +5,7 @@ import { buildCar } from './builtCar';
 import { campParts, type KindParts } from './campProps';
 import { InstancePool } from './instances';
 import { merge, type PropPart } from './props';
+import { snowCovered } from './snow';
 import { Spectators } from './spectators';
 
 /** Nodes of the visitors' model, in the order of their looks. */
@@ -14,6 +15,8 @@ export interface ParkedModels {
   readonly rally: readonly (Model | null)[];
   readonly visitors: Model | null;
   readonly camp: Model | null;
+  readonly people: Model | null;
+  readonly scenery: Model | null;
 }
 
 /** Metres within which each thing is drawn. */
@@ -21,7 +24,7 @@ const CAR_RANGE = 210;
 const PEOPLE_RANGE = 280;
 const PROP_RANGE = 480;
 const SMALL_RANGE = 200;
-const SMALL: ReadonlySet<PropKind> = new Set(['tape', 'cone', 'tyres', 'triangle', 'chest', 'generator', 'crate', 'barrel', 'sign']);
+const SMALL: ReadonlySet<PropKind> = new Set(['tape', 'cone', 'tyres', 'triangle', 'chest', 'generator', 'crate', 'barrel', 'sign', 'fox', 'goat', 'bighorn']);
 /** Metres the viewer moves before the choice is made again. */
 const STEP = 12;
 
@@ -29,7 +32,7 @@ const STEP = 12;
 export class RoadsideView {
   readonly root = new Group();
   private readonly sections = new Map<string, RoadsideItems>();
-  private readonly people = new Spectators();
+  private readonly people: Spectators;
   private readonly cars: readonly InstancePool[];
   /** Pools for each sponsor, and one for the parts that all sponsors share. */
   private readonly props = new Map<PropKind, { readonly variants: readonly InstancePool[]; readonly shared: InstancePool }>();
@@ -37,7 +40,8 @@ export class RoadsideView {
   private stale = false;
 
   /** `rally` follows the order of the looks. `visitors` holds one node for each ordinary car. */
-  constructor({ rally, visitors, camp }: ParkedModels) {
+  constructor({ rally, visitors, camp, people, scenery }: ParkedModels) {
+    this.people = new Spectators(people);
     const built = carParts(buildCar());
     const looks = rally.map((m) => (m ? carParts(m.scene) : built));
     if (looks.length !== RALLY_LOOKS) throw new Error('Wrong number of rally cars');
@@ -45,9 +49,9 @@ export class RoadsideView {
       const car = visitors?.scene.getObjectByName(name);
       looks.push(car ? carParts(car) : built);
     }
-    this.cars = looks.map((parts) => new InstancePool(parts));
-    for (const [kind, { variants, shared }] of Object.entries(campParts(camp)) as [PropKind, KindParts][]) {
-      this.props.set(kind, { variants: variants.map((parts) => new InstancePool(parts)), shared: new InstancePool(shared) });
+    this.cars = looks.map((parts) => new InstancePool(parts, true, true));
+    for (const [kind, { variants, shared }] of Object.entries(campParts(camp, scenery)) as [PropKind, KindParts][]) {
+      this.props.set(kind, { variants: variants.map((parts) => new InstancePool(parts, !SMALL.has(kind), true)), shared: new InstancePool(shared, !SMALL.has(kind), true) });
     }
     this.root.add(this.people.root, ...this.pools().map((p) => p.root));
   }
@@ -69,7 +73,7 @@ export class RoadsideView {
     const near = <T extends { x: number; z: number }>(list: readonly T[], range: (item: T) => number): T[] =>
       list.filter((i) => (i.x - eye.x) ** 2 + (i.z - eye.z) ** 2 < range(i) ** 2);
     const all = [...this.sections.values()];
-    this.people.show(all.flatMap((s) => near(s.people, () => PEOPLE_RANGE)));
+    this.people.show(all.flatMap((s) => near(s.people, () => PEOPLE_RANGE)), eye);
     const cars = all.flatMap((s) => near(s.cars, () => CAR_RANGE));
     const props = all.flatMap((s) => near(s.props, (p) => (SMALL.has(p.kind) ? SMALL_RANGE : PROP_RANGE)));
     this.cars.forEach((pool, model) => refill(pool, cars.filter((c) => c.model === model).map(carMatrix)));
@@ -98,7 +102,13 @@ const propMatrix = (p: Prop): Matrix4 =>
   new Matrix4().compose(new Vector3(p.x, p.y, p.z), new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), p.yaw), ONE);
 
 /** Joins a car's meshes by material, so each parked car costs few draw calls. */
-function carParts(root: Object3D): PropPart[] {
+const carParts = (root: Object3D): PropPart[] => joined(root, (source) => snowCovered(plainFinish(source)));
+
+/** The same for scenery, whose materials are all matt. */
+export const plainParts = (root: Object3D): PropPart[] =>
+  joined(root, ({ map, color, alphaTest }) => snowCovered(new MeshStandardNodeMaterial({ map, color, alphaTest, roughness: 0.85 })));
+
+function joined(root: Object3D, finish: (source: MeshStandardNodeMaterial) => Material): PropPart[] {
   root.updateMatrixWorld(true);
   const groups = new Map<string, { source: MeshStandardNodeMaterial; meshes: Mesh[] }>();
   root.traverse((o) => {
@@ -116,11 +126,11 @@ function carParts(root: Object3D): PropPart[] {
         return g;
       }),
     ),
-    material: plainFinish(source),
+    material: finish(source),
   }));
 }
 
-function plainFinish(source: MeshStandardNodeMaterial): Material {
+function plainFinish(source: MeshStandardNodeMaterial): MeshStandardNodeMaterial {
   const { name } = source;
   const paint = /wrc_2017_body|car_paint|^paint/.test(name);
   const glass = name === 'darkglass';

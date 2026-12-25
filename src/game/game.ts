@@ -1115,8 +1115,7 @@ export class Game {
   private water = 0;
 
   private updateGlass(session: Session, dt: number): void {
-    const { view } = this.rig;
-    const inside = view === 'cockpit';
+    const inside = this.rig.seated;
     const { rain, snow } = session.weather.now;
     const { glass } = this;
     if (glass.update(dt, { rain, snow, wipers: this.wipersOn }) && inside) this.audio.wipe();

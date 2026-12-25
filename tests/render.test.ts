@@ -27,6 +27,19 @@ describe('camera rig', () => {
     expect(new Vector3(0, 0, -1).applyQuaternion(rig.rotation).z).toBeGreaterThan(0.9);
   });
 
+  it('is seated only while it follows the car from the cockpit', () => {
+    const rig = new CameraRig(flatGround);
+    rig.view = 'cockpit';
+    rig.snap(target());
+    expect(rig.seated).toBe(true);
+    rig.frame(new Vector3(5, 2, 5), new Vector3(), 42);
+    expect(rig.seated).toBe(false);
+    rig.update(1 / 60, target());
+    expect(rig.seated).toBe(true);
+    rig.view = 'chase';
+    expect(rig.seated).toBe(false);
+  });
+
   it('chase swings round gradually after a sudden turn', () => {
     const rig = new CameraRig(flatGround);
     rig.snap(target());

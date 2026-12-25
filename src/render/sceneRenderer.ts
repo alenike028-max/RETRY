@@ -231,9 +231,9 @@ export class SceneRenderer {
       this.camera.fov = fov;
       this.camera.updateProjectionMatrix();
     }
-    if (rig.view === 'cockpit') this.seeThroughGlass();
+    if (rig.seated) this.seeThroughGlass();
     ENV.car.value.copy(target.position);
-    ENV.shelter.value = rig.view === 'cockpit' ? 2.1 : 0.4;
+    ENV.shelter.value = rig.seated ? 2.1 : 0.4;
     this.sky.follow(this.camera.position);
     this.landscape.update(this.camera.position);
     const w = this.weather;

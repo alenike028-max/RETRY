@@ -28,6 +28,7 @@ export class CameraRig {
   fov = 55;
   /** Driver's eye in the vehicle frame. Set for each car. */
   readonly eye = new Vector3(0.35, 0.6, -0.2);
+  private free = false;
   private shake = 0;
   private time = 0;
   private yaw = 0;
@@ -38,12 +39,18 @@ export class CameraRig {
 
   constructor(private readonly ground: { heightAt(x: number, z: number): number }) {}
 
+  /** True when the picture is what the driver sees, and not a menu or replay shot. */
+  get seated(): boolean {
+    return this.view === 'cockpit' && !this.free;
+  }
+
   cycle(): void {
     this.view = VIEWS[(VIEWS.indexOf(this.view) + 1) % VIEWS.length] ?? 'chase';
   }
 
   /** Places the camera freely, for menus. */
   frame(position: Vector3, at: Vector3, fov: number): void {
+    this.free = true;
     this.position.copy(position);
     this.rotation.setFromRotationMatrix(this.matrix.lookAt(position, at, UP));
     this.fov = fov;
@@ -96,6 +103,7 @@ export class CameraRig {
   }
 
   private pose(target: CameraTarget): void {
+    this.free = false;
     if (this.view !== 'chase') {
       const seat = this.view === 'hood' ? HOOD : this.view === 'bumper' ? BUMPER : this.eye;
       this.position.copy(seat).applyQuaternion(target.rotation).add(target.position);

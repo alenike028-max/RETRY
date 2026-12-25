@@ -697,8 +697,7 @@ export class Game {
       else if (replay) this.replayCamera(session, dt);
       else this.rig.update(elapsed, session.target);
       this.poseMarshal(session, dt);
-      if (replay?.rate === 0) this.audio.hush();
-      else this.sound(session, phase, dt);
+      this.sound(session, phase, dt);
     } else {
       this.audio.hush();
     }

@@ -4,7 +4,7 @@ import { useGame, useText } from './context';
 import { formatLength } from './format';
 
 const CAMERAS: readonly ReplayCamera[] = ['auto', 'trackside', 'helicopter', 'drone', 'onboard', 'free'];
-const RATES = [0, 0.25, 1, 3] as const;
+const RATES = [0.25, 1, 3] as const;
 
 /** Controls under a replay. The picture itself is the show, so they can be hidden. */
 export function Replay() {
@@ -33,7 +33,7 @@ export function Replay() {
         <div className="options" role="group" aria-label={text.speedName}>
           {RATES.map((r) => (
             <button key={r} type="button" aria-pressed={r === rate} onClick={() => game?.setReplay({ rate: r })}>
-              {r === 0 ? text.still : `${r}×`}
+              {r}×
             </button>
           ))}
         </div>

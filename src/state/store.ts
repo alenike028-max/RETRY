@@ -17,7 +17,7 @@ export interface ReplayState {
   readonly time: number;
   readonly length: number;
   readonly camera: ReplayCamera;
-  /** 0 stops the picture. */
+  /** 1 is real time. */
   readonly rate: number;
 }
 

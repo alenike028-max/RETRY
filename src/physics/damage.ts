@@ -94,6 +94,14 @@ export class ImpactTracker {
   }
 }
 
+/** Damage in a form that can be stored. */
+export interface DamageState {
+  readonly engine: number;
+  readonly panels: Readonly<Record<Panel, number>>;
+  readonly wheels: readonly Readonly<WheelDamage>[];
+  readonly parts: Readonly<Record<PartId, Readonly<PartDamage>>>;
+}
+
 /** What is broken on the car. */
 export class Damage {
   readonly panels: Record<Panel, number> = { front: 0, rear: 0, left: 0, right: 0 };
@@ -103,7 +111,29 @@ export class Damage {
   private readonly done = new Set<DamageEvent>();
 
   /** `scale` 0 turns damage off; above 1 makes the car more fragile. */
-  constructor(private readonly scale = 1) {}
+  constructor(private readonly scale = 1, saved?: DamageState) {
+    if (!saved) return;
+    this.engine = saved.engine;
+    Object.assign(this.panels, saved.panels);
+    this.wheels.forEach((wheel, i) => Object.assign(wheel, saved.wheels[i]));
+    for (const id of PART_IDS) Object.assign(this.parts[id], saved.parts[id]);
+    // These have been announced already.
+    for (const [event, reached] of this.limits()) if (reached) this.done.add(event);
+  }
+
+  save(): DamageState {
+    return {
+      engine: this.engine,
+      panels: { ...this.panels },
+      wheels: this.wheels.map((w) => ({ ...w })),
+      parts: Object.fromEntries(PART_IDS.map((id) => [id, { ...this.parts[id] }])) as Record<PartId, PartDamage>,
+    };
+  }
+
+  private limits(): [DamageEvent, boolean][] {
+    const { front, left, right } = this.panels;
+    return [['lights', front > 0.4], ['glass', Math.max(front, left, right) > 0.65], ['engine', this.engine >= 1]];
+  }
 
   get total(): number {
     const { front, rear, left, right } = this.panels;
@@ -163,14 +193,11 @@ export class Damage {
       if (roll > 0) this.hurtPart(id, roll / rule.strength, events);
     }
 
-    const once = (event: DamageEvent, when: boolean): void => {
-      if (!when || this.done.has(event)) return;
+    for (const [event, reached] of this.limits()) {
+      if (!reached || this.done.has(event)) continue;
       this.done.add(event);
       events.push(event);
-    };
-    once('lights', panels.front > 0.4);
-    once('glass', Math.max(panels.front, panels.left, panels.right) > 0.65);
-    once('engine', this.engine >= 1);
+    }
     return events;
   }
 

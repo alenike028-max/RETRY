@@ -1,4 +1,6 @@
-import { CARS, type CarId, type CarSetup, STOCK_SETUP, UPGRADES } from '../game/cars';
+import { CARS, type CarId, type CarSetup, MAX_LEVEL, STOCK_SETUP, type UpgradeId, UPGRADES } from '../game/cars';
+import { type CupState, parseCup } from '../game/cup';
+import { FIRST_CREDITS, fitted, type Levels } from '../game/economy';
 import { type Bindings, DEFAULT_BINDINGS, parseBindings } from '../input/bindings';
 import type { DrivingMode } from '../physics/assists';
 import type { CameraView } from '../render/cameraRig';
@@ -7,6 +9,7 @@ import { OPEN_WORLD, STAGES } from '../world/stages';
 import { WEATHER, type WeatherId } from '../world/weather';
 
 export type Quality = 'low' | 'medium' | 'high';
+export type GhostChoice = 'own' | 'leader' | 'off';
 export type WeatherChoice = WeatherId | 'random';
 
 /** Player choices that survive between visits. */
@@ -31,6 +34,17 @@ export interface Profile {
   readonly bests: Readonly<Record<string, number>>;
   /** Checkpoint times of each best run. */
   readonly bestSplits: Readonly<Record<string, readonly number[]>>;
+  readonly credits: number;
+  /** Upgrades bought for each car. Fitted ones are in `setups`. */
+  readonly owned: Readonly<Record<CarId, Levels>>;
+  /** The cup being driven, or null. */
+  readonly cup: CupState | null;
+  /** Best place in each cup finished. */
+  readonly trophies: Readonly<Record<string, number>>;
+  /** Last challenge of the day that was finished, and the best time in it. */
+  readonly daily: { readonly date: string; readonly time: number } | null;
+  /** Which run to race against. */
+  readonly ghost: GhostChoice;
   /** Name on the online leaderboard. Empty until the player chooses to publish times. */
   readonly driverName: string;
   /** Private code that marks this player's times. Never shown. */
@@ -58,6 +72,12 @@ export function defaultProfile(browserLanguage: string): Profile {
     playlist: null,
     bests: {},
     bestSplits: {},
+    credits: FIRST_CREDITS,
+    owned: Object.fromEntries(CARS.map((c) => [c.id, STOCK_SETUP.levels])) as Record<CarId, Levels>,
+    cup: null,
+    trophies: {},
+    daily: null,
+    ghost: 'own',
     driverName: '',
     driverId: '',
   };
@@ -78,11 +98,22 @@ export function parseProfile(text: string | null, browserLanguage: string): Prof
   const setups = (saved.setups ?? {}) as Record<string, unknown>;
   const bests = (saved.bests ?? {}) as Record<string, unknown>;
   const bestSplits = (saved.bestSplits ?? {}) as Record<string, unknown>;
+  // Before credits existed every upgrade was free: players keep the ones they had.
+  const bought = (saved.owned ?? setupLevels(setups)) as Record<string, unknown>;
+  const owned = Object.fromEntries(CARS.map((c) => [c.id, parseLevels(bought[c.id])])) as Record<CarId, Levels>;
+  const trophies = (saved.trophies ?? {}) as Record<string, unknown>;
+  const daily = saved.daily as Profile['daily'] | undefined;
   return {
     ...base,
+    credits: typeof saved.credits === 'number' && saved.credits >= 0 ? Math.floor(saved.credits) : base.credits,
+    owned,
+    cup: parseCup(saved.cup),
+    trophies: Object.fromEntries(Object.entries(trophies).filter((e): e is [string, number] => typeof e[1] === 'number')),
+    daily: typeof daily?.date === 'string' && typeof daily.time === 'number' ? { date: daily.date, time: daily.time } : null,
+    ghost: pick('ghost', ['own', 'leader', 'off'] as const, base.ghost),
     language: pick('language', ['it', 'en'] as const, base.language),
     car: pick('car', CARS.map((c) => c.id), base.car),
-    setups: Object.fromEntries(CARS.map((c) => [c.id, parseSetup(setups[c.id])])) as Record<CarId, CarSetup>,
+    setups: Object.fromEntries(CARS.map((c) => [c.id, fitted(parseSetup(setups[c.id]), owned[c.id])])) as Record<CarId, CarSetup>,
     stage: pick('stage', [...STAGES, OPEN_WORLD].map((s) => s.id), base.stage),
     weather: pick('weather', [...(Object.keys(WEATHER) as WeatherId[]), 'random'] as const, base.weather),
     mode: pick('mode', ['arcade', 'simcade'] as const, base.mode),
@@ -115,11 +146,17 @@ function parseSetup(value: unknown): CarSetup {
     paint: hex(s.paint) ? s.paint : null,
     rims: (['original', 'five', 'multi', 'disc'] as const).find((r) => r === s.rims) ?? 'original',
     rimColor: hex(s.rimColor) ? s.rimColor : STOCK_SETUP.rimColor,
-    levels: Object.fromEntries(
-      UPGRADES.map((u) => [u, Math.min(3, Math.max(0, Math.round(Number(s.levels?.[u]) || 0)))]),
-    ) as CarSetup['levels'],
+    levels: parseLevels(s.levels),
   };
 }
+
+function parseLevels(value: unknown): Levels {
+  const levels = Object(value) as Partial<Levels>;
+  return Object.fromEntries(UPGRADES.map((u) => [u, Math.min(MAX_LEVEL, Math.max(0, Math.round(Number(levels[u]) || 0)))])) as Record<UpgradeId, number>;
+}
+
+const setupLevels = (setups: Record<string, unknown>): Record<string, unknown> =>
+  Object.fromEntries(Object.entries(setups).map(([car, setup]) => [car, (Object(setup) as Partial<CarSetup>).levels]));
 
 export function loadProfile(): Profile {
   return parseProfile(localStorage.getItem(KEY), navigator.language);

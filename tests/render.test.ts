@@ -135,3 +135,51 @@ describe('draw calls', () => {
     expect(isDistant(new Sphere(new Vector3(0, 0, 200), 40), eye)).toBe(true);
   });
 });
+
+describe('looking around with the mouse', () => {
+  const still = (): CameraTarget => ({ position: new Vector3(0, 1, 0), rotation: new Quaternion(), velocity: new Vector3() });
+  const facing = (rig: CameraRig): Vector3 => new Vector3(0, 0, -1).applyQuaternion(rig.rotation);
+
+  it('turns the head in the cockpit: right for a drag to the right', () => {
+    const rig = new CameraRig(flatGround);
+    rig.view = 'cockpit';
+    rig.snap(still());
+    rig.glance(0.8, 0);
+    rig.update(1 / 60, still());
+    // +X is the left of the car.
+    expect(facing(rig).x).toBeLessThan(-0.5);
+    expect(rig.position.distanceTo(new Vector3().copy(rig.eye).setY(rig.eye.y + 1))).toBeLessThan(0.05);
+  });
+
+  it('circles the car from outside and keeps it in the picture', () => {
+    const rig = new CameraRig(flatGround);
+    rig.snap(still());
+    rig.glance(Math.PI, 0);
+    rig.update(1 / 60, still());
+    expect(rig.position.z).toBeGreaterThan(4);
+    const toCar = still().position.sub(rig.position).normalize();
+    expect(facing(rig).dot(toCar)).toBeGreaterThan(0.95);
+  });
+
+  it('never looks straight up or down', () => {
+    const rig = new CameraRig(flatGround);
+    for (const view of ['chase', 'cockpit'] as const) {
+      rig.view = view;
+      for (let i = 0; i < 50; i++) rig.glance(0, 1);
+      rig.update(1 / 60, still());
+      expect(Math.abs(facing(rig).y)).toBeLessThan(0.95);
+    }
+  });
+
+  it('stays while the button is held and returns to the road afterwards', () => {
+    const rig = new CameraRig(flatGround);
+    rig.snap(still());
+    const before = rig.position.clone();
+    rig.glance(1.5, 0.2);
+    for (let i = 0; i < 180; i++) rig.update(1 / 60, still());
+    expect(rig.position.distanceTo(before)).toBeGreaterThan(3);
+    rig.release();
+    for (let i = 0; i < 180; i++) rig.update(1 / 60, still());
+    expect(rig.position.distanceTo(before)).toBeLessThan(0.05);
+  });
+});

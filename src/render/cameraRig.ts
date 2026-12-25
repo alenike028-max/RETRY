@@ -10,6 +10,7 @@ export interface CameraTarget {
 
 const VIEWS: readonly CameraView[] = ['chase', 'hood', 'cockpit', 'bumper'];
 const UP = new Vector3(0, 1, 0);
+const SIDE = new Vector3(1, 0, 0);
 const HALF_TURN = new Quaternion().setFromAxisAngle(UP, Math.PI);
 
 const CHASE = { distance: 6.3, height: 1.85, lookAhead: 5, lookHeight: 0.75, clearance: 0.7 };
@@ -19,6 +20,10 @@ const HOOD = new Vector3(0, 0.78, 0.5);
 const COCKPIT_PITCH = new Quaternion().setFromAxisAngle(new Vector3(1, 0, 0), -0.13);
 const BUMPER = new Vector3(0, 0.05, 2.15);
 const SHAKE_LIMIT = 0.16;
+/** How far the mouse can turn the view: all around the car from outside, over the shoulder inside. */
+const GLANCE = { yaw: 2.4, up: 0.55, down: 0.5, orbitUp: 0.12, orbitDown: 1.1 };
+/** Seconds before the view returns to the road. */
+const LINGER = 0.5;
 
 /** Computes the camera pose. Independent of the renderer. */
 export class CameraRig {
@@ -29,6 +34,10 @@ export class CameraRig {
   /** Driver's eye in the vehicle frame. Set for each car. */
   readonly eye = new Vector3(0.35, 0.6, -0.2);
   private free = false;
+  /** View turned by hand: positive yaw to the left, positive pitch up. */
+  private readonly hand = { yaw: 0, pitch: 0, held: false, idle: 0 };
+  private readonly turn = new Quaternion();
+  private readonly tilt = new Quaternion();
   private shake = 0;
   private time = 0;
   private yaw = 0;
@@ -56,6 +65,22 @@ export class CameraRig {
     this.fov = fov;
   }
 
+  /** Turns the view by hand, in radians: to the right and up. */
+  glance(right: number, up: number): void {
+    const { hand } = this;
+    const [low, high] = this.view === 'chase' ? [-GLANCE.orbitDown, GLANCE.orbitUp] : [-GLANCE.down, GLANCE.up];
+    const yaw = hand.yaw - right;
+    hand.yaw = this.view === 'chase' ? Math.atan2(Math.sin(yaw), Math.cos(yaw)) : Math.min(GLANCE.yaw, Math.max(-GLANCE.yaw, yaw));
+    hand.pitch = Math.min(high, Math.max(low, hand.pitch + up));
+    hand.held = true;
+    hand.idle = 0;
+  }
+
+  /** Lets go: the view soon returns to the road. */
+  release(): void {
+    this.hand.held = false;
+  }
+
   /** Shakes the view after an impact, given its velocity change in m/s. */
   jolt(strength: number): void {
     this.shake = Math.min(SHAKE_LIMIT, this.shake + strength * 0.014);
@@ -63,6 +88,7 @@ export class CameraRig {
 
   /** Jumps straight to the target, for spawns and view changes. */
   snap(target: CameraTarget): void {
+    this.hand.yaw = this.hand.pitch = 0;
     this.yaw = this.wantedYaw(target);
     this.height = target.position.y;
     this.fov = this.wantedFov(target);
@@ -74,6 +100,12 @@ export class CameraRig {
     this.yaw += Math.atan2(Math.sin(error), Math.cos(error)) * (1 - Math.exp(-dt * 5.5));
     // Smoothing height hides suspension chatter without lagging on climbs.
     this.height += (target.position.y - this.height) * (1 - Math.exp(-dt * 14));
+    const { hand } = this;
+    if (!hand.held && (hand.idle += dt) > LINGER) {
+      const left = Math.exp(-dt * 5);
+      hand.yaw *= left;
+      hand.pitch *= left;
+    }
     this.fov += (this.wantedFov(target) - this.fov) * (1 - Math.exp(-dt * 3));
     this.pose(target);
     this.time += dt;
@@ -104,26 +136,31 @@ export class CameraRig {
 
   private pose(target: CameraTarget): void {
     this.free = false;
+    const { hand } = this;
     if (this.view !== 'chase') {
       const seat = this.view === 'hood' ? HOOD : this.view === 'bumper' ? BUMPER : this.eye;
       this.position.copy(seat).applyQuaternion(target.rotation).add(target.position);
       this.rotation.copy(target.rotation).multiply(HALF_TURN);
+      this.rotation.multiply(this.turn.setFromAxisAngle(UP, hand.yaw)).multiply(this.tilt.setFromAxisAngle(SIDE, hand.pitch));
       if (this.view === 'cockpit') this.rotation.multiply(COCKPIT_PITCH);
       return;
     }
-    const x = Math.sin(this.yaw);
-    const z = Math.cos(this.yaw);
+    const x = Math.sin(this.yaw + hand.yaw);
+    const z = Math.cos(this.yaw + hand.yaw);
+    // Turned away from the road, the car itself becomes the subject.
+    const ahead = CHASE.lookAhead * Math.max(0, Math.cos(hand.yaw)) * Math.cos(hand.pitch);
+    const back = CHASE.distance * Math.cos(hand.pitch);
     this.position.set(
-      target.position.x - x * CHASE.distance,
-      this.height + CHASE.height,
-      target.position.z - z * CHASE.distance,
+      target.position.x - x * back,
+      this.height + CHASE.height - Math.sin(hand.pitch) * CHASE.distance,
+      target.position.z - z * back,
     );
     const floor = this.ground.heightAt(this.position.x, this.position.z) + CHASE.clearance;
     this.position.y = Math.max(this.position.y, floor);
     this.look.set(
-      target.position.x + x * CHASE.lookAhead,
+      target.position.x + x * ahead,
       this.height + CHASE.lookHeight,
-      target.position.z + z * CHASE.lookAhead,
+      target.position.z + z * ahead,
     );
     this.rotation.setFromRotationMatrix(this.matrix.lookAt(this.position, this.look, UP));
   }

@@ -51,6 +51,12 @@ Done:
 - Sound computed from physical models on the audio thread: engine, turbo, gearbox, tyres on each surface, weather, impacts.
 - Radio with five stations, tech house by default, of freely licensed music, streamed from the Internet Archive.
 - Music player for the user's own files: playlists, shuffle, covers, card while driving, quieter when the co-driver speaks. Copies stay in the browser (IndexedDB).
+- Ghost cars: the player's best run or the online leader's.
+- Challenge of the day: same stage, weather, standard car, and hazards for everybody, with its own leaderboard for a week.
+- Credits for driving, spent on upgrades. Players from before credits keep the upgrades they had fitted.
+- Three championships against seven computed rivals. Damage lasts until the service park, where time is limited.
+- Replay with trackside, helicopter, drone, on-board, and free cameras, slow motion, and photos. Stages only, and only the run just driven.
+- Christmas lights and hat on the start line from 8 December to 6 January.
 
 The online leaderboard keeps each driver's best time for every stage, weather, and driving mode. The server checks that a time is possible, but it cannot prove that a run was really driven.
 

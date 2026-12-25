@@ -30,7 +30,8 @@ The full original brief is in `docs/BRIEF.md`.
   - Rapier integrates the chassis and resolves collisions. Suspension, tyres, and drivetrain are custom (`vehicle.ts`, `tire.ts`, `drivetrain.ts`).
   - Wheel spin is solved implicitly from tyre secant stiffness. Keep it that way: an explicit solve is unstable at 240 Hz.
   - `assists.ts` holds the only differences between Arcade and Simcade.
-  - `damage.ts` turns collisions into broken panels, parts, wheels, and engine.
+  - `damage.ts` turns collisions into broken panels, parts, wheels, headlights, radiator, and engine. `heat.ts` is the engine temperature once the radiator leaks.
+  - `Tune` also carries the chassis set-up (`PRESETS` in `game/cars.ts`). The torque curve is flat, so short gears get a little extra pull in `vehicle.ts`; without it they would only cost speed.
 - `src/world/`: `route.ts` lays out a road from a `StageSpec`, `stage.ts` answers ground queries (`Ground`), `tile.ts` builds terrain and road chunks, `streamer.ts` loads them around the car. No rendering imports.
   - `roadside.ts` plans spectators, parked and crashed cars, checkpoints' arches, and service parks. Sponsor names there must stay invented.
   - `fauna.ts` says which animals live in each landscape. A `frozen` stage in `stages.ts` stays snowy in any weather, and its rain falls as snow.

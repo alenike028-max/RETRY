@@ -1,6 +1,6 @@
 import { parseCode } from '../../server/stageCode';
 import { AWARDS, type Stats } from '../game/awards';
-import { CARS, type CarId, type CarSetup, GRAPHICS, LONGEST_NAME, MAX_LEVEL, STOCK_SETUP, type UpgradeId, UPGRADES } from '../game/cars';
+import { CARS, type CarId, type CarSetup, type Chassis, CHASSIS, CHASSIS_RANGE, GRAPHICS, LONGEST_NAME, MAX_LEVEL, STOCK_SETUP, type UpgradeId, UPGRADES } from '../game/cars';
 import { type CupState, parseCup } from '../game/cup';
 import { FIRST_CREDITS, fitted, type Levels } from '../game/economy';
 import { type Bindings, DEFAULT_BINDINGS, parseBindings } from '../input/bindings';
@@ -192,6 +192,7 @@ function parseSetup(value: unknown): CarSetup {
     rims: (['original', 'five', 'multi', 'disc'] as const).find((r) => r === s.rims) ?? 'original',
     rimColor: hex(s.rimColor) ? s.rimColor : STOCK_SETUP.rimColor,
     levels: parseLevels(s.levels),
+    chassis: parseChassis(s.chassis),
     lamps: s.lamps === true,
     number: typeof s.number === 'number' && Number.isInteger(s.number) && s.number > 0 && s.number < 1000 ? s.number : null,
     name: typeof s.name === 'string' ? s.name.slice(0, LONGEST_NAME) : '',
@@ -203,6 +204,12 @@ function parseSetup(value: unknown): CarSetup {
 function parseLevels(value: unknown): Levels {
   const levels = Object(value) as Partial<Levels>;
   return Object.fromEntries(UPGRADES.map((u) => [u, Math.min(MAX_LEVEL, Math.max(0, Math.round(Number(levels[u]) || 0)))])) as Record<UpgradeId, number>;
+}
+
+function parseChassis(value: unknown): Chassis {
+  const chassis = Object(value) as Partial<Chassis>;
+  // `|| 0` also turns -0 and NaN into 0.
+  return Object.fromEntries(CHASSIS.map((c) => [c, Math.min(CHASSIS_RANGE, Math.max(-CHASSIS_RANGE, Math.round(Number(chassis[c]) || 0))) || 0])) as Record<(typeof CHASSIS)[number], number>;
 }
 
 const setupLevels = (setups: Record<string, unknown>): Record<string, unknown> =>

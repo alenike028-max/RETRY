@@ -13,13 +13,21 @@ export interface Ground {
   waterDepthAt?(x: number, z: number): number;
 }
 
-/** Multipliers from garage upgrades. */
+/** Multipliers from garage upgrades, and the chassis set-up. */
 export interface Tune {
   readonly power: number;
   readonly brake: number;
   readonly grip: number;
   readonly mass: number;
   readonly spring: number;
+  /** Chassis set-up: metres added to the ride height. */
+  readonly ride?: number;
+  /** Springs, dampers, and anti-roll bars together. */
+  readonly stiffness?: number;
+  /** Multiplier for every gear ratio. Above 1 the gears are shorter. */
+  readonly gearing?: number;
+  /** Share of the braking moved from the rear axle to the front. */
+  readonly balance?: number;
 }
 
 export const STOCK_TUNE: Tune = { power: 1, brake: 1, grip: 1, mass: 1, spring: 1 };
@@ -54,6 +62,8 @@ export interface WheelState {
   flat: boolean;
   /** Bent steering, added to the wheel angle. */
   toe: number;
+  /** Bent suspension, 0..1: the corner sags. */
+  bent: number;
 }
 
 /** Collision groups: member of group 2, touches everything except broken parts in group 4. */
@@ -62,6 +72,8 @@ const CAR_COLLISIONS = (2 << 16) | (0xffff & ~4);
 const HUB_RADIUS = 0.17;
 const HUB_FRICTION = 0.42;
 const FLAT_GRIP = 0.6;
+/** Share of its spring that a corner loses when it is bent as far as it goes. */
+const SAG = 0.45;
 const WATER_DRAG = 95;
 
 const clamp = (v: number, lo: number, hi: number): number => Math.min(hi, Math.max(lo, v));
@@ -81,7 +93,7 @@ function roughnessAt(x: number, z: number): number {
  */
 export class Vehicle {
   readonly body: RAPIER.RigidBody;
-  readonly drivetrain = new Drivetrain();
+  readonly drivetrain: Drivetrain;
   readonly wheels: WheelState[];
   mode: DrivingMode = 'simcade';
   automatic = true;
@@ -98,6 +110,10 @@ export class Vehicle {
 
   private readonly collider: RAPIER.Collider;
   private readonly mass: number;
+  /** The torque curve is so flat that shorter gears alone would gain nothing, so they also lose less on the way. */
+  private readonly pull: number;
+  /** Distance from strut top to wheel centre at full droop. */
+  private readonly droop: number;
   private readonly acceleration = new Vector3();
   private readonly inverse = new Quaternion();
   private readonly impact = { push: new Vector3(), point: new Vector3() };
@@ -123,6 +139,9 @@ export class Vehicle {
   constructor(rapier: typeof RAPIER, world: RAPIER.World, ground: Ground, private readonly tune: Tune = STOCK_TUNE) {
     this.ground = ground;
     this.mass = CAR.mass * tune.mass;
+    this.drivetrain = new Drivetrain(tune.gearing);
+    this.pull = (tune.gearing ?? 1) ** 0.8;
+    this.droop = CAR.suspension.restLength + (tune.ride ?? 0);
     const { hx, hy, hz, y } = CAR.collider;
     this.body = world.createRigidBody(
       rapier.RigidBodyDesc.dynamic()
@@ -153,6 +172,7 @@ export class Vehicle {
       attached: true,
       flat: false,
       toe: 0,
+      bent: 0,
     }));
   }
 
@@ -162,7 +182,7 @@ export class Vehicle {
     const q = new Quaternion()
       .setFromUnitVectors(new Vector3(0, 1, 0), n)
       .multiply(new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), heading));
-    const height = CAR.suspension.restLength - 0.09 + CAR.wheelRadius - CAR.suspension.mountY;
+    const height = this.droop - 0.09 + CAR.wheelRadius - CAR.suspension.mountY;
     const y = this.ground.heightAt(x, z) + height;
     this.body.setTranslation({ x, y, z }, true);
     this.body.setRotation(q, true);
@@ -296,7 +316,7 @@ export class Vehicle {
 
       const radius = wheel.attached ? CAR.wheelRadius : HUB_RADIUS;
       // March the strut to the ground. Two refinements suffice on smooth terrain.
-      let reach = s.restLength + radius;
+      let reach = this.droop + radius;
       const maxReach = reach;
       const contact = wheel.contact;
       const drop = Math.max(this.up.y, 0.2);
@@ -308,7 +328,7 @@ export class Vehicle {
       wheel.grounded = this.up.y > 0.2 && reach < maxReach && reach > -0.5;
       wheel.surface = this.ground.surfaceAt(contact.x, contact.z);
       if (!wheel.grounded) {
-        wheel.length = s.restLength;
+        wheel.length = this.droop;
         wheel.load = 0;
         this.compression[i] = 0;
         return;
@@ -316,9 +336,11 @@ export class Vehicle {
       contact.copy(this.mount).addScaledVector(this.up, -reach);
       this.groundNormal(contact.x, contact.z, wheel.normal, this.mount.y);
       this.compression[i] = maxReach - reach;
-      wheel.length = Math.max(s.restLength - s.travel, reach - radius);
+      wheel.length = Math.max(this.droop - s.travel, reach - radius);
     });
 
+    const stiff = this.tune.stiffness ?? 1;
+    const spring = s.spring * this.tune.spring * stiff;
     CAR.wheels.forEach((_, i) => {
       const wheel = this.wheels[i];
       if (!wheel?.grounded) return;
@@ -326,9 +348,9 @@ export class Vehicle {
       const opposite = this.compression[i ^ 1] ?? 0;
       this.velocityAt(wheel.contact, this.pointVel);
       const rate = -this.pointVel.dot(wheel.normal) / Math.max(this.up.dot(wheel.normal), 0.3);
-      const damper = rate > 0 ? s.damperBump : s.damperRebound;
+      const damper = (rate > 0 ? s.damperBump : s.damperRebound) * Math.sqrt(stiff);
       const bump = Math.max(0, x - s.travel) * s.bumpStop;
-      const load = s.spring * this.tune.spring * x + damper * clamp(rate, -4, 4) + s.antiRoll * (x - opposite) + bump;
+      const load = spring * (1 - SAG * wheel.bent) * x + damper * clamp(rate, -4, 4) + s.antiRoll * stiff * (x - opposite) + bump;
       wheel.load = clamp(load, 0, NOMINAL_LOAD * 9);
     });
   }
@@ -337,11 +359,12 @@ export class Vehicle {
     const clutchOpen = handbrake > 0.3;
     const spins = this.wheels.map((w) => w.spin);
     const mean = spins.reduce((a, b) => a + b, 0) / 4;
-    const driveTorque = (this.drivetrain.update(dt, throttle, mean, clutchOpen) * this.tune.power * this.health) / 4;
+    const driveTorque = (this.drivetrain.update(dt, throttle, mean, clutchOpen) * this.tune.power * this.pull * this.health) / 4;
     const inertia = CAR.wheelInertia + this.drivetrain.reflectedInertia(clutchOpen);
     const frontMean = ((spins[0] ?? 0) + (spins[1] ?? 0)) / 2;
     const rearMean = ((spins[2] ?? 0) + (spins[3] ?? 0)) / 2;
     const { diff, brakes, wheelRadius: radius } = CAR;
+    const shift = (this.tune.balance ?? 0) * (brakes.front + brakes.rear);
     const centre = clutchOpen ? 0 : clamp((rearMean - frontMean) * diff.centre, -diff.centreMax, diff.centreMax) / 2;
 
     CAR.wheels.forEach((config, i) => {
@@ -380,7 +403,7 @@ export class Vehicle {
       drive += clamp((other - wheel.spin) * diff.axle, -diff.axleMax, diff.axleMax);
       drive += config.front ? centre : -centre;
 
-      let brakeTorque = brake * (config.front ? brakes.front : brakes.rear) * this.tune.brake;
+      let brakeTorque = brake * (config.front ? brakes.front + shift : brakes.rear - shift) * this.tune.brake;
       if (assists.abs > 0 && wheel.grounded && Math.abs(velLong) > 2) {
         const cap = holdTorque * 0.96;
         brakeTorque = Math.min(brakeTorque, cap + (brakeTorque - cap) * (1 - assists.abs));

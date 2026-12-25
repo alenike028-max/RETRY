@@ -37,6 +37,9 @@ Done:
 - Six timed stages (3 to 6.2 km) and an endless open world. Roads are generated from a seed, with hairpins, bridges, fords, jumps, narrows, and barriers.
 - Seven weathers with their own grip. The open world drifts between them.
 - Damage: dents, scratches, cracked glass, bumpers, hood, doors, and wing that hang and then fall off, punctures, bent steering, lost wheels, engine failure. Two lost wheels or a dead engine end the run.
+- Damage that is felt: a leaking radiator overheats the engine unless the driver eases off, bent suspension sags and pulls to one side, and each headlight breaks on its own.
+- Chassis set-up for every car (ride height, stiffness, gear ratios, brake balance) with presets for asphalt, gravel, and snow. The daily challenge ignores it.
+- Free look with the mouse while driving, from outside and in the cockpit.
 - Marshal in work clothes with a flag, start lights, 3-2-1 start, finish, results, best time per stage and weather.
 - Driver and co-driver in the car, pace notes on screen and spoken by the browser's voices.
 - Animals crossing (stags, does, boars, camels), others grazing, road signs, minimap.

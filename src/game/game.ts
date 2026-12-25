@@ -153,13 +153,22 @@ export class Game {
       if (id) this.toggleOpening(id);
     });
     window.addEventListener('pointermove', (e) => {
-      if (e.buttons !== 1 || e.target instanceof HTMLInputElement) return;
       const { phase } = get();
+      if ((phase === 'running' || phase === 'countdown') && (e.buttons === 1 || e.buttons === 2) && !(e.target instanceof HTMLInputElement)) {
+        this.rig.glance(e.movementX * 0.005, -e.movementY * 0.004);
+        return;
+      }
+      if (e.buttons !== 1 || e.target instanceof HTMLInputElement) return;
       if (phase === 'garage') this.dragged += e.movementX * 0.008;
       if (phase === 'replay') {
         this.orbit.yaw -= e.movementX * 0.006;
         this.orbit.pitch = Math.min(1.35, Math.max(-0.05, this.orbit.pitch + e.movementY * 0.004));
       }
+    });
+    for (const type of ['pointerup', 'pointercancel', 'blur'] as const) window.addEventListener(type, () => this.rig.release());
+    // The right button turns the view too, so it must not open a menu while driving.
+    window.addEventListener('contextmenu', (e) => {
+      if (get().phase === 'running' || get().phase === 'countdown') e.preventDefault();
     });
     window.addEventListener('wheel', (e) => {
       if (get().phase === 'replay') this.orbit.distance = Math.min(30, Math.max(2.6, this.orbit.distance * Math.exp(e.deltaY * 0.001)));
@@ -748,9 +757,11 @@ export class Game {
     if (!session) return;
     set({ health: healthOf(session.damage) });
     if (get().phase === 'replay') return;
-    if (events.includes('engine')) this.notify('engine');
+    if (events.includes('engine')) this.notify(session.damage.radiator >= 0.35 && session.heat.level > 0.9 ? 'boiled' : 'engine');
     else if (events.includes('wheelLost')) this.notify('wheel');
     else if (events.includes('puncture')) this.notify('puncture');
+    else if (events.includes('radiator')) this.notify('radiator');
+    else if (events.includes('lights')) this.notify('lights');
   }
 
   private end(phase: 'finished' | 'retired'): void {
@@ -1052,7 +1063,8 @@ export class Game {
     if (session.lost || this.overturnedFor > ROLLOVER_DELAY) this.recover();
     this.rumble(session);
     this.getDirty(session, elapsed);
-    if (session.damage.engine > 0.45 && Math.random() < elapsed * 26 * session.damage.engine) this.smoke(session);
+    const fumes = Math.max(session.damage.engine > 0.45 ? session.damage.engine : 0, session.heat.level > 0.6 ? session.heat.level : 0);
+    if (Math.random() < elapsed * 26 * fumes) this.smoke(session);
     this.smokeFromAccident(session, elapsed);
     if (session.course.finished) this.end('finished');
     else if (session.damage.retired && this.trainer) this.endLesson(session, this.trainer.lesson, 'retired');
@@ -1292,6 +1304,7 @@ export class Game {
     const { x, z } = vehicle.body.translation();
     set({
       speed: vehicle.speed,
+      heat: session.damage.radiator > 0.1 ? Math.round(session.heat.celsius) : null,
       gear: vehicle.drivetrain.gear,
       rpm: vehicle.drivetrain.rpm,
       surface: session.stage.surfaceAt(x, z),

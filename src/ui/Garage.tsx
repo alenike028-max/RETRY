@@ -1,5 +1,5 @@
 import type { CSSProperties } from 'react';
-import { carById, CARS, GRAPHICS, LONGEST_NAME, MAX_LEVEL, OPENINGS, PAINTS, RIM_COLORS, RIM_STYLES, statsFor, UPGRADES } from '../game/cars';
+import { carById, CARS, CHASSIS, CHASSIS_RANGE, GRAPHICS, LONGEST_NAME, MAX_LEVEL, OPENINGS, PAINTS, type PresetId, presetOf, PRESETS, RIM_COLORS, RIM_STYLES, statsFor, UPGRADES } from '../game/cars';
 import { bestKey } from '../game/bestKey';
 import { LAMPS_PRICE, priceOf } from '../game/economy';
 import { FREE } from '../game/event';
@@ -126,6 +126,7 @@ function Cars() {
           ))}
         </ul>
         <p className="quiet small">{text.upgradeNote}</p>
+        <ChassisSetup />
         <h2>{text.lamps}</h2>
         <div className="options">
           {lamps ? (
@@ -198,6 +199,46 @@ function Cars() {
         )}
       </aside>
     </div>
+  );
+}
+
+function ChassisSetup() {
+  const text = useText();
+  const game = useGame();
+  const chassis = useGameStore((s) => s.profile.setups[s.profile.car].chassis);
+  const preset = presetOf(chassis);
+  return (
+    <>
+      <h2>{text.chassis}</h2>
+      <div className="options">
+        {(Object.keys(PRESETS) as PresetId[]).map((id) => (
+          <button key={id} type="button" aria-pressed={preset === id} onClick={() => game?.changeSetup({ chassis: PRESETS[id] })}>
+            {text.preset[id]}
+          </button>
+        ))}
+        {preset === null && <span className="quiet own">{text.ownPreset}</span>}
+      </div>
+      <div className="chassis">
+        {CHASSIS.map((c) => {
+          const [name = '', low = '', high = ''] = text.chassisPart[c];
+          const ends = `${low} – ${high}`;
+          return (
+            <label key={c}>
+              <span>{name}</span>
+              <input
+                type="range" min={-CHASSIS_RANGE} max={CHASSIS_RANGE} step={1} value={chassis[c]} aria-label={`${name}: ${ends}`}
+                onChange={(e) => game?.changeSetup({ chassis: { ...chassis, [c]: Number(e.target.value) } })}
+              />
+              <small>
+                <span>{low}</span>
+                <span>{high}</span>
+              </small>
+            </label>
+          );
+        })}
+      </div>
+      <p className="quiet small">{text.chassisNote}</p>
+    </>
   );
 }
 

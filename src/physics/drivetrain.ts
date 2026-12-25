@@ -33,6 +33,9 @@ export class Drivetrain {
   private shiftTimer = 0;
   private cooldown = 0;
 
+  /** `gearing` multiplies every ratio: above 1 for quicker starts, below 1 for more speed. */
+  constructor(private readonly gearing = 1) {}
+
   get shifting(): boolean {
     return this.shiftTimer > 0;
   }
@@ -58,7 +61,7 @@ export class Drivetrain {
     if (target < -1 || target > TOP_GEAR) return false;
     if (target === -1 && speed > 2) return false;
     if (target === 1 && speed < -2) return false;
-    if (direction < 0 && target > 0 && rpmAt(speed, target) > CAR.engine.maxRpm * 1.04) return false;
+    if (direction < 0 && target > 0 && this.rpmIn(target, speed) > CAR.engine.maxRpm * 1.04) return false;
     this.shiftTo(target);
     return true;
   }
@@ -67,9 +70,9 @@ export class Drivetrain {
   autoShift(speed: number, throttle: number): void {
     if (this.gear < 1 || this.shifting || this.cooldown > 0) return;
     const upshiftRpm = 5400 + 1800 * throttle;
-    if (this.gear < TOP_GEAR && rpmAt(speed, this.gear) > upshiftRpm) {
+    if (this.gear < TOP_GEAR && this.rpmIn(this.gear, speed) > upshiftRpm) {
       this.shiftTo(this.gear + 1);
-    } else if (this.gear > 1 && rpmAt(speed, this.gear - 1) < 3300 + 1900 * throttle) {
+    } else if (this.gear > 1 && this.rpmIn(this.gear - 1, speed) < 3300 + 1900 * throttle) {
       this.shiftTo(this.gear - 1);
     }
   }
@@ -79,7 +82,7 @@ export class Drivetrain {
     this.cooldown = Math.max(0, this.cooldown - dt);
     this.shiftTimer = Math.max(0, this.shiftTimer - dt);
     const { idleRpm, maxRpm, launchRpm } = CAR.engine;
-    const ratio = gearRatio(this.gear);
+    const ratio = gearRatio(this.gear) * this.gearing;
     const coupled = Math.abs(wheelSpeed * ratio) * RAD_TO_RPM;
     const open = clutchOpen || ratio === 0 || this.shifting;
 
@@ -101,7 +104,11 @@ export class Drivetrain {
   /** Engine inertia felt by each wheel through the current gear. */
   reflectedInertia(clutchOpen: boolean): number {
     if (clutchOpen || this.shifting || this.gear === 0) return 0;
-    return (CAR.engine.inertia * gearRatio(this.gear) ** 2) / 4;
+    return (CAR.engine.inertia * (gearRatio(this.gear) * this.gearing) ** 2) / 4;
+  }
+
+  private rpmIn(gear: number, speed: number): number {
+    return rpmAt(speed, gear) * this.gearing;
   }
 }
 

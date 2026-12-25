@@ -240,6 +240,12 @@ kbd { padding: 0.05rem 0.35rem; border: 1px solid var(--rule); border-radius: 3p
 .upgrades li { display: grid; grid-template-columns: 1fr repeat(3, 2.2rem); gap: 0.25rem; align-items: center; padding: 0.1rem 0; }
 .upgrades button { height: 1.05rem; padding: 0; border-radius: 3px; }
 .upgrades button.on { border-color: var(--signal); background: var(--signal); }
+.chassis { display: grid; gap: 0.45rem; margin: 0.6rem 0 0.4rem; }
+.chassis label { display: grid; font-size: 0.88rem; }
+.chassis input { width: 100%; margin: 0.15rem 0; accent-color: var(--signal); pointer-events: auto; }
+.chassis small { display: flex; justify-content: space-between; color: var(--quiet); }
+.options .own { align-self: center; }
+.damage figcaption span { display: block; }
 .swatches { display: flex; flex-wrap: wrap; gap: 0.4rem; align-items: center; margin-top: 0.45rem; }
 .livery { flex-basis: 100%; }
 .decals { display: grid; grid-template-columns: 5rem 1fr; gap: 0.6rem; margin: 0.4rem 0; }

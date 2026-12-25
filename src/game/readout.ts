@@ -11,6 +11,7 @@ export function healthOf(damage: Damage): CarHealth {
   return {
     ...panels,
     engine,
+    lamps: damage.lamps.map((l) => l < 1),
     wheels: wheels.map(({ level, attached, flat }) => ({ level, attached, flat })),
     parts: Object.fromEntries(Object.entries(parts).map(([id, p]) => [id, p.state])) as CarHealth['parts'],
   };

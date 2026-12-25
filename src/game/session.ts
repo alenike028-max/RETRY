@@ -1,6 +1,7 @@
 import type RAPIER_NS from '@dimforge/rapier3d-compat';
 import { Vector3 } from 'three';
 import { Group } from 'three/webgpu';
+import { EngineHeat } from '../physics/heat';
 import { Damage, type DamageEvent, type DamageState, type Impact, ImpactTracker, type PartId } from '../physics/damage';
 import { CAR } from '../physics/config';
 import type { SurfaceId } from '../physics/surfaces';
@@ -54,6 +55,7 @@ const OPEN_WEATHERS: readonly WeatherId[] = ['sun', 'sunset', 'rain', 'snow', 'f
 export class Session {
   readonly vehicle: Vehicle;
   readonly damage: Damage;
+  readonly heat = new EngineHeat();
   readonly countdown = new Countdown();
   readonly pose = new PoseBuffer();
   readonly velocity = new Vector3();
@@ -173,6 +175,7 @@ export class Session {
       this.wildlife.step(PHYSICS_DT, this.index);
     }
     this.simulate(PHYSICS_DT, input, live);
+    if (live && this.damage.radiator > 0) this.warmUp(input.throttle);
     if (live) this.judgeStyle();
     if (!live || this.stage.spec.endless) return;
     const { body } = this.vehicle;
@@ -299,6 +302,14 @@ export class Session {
     this.view.recordMarks(vehicle, this.target);
   }
 
+  /** With a leaking radiator the engine loses power, and in the end its life. */
+  private warmUp(throttle: number): void {
+    const { damage, heat, vehicle } = this;
+    const worn = heat.step(PHYSICS_DT, { throttle, speed: vehicle.speed, radiator: damage.radiator });
+    vehicle.health = damage.power * heat.power;
+    if (worn > 0) this.react(damage.overheat(worn));
+  }
+
   private judgeStyle(): void {
     const { vehicle, stage } = this;
     const { x, y, z, w } = vehicle.body.rotation();
@@ -334,13 +345,14 @@ export class Session {
       const wheel = this.vehicle.wheels[i];
       if (!wheel) return;
       wheel.toe = w.toe;
+      wheel.bent = w.attached ? w.level : 0;
       wheel.flat = w.flat;
       if (wheel.attached && !w.attached) {
         wheel.attached = false;
         this.throwPiece(this.car.releaseWheel(i));
       }
     });
-    this.vehicle.health = this.damage.power;
+    this.vehicle.health = this.damage.power * this.heat.power;
     for (const event of events) {
       if (event.endsWith(':off')) this.throwPiece(this.car.release(event.slice(0, -4) as PartId));
       if (event === 'glass') this.car.crackGlass();

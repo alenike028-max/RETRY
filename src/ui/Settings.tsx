@@ -129,6 +129,10 @@ function Controls() {
             </tr>
           ))}
           <tr>
+            <th scope="row">{text.mouseLook}</th>
+            <td colSpan={2}>{text.mouseLookKey}</td>
+          </tr>
+          <tr>
             <th scope="row">{text.pauseKey}</th>
             <td>
               <kbd>Esc</kbd>

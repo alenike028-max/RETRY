@@ -1,4 +1,4 @@
-import { cameraPosition, color, exp, float, modelWorldMatrix, positionGeometry, smoothstep, uniform, uv, vec2, vec3, vec4 } from 'three/tsl';
+import { cameraPosition, color, exp, float, mix, modelWorldMatrix, positionGeometry, smoothstep, step, uniform, uv, vec2, vec3, vec4 } from 'three/tsl';
 import { AdditiveBlending, Group, type Node, type Object3D, Quaternion, Sprite, SpriteNodeMaterial, Vector3 } from 'three/webgpu';
 import type { LampPlaces, Point } from '../game/cars';
 import { ENV } from './environment';
@@ -26,11 +26,11 @@ export class Lamps {
     });
   }
 
-  /** `broken` counts headlights that no longer work. */
-  update(on: boolean, braking: boolean, broken: number, car: Object3D): void {
-    this.head.value = broken > 1 ? 0 : on ? 1 : RUNNING;
+  /** `working` is the left and the right headlight. */
+  update(on: boolean, braking: boolean, working: readonly boolean[], car: Object3D): void {
+    this.head.value = on ? 1 : RUNNING;
     this.brake.value = braking ? 1 : 0;
-    this.alive[0].value = broken > 0 ? 0 : 1;
+    this.alive.forEach((alive, i) => (alive.value = working[i] === false ? 0 : 1));
     this.ahead.value.set(0, 0, 1).applyQuaternion(car.getWorldQuaternion(this.turn));
   }
 
@@ -40,15 +40,20 @@ export class Lamps {
 
   /** Bulbs behind the front lenses. */
   bulbs(): Node<'float'> {
-    return this.near(this.at.front, 0.038).mul(9).add(this.near(this.at.front, 0.1).mul(0.9)).mul(this.head);
+    return this.near(this.at.front, 0.038).mul(9).add(this.near(this.at.front, 0.1).mul(0.9)).mul(this.head).mul(this.side());
   }
 
   /** Light caught by the panels around the lamps, to be multiplied by their colour. */
   spill(): Node<'vec3'> {
     const z = positionGeometry.z;
-    const front = this.near(this.at.front, 0.2).mul(this.head).mul(0.55).mul(smoothstep(1, 1.4, z));
+    const front = this.near(this.at.front, 0.2).mul(this.head).mul(this.side()).mul(0.55).mul(smoothstep(1, 1.4, z));
     const rear = this.near([this.at.rear], 0.22).mul(this.brake.mul(0.4).add(this.head.mul(0.07)));
     return color('#e6eeff').mul(front).add(color('#ff2a12').mul(rear)).mul(ENV.night.mul(0.75).add(0.25));
+  }
+
+  /** 0 on the side whose headlight is broken. */
+  private side(): Node<'float'> {
+    return mix(this.alive[1], this.alive[0], step(0, positionGeometry.x));
   }
 
   /** 1 at the given places, on both sides of the car, fading over `reach` metres. */

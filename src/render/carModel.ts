@@ -104,7 +104,6 @@ export class CarModel {
   private readonly glass: MeshPhysicalNodeMaterial[] = [];
   private readonly beams: SpotLight[] = [];
   private readonly livery = new Livery();
-  private brightness = 260;
   private readonly lampPod = new Group();
   private readonly crew: { driver: Person; codriver: Person };
   private readonly display: DashDisplay | null = null;
@@ -175,7 +174,6 @@ export class CarModel {
     this.painted.value = setup.paint ? 1 : 0;
     this.lampPod.visible = setup.lamps;
     // The extra lamps throw the same two beams farther, wider, and brighter.
-    this.brightness = setup.lamps ? 760 : 260;
     for (const beam of this.beams) [beam.distance, beam.angle] = setup.lamps ? [260, 0.5] : [130, 0.42];
     if (setup.paint) setRgb(this.paint.value, setup.paint);
     this.hubs.forEach((_, i) => this.fitRim(i, setup.rims, setup.rimColor));
@@ -203,13 +201,13 @@ export class CarModel {
       hub.spin.rotation.x = wheel.angle + wheel.spin * f.ahead;
       hub.spin.scale.set(1, wheel.flat ? 0.9 : 1, wheel.flat ? 0.9 : 1);
     });
-    const { front } = f.damage.panels;
-    const lamps = f.lights && front < 0.75;
-    this.lamps.update(f.lights, f.braking, front < 0.4 ? 0 : front < 0.75 ? 1 : 2, this.root);
-    // One headlight goes before the other.
+    const working = f.damage.lamps.map((level) => level < 1);
+    this.lamps.update(f.lights, f.braking, working, this.root);
+    // The extra lamps sit on the bonnet and go with it.
+    const extra = this.lampPod.visible && f.damage.parts.hood.state !== 'off';
     this.beams.forEach((beam, i) => {
-      beam.intensity = this.brightness * f.beam;
-      beam.visible = lamps && !(i === 0 && front > 0.4);
+      beam.intensity = (extra ? 760 : 260) * f.beam;
+      beam.visible = f.lights && (extra || working[i] !== false);
     });
     if (this.steering) {
       this.steering.quaternion.copy(this.steeringRest).multiply(steeringTurn(f.steer, this.turn));
@@ -243,7 +241,7 @@ export class CarModel {
 
   /** Standing in the service park, with the engine off. */
   stand(dt: number, lights: boolean): void {
-    this.lamps.update(lights, false, 0, this.root);
+    this.lamps.update(lights, false, [true, true], this.root);
     if (!lights) this.lamps.off();
     let door = 0;
     for (const [id, part] of this.opened) {

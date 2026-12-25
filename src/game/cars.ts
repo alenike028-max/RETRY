@@ -84,12 +84,33 @@ export const CARS: readonly CarSpec[] = [
   },
 ];
 
+/** Chassis settings, each from -2 to 2. 0 is how the car leaves the workshop. */
+export const CHASSIS = ['height', 'stiffness', 'gearing', 'balance'] as const;
+export type ChassisId = (typeof CHASSIS)[number];
+export type Chassis = Readonly<Record<ChassisId, number>>;
+export const CHASSIS_RANGE = 2;
+
+export type PresetId = 'standard' | 'asphalt' | 'gravel' | 'snow';
+/** Ready-made set-ups. Positive gearing is longer, positive balance brakes more with the front. */
+export const PRESETS: Readonly<Record<PresetId, Chassis>> = {
+  standard: { height: 0, stiffness: 0, gearing: 0, balance: 0 },
+  asphalt: { height: -2, stiffness: 2, gearing: 1, balance: 1 },
+  gravel: { height: 1, stiffness: -1, gearing: -1, balance: 0 },
+  snow: { height: 1, stiffness: -2, gearing: -1, balance: -1 },
+};
+
+/** The ready-made set-up that these settings are, or null. */
+export function presetOf(chassis: Chassis): PresetId | null {
+  return (Object.keys(PRESETS) as PresetId[]).find((id) => CHASSIS.every((c) => PRESETS[id][c] === chassis[c])) ?? null;
+}
+
 export interface CarSetup {
   /** CSS colour, or null for the original livery. */
   readonly paint: string | null;
   readonly rims: RimStyle;
   readonly rimColor: string;
   readonly levels: Readonly<Record<UpgradeId, number>>;
+  readonly chassis: Chassis;
   /** Four extra lamps on the bonnet, for the night. */
   readonly lamps: boolean;
   /** Race number, from 1 to 999. */
@@ -106,6 +127,7 @@ export const STOCK_SETUP: CarSetup = {
   rims: 'original',
   rimColor: '#d5d3cc',
   levels: { engine: 0, brakes: 0, tyres: 0, suspension: 0, weight: 0 },
+  chassis: PRESETS.standard,
   lamps: false,
   number: null,
   name: '',
@@ -122,16 +144,21 @@ export function carById(id: CarId): CarSpec {
   return car;
 }
 
-/** Car and upgrades combined into physics multipliers. */
+/** Car, upgrades, and set-up combined for the physics. */
 export function tuneFor(car: CarSpec, setup: CarSetup): Tune {
   const { tune } = car;
   const { engine, brakes, tyres, suspension, weight } = setup.levels;
+  const { height, stiffness, gearing, balance } = setup.chassis;
   return {
     power: tune.power * (1 + 0.07 * engine),
     brake: tune.brake * (1 + 0.08 * brakes),
     grip: tune.grip * (1 + 0.035 * tyres + 0.01 * suspension),
     spring: tune.spring * (1 + 0.09 * suspension),
     mass: tune.mass * (1 - 0.03 * weight),
+    ride: 0.02 * height,
+    stiffness: 1 + 0.13 * stiffness,
+    gearing: 1 - 0.055 * gearing,
+    balance: 0.04 * balance,
   };
 }
 
@@ -149,13 +176,14 @@ export interface CarStats {
 export function statsFor(car: CarSpec, setup: CarSetup): CarStats {
   const t = tuneFor(car, setup);
   const bar = (v: number, lo: number, hi: number): number => Math.min(1, Math.max(0.05, (v - lo) / (hi - lo)));
-  const topSpeed = Math.round(188 * Math.min(1.12, t.power ** 0.25));
+  const { gearing = 1 } = t;
+  const topSpeed = Math.round(188 * Math.min(1.12, t.power ** 0.25) * gearing ** -0.6);
   return {
     power: Math.round((car.power * t.power) / car.tune.power),
     weight: Math.round(1280 * t.mass),
     topSpeed,
     speed: bar(topSpeed, 165, 212),
-    acceleration: bar(t.power / t.mass, 0.7, 1.55),
+    acceleration: bar((t.power / t.mass) * gearing ** 0.5, 0.7, 1.55),
     braking: bar((t.brake * t.grip) / t.mass, 0.75, 1.6),
     handling: bar((t.grip * t.spring ** 0.25) / t.mass ** 0.5, 0.9, 1.32),
   };

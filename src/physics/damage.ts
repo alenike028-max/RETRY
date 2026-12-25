@@ -9,7 +9,7 @@ export interface Impact {
 }
 
 export type PartId = 'bumper_front' | 'bumper_rear' | 'hood' | 'door_l' | 'door_r' | 'wing';
-export type DamageEvent = 'wheelLost' | 'puncture' | 'glass' | 'lights' | 'engine' | `${PartId}:${'loose' | 'off'}`;
+export type DamageEvent = 'wheelLost' | 'puncture' | 'glass' | 'lights' | 'radiator' | 'engine' | `${PartId}:${'loose' | 'off'}`;
 export type Panel = 'front' | 'rear' | 'left' | 'right';
 
 export interface WheelDamage {
@@ -55,6 +55,11 @@ export const PART_IDS = Object.keys(PARTS) as PartId[];
 const WHEEL_REACH = 1.15;
 /** Collisions weaker than this leave no mark. */
 const HARMLESS = 1.6;
+/** Damage from which the radiator loses water. */
+const LEAK = 0.35;
+/** Headlights: distance from the middle, and how far away a hit still reaches one, in metres. */
+const LAMP_X = 0.62;
+const LAMP_REACH = 1.3;
 const QUIET = 0.04;
 const LONGEST = 0.14;
 
@@ -97,6 +102,9 @@ export class ImpactTracker {
 /** Damage in a form that can be stored. */
 export interface DamageState {
   readonly engine: number;
+  /** Championships saved before these existed do not have them. */
+  readonly radiator?: number;
+  readonly lamps?: readonly number[];
   readonly panels: Readonly<Record<Panel, number>>;
   readonly wheels: readonly Readonly<WheelDamage>[];
   readonly parts: Readonly<Record<PartId, Readonly<PartDamage>>>;
@@ -108,12 +116,18 @@ export class Damage {
   readonly wheels: WheelDamage[] = CAR.wheels.map(() => ({ level: 0, attached: true, flat: false, toe: 0 }));
   readonly parts = Object.fromEntries(PART_IDS.map((id) => [id, { level: 0, state: 'fixed' }])) as Record<PartId, PartDamage>;
   engine = 0;
+  /** 0 sound, 1 empty: the engine overheats. */
+  radiator = 0;
+  /** Left and right headlight. 1 is broken. */
+  readonly lamps = [0, 0];
   private readonly done = new Set<DamageEvent>();
 
   /** `scale` 0 turns damage off; above 1 makes the car more fragile. */
   constructor(private readonly scale = 1, saved?: DamageState) {
     if (!saved) return;
     this.engine = saved.engine;
+    this.radiator = saved.radiator ?? 0;
+    saved.lamps?.forEach((level, i) => (this.lamps[i] = level));
     Object.assign(this.panels, saved.panels);
     this.wheels.forEach((wheel, i) => Object.assign(wheel, saved.wheels[i]));
     for (const id of PART_IDS) Object.assign(this.parts[id], saved.parts[id]);
@@ -124,6 +138,8 @@ export class Damage {
   save(): DamageState {
     return {
       engine: this.engine,
+      radiator: this.radiator,
+      lamps: [...this.lamps],
       panels: { ...this.panels },
       wheels: this.wheels.map((w) => ({ ...w })),
       parts: Object.fromEntries(PART_IDS.map((id) => [id, { ...this.parts[id] }])) as Record<PartId, PartDamage>,
@@ -132,7 +148,7 @@ export class Damage {
 
   private limits(): [DamageEvent, boolean][] {
     const { front, left, right } = this.panels;
-    return [['lights', front > 0.4], ['glass', Math.max(front, left, right) > 0.65], ['engine', this.engine >= 1]];
+    return [['radiator', this.radiator > LEAK], ['glass', Math.max(front, left, right) > 0.65], ['engine', this.engine >= 1]];
   }
 
   get total(): number {
@@ -163,7 +179,12 @@ export class Damage {
     panels.rear = Math.min(1, panels.rear + share(dv.z));
     panels.left = Math.min(1, panels.left + share(-dv.x));
     panels.right = Math.min(1, panels.right + share(dv.x));
-    if (dv.z < 0) this.engine = Math.min(1, this.engine + Math.max(0, -dv.z * this.scale - 5) / 32);
+    if (dv.z < 0) {
+      const nose = -dv.z * this.scale;
+      this.engine = Math.min(1, this.engine + Math.max(0, nose - 5) / 32);
+      this.radiator = Math.min(1, this.radiator + Math.max(0, nose - 3.5) / 9);
+      if (point.z > 1) this.hurtLamps(nose, point.x, events);
+    }
 
     CAR.wheels.forEach((config, i) => {
       const wheel = this.wheels[i];
@@ -193,12 +214,34 @@ export class Damage {
       if (roll > 0) this.hurtPart(id, roll / rule.strength, events);
     }
 
+    this.announce(events);
+    return events;
+  }
+
+  /** Heat wears the engine out. */
+  overheat(wear: number): DamageEvent[] {
+    const events: DamageEvent[] = [];
+    this.engine = Math.min(1, this.engine + wear);
+    this.announce(events);
+    return events;
+  }
+
+  private announce(events: DamageEvent[]): void {
     for (const [event, reached] of this.limits()) {
       if (!reached || this.done.has(event)) continue;
       this.done.add(event);
       events.push(event);
     }
-    return events;
+  }
+
+  private hurtLamps(nose: number, x: number, events: DamageEvent[]): void {
+    [LAMP_X, -LAMP_X].forEach((at, i) => {
+      const before = this.lamps[i] ?? 0;
+      const near = Math.max(0, 1 - Math.abs(x - at) / LAMP_REACH);
+      const after = Math.min(1, before + (Math.max(0, nose - 3) * near) / 5);
+      this.lamps[i] = after;
+      if (after >= 1 && before < 1) events.push('lights');
+    });
   }
 
   /** Wind and vibration finish off loose parts. Call regularly while driving. */

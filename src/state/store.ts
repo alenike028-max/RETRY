@@ -47,6 +47,8 @@ export interface CarHealth {
   readonly left: number;
   readonly right: number;
   readonly engine: number;
+  /** Left and right headlight still working. */
+  readonly lamps: readonly boolean[];
   readonly wheels: readonly { readonly level: number; readonly attached: boolean; readonly flat: boolean }[];
   readonly parts: Readonly<Record<PartId, PartDamage['state']>> | null;
 }
@@ -62,7 +64,7 @@ export interface MiniMap {
   readonly marks: readonly { readonly x: number; readonly y: number; readonly kind: NoteKind }[];
 }
 
-export type Notice = 'wheel' | 'puncture' | 'engine' | 'penalty' | 'cut' | 'back' | 'record' | 'voiceOn' | 'voiceOff' | 'weather';
+export type Notice = 'wheel' | 'puncture' | 'engine' | 'boiled' | 'radiator' | 'lights' | 'penalty' | 'cut' | 'back' | 'record' | 'voiceOn' | 'voiceOff' | 'weather';
 
 /** A checkpoint that was just reached. */
 export interface Split {
@@ -108,6 +110,8 @@ export interface GameState {
   /** Metres to the next checkpoint or the finish. */
   toGate: number;
   health: CarHealth;
+  /** Degrees of the engine, shown while the radiator leaks. */
+  heat: number | null;
   notes: readonly NextNote[];
   map: MiniMap;
   notice: Notice | null;
@@ -144,7 +148,7 @@ export interface GameState {
 }
 
 export const NO_DAMAGE: CarHealth = {
-  front: 0, rear: 0, left: 0, right: 0, engine: 0,
+  front: 0, rear: 0, left: 0, right: 0, engine: 0, lamps: [true, true],
   wheels: [0, 1, 2, 3].map(() => ({ level: 0, attached: true, flat: false })),
   parts: null,
 };
@@ -176,6 +180,7 @@ export const useGameStore = create<GameState>(() => ({
   gates: 0,
   toGate: 0,
   health: NO_DAMAGE,
+  heat: null,
   notes: [],
   map: { path: '', marks: [] },
   notice: null,

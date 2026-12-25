@@ -174,12 +174,12 @@ const REAR = ['bumper_rear', 'wing'] as const;
 const SIDES = ['door_l', 'door_r'] as const;
 
 /** What the mechanics could mend. New wheels are always fitted, at no cost. */
-export function jobsFor({ engine, panels, wheels, parts }: DamageState): Job[] {
+export function jobsFor({ engine, radiator = 0, lamps = [], panels, wheels, parts }: DamageState): Job[] {
   const broken = (ids: readonly (keyof typeof parts)[]): number => ids.reduce((sum, id) => sum + parts[id].level, 0);
   const wear: Readonly<Record<JobId, number>> = {
-    engine: engine > 0.03 ? 4 + engine * 12 : 0,
+    engine: engine > 0.03 || radiator > 0.1 ? 4 + engine * 12 + radiator * 3 : 0,
     suspension: wheels.some((w) => w.level > 0.03) ? 2 + wheels.reduce((sum, w) => sum + w.level * 4, 0) : 0,
-    front: panels.front + broken(FRONT) > 0.05 ? 2 + (panels.front + broken(FRONT)) * 3 : 0,
+    front: panels.front + broken(FRONT) > 0.05 || lamps.some((l) => l >= 1) ? 2 + (panels.front + broken(FRONT)) * 3 : 0,
     rear: panels.rear + broken(REAR) > 0.05 ? 2 + (panels.rear + broken(REAR)) * 3 : 0,
     sides: panels.left + panels.right + broken(SIDES) > 0.05 ? 2 + (panels.left + panels.right + broken(SIDES)) * 2 : 0,
   };
@@ -208,6 +208,8 @@ export function mended(damage: DamageState, chosen: readonly JobId[]): DamageSta
   const parts = new Set<string>([...(has('front') ? FRONT : []), ...(has('rear') ? REAR : []), ...(has('sides') ? SIDES : [])]);
   return {
     engine: has('engine') ? 0 : Math.min(damage.engine, PATCHED),
+    radiator: has('engine') ? 0 : Math.min(damage.radiator ?? 0, PATCHED),
+    lamps: has('front') ? [0, 0] : (damage.lamps ?? [0, 0]),
     panels: {
       front: has('front') ? 0 : damage.panels.front,
       rear: has('rear') ? 0 : damage.panels.rear,

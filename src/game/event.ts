@@ -56,7 +56,7 @@ export function planRun(event: GameEvent, profile: Profile, random: () => number
   if (event.kind === 'daily') {
     const { spec, weather, car, luck } = challengeOf(event.date);
     // A standard car, so the challenge is about driving. The paint is the player's own.
-    const setup = { ...profile.setups[car], levels: STOCK_SETUP.levels };
+    const setup = { ...profile.setups[car], levels: STOCK_SETUP.levels, chassis: STOCK_SETUP.chassis };
     return { event, spec, weather, car, setup, mode: 'arcade', luck, damage: undefined, change: null, compound: 'mixed', key: `daily:${event.date}` };
   }
   const lesson = event.kind === 'school' ? LESSONS.find((l) => l.id === event.lesson) : undefined;

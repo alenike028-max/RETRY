@@ -1,4 +1,4 @@
-import type { CSSProperties } from 'react';
+import { type CSSProperties, useState } from 'react';
 import { carById, CARS, CHASSIS, CHASSIS_RANGE, GRAPHICS, LONGEST_NAME, MAX_LEVEL, OPENINGS, PAINTS, type PresetId, presetOf, PRESETS, RIM_COLORS, RIM_STYLES, statsFor, UPGRADES } from '../game/cars';
 import { lockOnCar, lockOnStage } from '../game/access';
 import { isOpen, PRIZES } from '../game/awards';
@@ -13,11 +13,12 @@ import { WEATHER_IDS } from '../world/weather';
 import { useGame, useText } from './context';
 import { formatTime } from './format';
 import { StageRanking } from './Leaderboard';
-import { codeOf } from '../../server/stageCode';
+import { codeOf, CUSTOM } from '../../server/stageCode';
 import { LockNote } from './Account';
 import { Career } from './Career';
 import { Friends } from './Friends';
 import { StageBuilder } from './StageBuilder';
+import { Scene } from './Scene';
 import { Choice } from './Settings';
 import { Tyres } from './Tyres';
 import { forecastFor } from '../game/forecast';
@@ -60,6 +61,11 @@ export function Garage() {
   );
 }
 
+const PARTS = ['upgrades', 'chassis', 'look'] as const;
+type Part = (typeof PARTS)[number];
+/** The part of the workshop open last. */
+let lastPart: Part = 'upgrades';
+
 function Cars() {
   const text = useText();
   const game = useGame();
@@ -70,6 +76,7 @@ function Cars() {
   const lamps = useGameStore((s) => s.profile.lamps.includes(s.profile.car));
   const parked = useGameStore((s) => s.parked);
   const missing = useGameStore((s) => s.missing.includes(s.profile.car));
+  const [part, setPart] = useState(lastPart);
   const car = carById(id);
   const stats = statsFor(car, setup);
   // The car built from code is one solid piece.
@@ -78,9 +85,14 @@ function Cars() {
     <div className="cars-page">
       <div className="car-name" key={id}>
         <h1>{car.name}</h1>
-        <p>
-          {stats.power} CV, {stats.weight} kg, {stats.topSpeed} km/h
-        </p>
+        <dl className="figures">
+          {([[stats.power, 'CV'], [stats.weight, 'kg'], [stats.topSpeed, 'km/h']] as const).map(([value, unit]) => (
+            <div key={unit}>
+              <dt>{unit}</dt>
+              <dd>{value}</dd>
+            </div>
+          ))}
+        </dl>
         {missing && <p className="quiet">{text.standIn}</p>}
         <div className="touch">
           <button type="button" aria-pressed={parked.lights} onClick={() => game?.toggleParkedLights()}>
@@ -105,97 +117,111 @@ function Cars() {
             </div>
           ))}
         </dl>
-        <h2>{text.upgrades}</h2>
-        <ul className="upgrades">
-          {UPGRADES.map((u) => (
-            <li key={u}>
-              <span>
-                {text.upgrade[u]}
-                {owned[u] < MAX_LEVEL && <small> {priceOf(u, owned[u] + 1)}</small>}
-              </span>
-              {Array.from({ length: MAX_LEVEL }, (_, i) => i + 1).map((level) => (
-                <button
-                  key={level}
-                  type="button"
-                  className={setup.levels[u] >= level ? 'on' : level <= owned[u] ? 'owned' : level === owned[u] + 1 && credits >= priceOf(u, level) ? 'offer' : ''}
-                  aria-label={`${text.upgrade[u]}, ${text.level} ${level}${level > owned[u] ? `, ${priceOf(u, level)} ${text.creditsUnit}` : ''}`}
-                  title={level > owned[u] ? `${text.buy}: ${priceOf(u, level)} ${text.creditsUnit}` : undefined}
-                  aria-pressed={setup.levels[u] >= level}
-                  disabled={level > owned[u] + 1 || (level > owned[u] && credits < priceOf(u, level))}
-                  // Clicking the current level takes it off again.
-                  onClick={() => (level > owned[u] ? game?.buy(u) : game?.changeSetup({ levels: { ...setup.levels, [u]: setup.levels[u] === level ? level - 1 : level } }))}
-                />
-              ))}
-            </li>
-          ))}
-        </ul>
-        <p className="quiet small">{text.upgradeNote}</p>
-        <ChassisSetup />
-        <h2>{text.lamps}</h2>
-        <div className="options">
-          {lamps ? (
-            <button type="button" aria-pressed={setup.lamps} onClick={() => game?.changeSetup({ lamps: !setup.lamps })}>
-              {setup.lamps ? text.lampsOn : text.lampsOff}
+        <div role="tablist" className="tabs parts">
+          {PARTS.map((p) => (
+            <button key={p} type="button" role="tab" aria-selected={part === p} onClick={() => setPart((lastPart = p))}>
+              {text.carPart[p]}
             </button>
-          ) : (
-            <button type="button" disabled={credits < LAMPS_PRICE} onClick={() => game?.buyLamps()}>
-              {text.buy}: {LAMPS_PRICE} {text.creditsUnit}
-            </button>
-          )}
-        </div>
-        <p className="quiet small">{text.lampsNote}</p>
-        <h2>{text.paint}</h2>
-        <div className="swatches">
-          <button type="button" className="livery" aria-pressed={setup.paint === null} onClick={() => game?.changeSetup({ paint: null })}>
-            {text.livery}
-          </button>
-          {PAINTS.map((c) => (
-            <Swatch key={c} color={c} on={setup.paint === c} label={text.paint} pick={() => game?.changeSetup({ paint: c })} />
-          ))}
-          <input
-            type="color" aria-label={text.customColor} title={text.customColor} value={setup.paint ?? '#ff5a2b'}
-            onChange={(e) => game?.changeSetup({ paint: e.target.value })}
-          />
-        </div>
-        <h2>{text.decals}</h2>
-        <div className="decals">
-          <label>
-            {text.raceNumber}
-            <input
-              type="text" inputMode="numeric" maxLength={3} value={setup.number ?? ''} placeholder="–"
-              onChange={(e) => game?.changeSetup({ number: Number(e.target.value.replace(/\D/g, '')) || null })}
-            />
-          </label>
-          <label>
-            {text.doorName}
-            <input type="text" maxLength={LONGEST_NAME} value={setup.name} placeholder="–" onChange={(e) => game?.changeSetup({ name: e.target.value })} />
-          </label>
-        </div>
-        <div className="options">
-          {GRAPHICS.map((g) => (
-            <Extra key={g} item={g} on={setup.graphic === g} label={text.decalStyle[g]} pick={() => game?.changeSetup({ graphic: g })} />
           ))}
         </div>
-        {(setup.graphic !== 'none' || setup.name !== '') && (
-          <div className="swatches">
-            {PAINTS.map((c) => (
-              <Swatch key={c} color={c} on={setup.accent === c} label={text.accent} pick={() => game?.changeSetup({ accent: c })} />
-            ))}
-            <input type="color" aria-label={text.accent} title={text.accent} value={setup.accent} onChange={(e) => game?.changeSetup({ accent: e.target.value })} />
-          </div>
+        {part === 'upgrades' && (
+          <>
+              <ul className="upgrades">
+                {UPGRADES.map((u) => (
+                  <li key={u}>
+                    <span>
+                      {text.upgrade[u]}
+                      {owned[u] < MAX_LEVEL && <small> {priceOf(u, owned[u] + 1)}</small>}
+                    </span>
+                    {Array.from({ length: MAX_LEVEL }, (_, i) => i + 1).map((level) => (
+                      <button
+                        key={level}
+                        type="button"
+                        className={setup.levels[u] >= level ? 'on' : level <= owned[u] ? 'owned' : level === owned[u] + 1 && credits >= priceOf(u, level) ? 'offer' : ''}
+                        aria-label={`${text.upgrade[u]}, ${text.level} ${level}${level > owned[u] ? `, ${priceOf(u, level)} ${text.creditsUnit}` : ''}`}
+                        title={level > owned[u] ? `${text.buy}: ${priceOf(u, level)} ${text.creditsUnit}` : undefined}
+                        aria-pressed={setup.levels[u] >= level}
+                        disabled={level > owned[u] + 1 || (level > owned[u] && credits < priceOf(u, level))}
+                        // Clicking the current level takes it off again.
+                        onClick={() => (level > owned[u] ? game?.buy(u) : game?.changeSetup({ levels: { ...setup.levels, [u]: setup.levels[u] === level ? level - 1 : level } }))}
+                      />
+                    ))}
+                  </li>
+                ))}
+              </ul>
+              <p className="quiet small">{text.upgradeNote}</p>
+              <h2>{text.lamps}</h2>
+              <div className="options">
+                {lamps ? (
+                  <button type="button" aria-pressed={setup.lamps} onClick={() => game?.changeSetup({ lamps: !setup.lamps })}>
+                    {setup.lamps ? text.lampsOn : text.lampsOff}
+                  </button>
+                ) : (
+                  <button type="button" disabled={credits < LAMPS_PRICE} onClick={() => game?.buyLamps()}>
+                    {text.buy}: {LAMPS_PRICE} {text.creditsUnit}
+                  </button>
+                )}
+              </div>
+              <p className="quiet small">{text.lampsNote}</p>
+          </>
         )}
-        <h2>{text.rims}</h2>
-        <div className="options">
-          {RIM_STYLES.map((r) => (
-            <Extra key={r} item={r} on={setup.rims === r} label={text.rim[r]} pick={() => game?.changeSetup({ rims: r })} />
-          ))}
-        </div>
-        {setup.rims !== 'original' && (
-          <div className="swatches">
-            {RIM_COLORS.map((c) => (
-              <Swatch key={c} color={c} on={setup.rimColor === c} label={text.rimColor} pick={() => game?.changeSetup({ rimColor: c })} />
-            ))}
-          </div>
+        {part === 'chassis' && <ChassisSetup />}
+        {part === 'look' && (
+          <>
+              <h2>{text.paint}</h2>
+              <div className="swatches">
+                <button type="button" className="livery" aria-pressed={setup.paint === null} onClick={() => game?.changeSetup({ paint: null })}>
+                  {text.livery}
+                </button>
+                {PAINTS.map((c) => (
+                  <Swatch key={c} color={c} on={setup.paint === c} label={text.paint} pick={() => game?.changeSetup({ paint: c })} />
+                ))}
+                <input
+                  type="color" aria-label={text.customColor} title={text.customColor} value={setup.paint ?? '#ff5a2b'}
+                  onChange={(e) => game?.changeSetup({ paint: e.target.value })}
+                />
+              </div>
+              <h2>{text.decals}</h2>
+              <div className="decals">
+                <label>
+                  {text.raceNumber}
+                  <input
+                    type="text" inputMode="numeric" maxLength={3} value={setup.number ?? ''} placeholder="–"
+                    onChange={(e) => game?.changeSetup({ number: Number(e.target.value.replace(/\D/g, '')) || null })}
+                  />
+                </label>
+                <label>
+                  {text.doorName}
+                  <input type="text" maxLength={LONGEST_NAME} value={setup.name} placeholder="–" onChange={(e) => game?.changeSetup({ name: e.target.value })} />
+                </label>
+              </div>
+              <div className="options">
+                {GRAPHICS.map((g) => (
+                  <Extra key={g} item={g} on={setup.graphic === g} label={text.decalStyle[g]} pick={() => game?.changeSetup({ graphic: g })} />
+                ))}
+              </div>
+              {(setup.graphic !== 'none' || setup.name !== '') && (
+                <div className="swatches">
+                  {PAINTS.map((c) => (
+                    <Swatch key={c} color={c} on={setup.accent === c} label={text.accent} pick={() => game?.changeSetup({ accent: c })} />
+                  ))}
+                  <input type="color" aria-label={text.accent} title={text.accent} value={setup.accent} onChange={(e) => game?.changeSetup({ accent: e.target.value })} />
+                </div>
+              )}
+              <h2>{text.rims}</h2>
+              <div className="options">
+                {RIM_STYLES.map((r) => (
+                  <Extra key={r} item={r} on={setup.rims === r} label={text.rim[r]} pick={() => game?.changeSetup({ rims: r })} />
+                ))}
+              </div>
+              {setup.rims !== 'original' && (
+                <div className="swatches">
+                  {RIM_COLORS.map((c) => (
+                    <Swatch key={c} color={c} on={setup.rimColor === c} label={text.rimColor} pick={() => game?.changeSetup({ rimColor: c })} />
+                  ))}
+                </div>
+              )}
+          </>
         )}
       </aside>
     </div>
@@ -267,16 +293,20 @@ function Picker() {
   };
   return (
     <nav className="picker" aria-label={text.cars}>
-      <button type="button" aria-label={text.previous} onClick={() => go(-1)}>←</button>
-      {CARS.map((c) => {
-        const lock = lockOnCar(profile, guest, c.id);
-        return (
-          <button key={c.id} type="button" aria-pressed={c.id === id} disabled={lock !== null} onClick={() => game?.chooseCar(c.id)}>
-            {c.name} <LockNote lock={lock} />
-          </button>
-        );
-      })}
-      <button type="button" aria-label={text.next} onClick={() => go(1)}>→</button>
+      <button type="button" className="step" aria-label={text.previous} onClick={() => go(-1)}>‹</button>
+      <div className="strip">
+        {CARS.map((c) => {
+          const lock = lockOnCar(profile, guest, c.id);
+          return (
+            <button key={c.id} type="button" aria-pressed={c.id === id} disabled={lock !== null} onClick={() => game?.chooseCar(c.id)}>
+              <div className="scene" style={{ backgroundImage: `url(/scenes/car-${c.id}.webp)` }} />
+              <strong>{c.name}</strong>
+              <LockNote lock={lock} />
+            </button>
+          );
+        })}
+      </div>
+      <button type="button" className="step" aria-label={text.next} onClick={() => go(1)}>›</button>
     </nav>
   );
 }
@@ -308,6 +338,7 @@ function Stages() {
               aria-pressed={s.id === stage.id}
               onClick={() => game?.chooseStage(s.id, s.endless ? 'random' : s.weather)}
             >
+              <Scene spec={s} className="glimpse" />
               <strong>{s.name}</strong>
               <span>{s.location}</span>
               <em>{lock !== null ? <LockNote lock={lock} /> : s.endless ? '∞' : `${(s.length / 1000).toLocaleString(profile.language, { minimumFractionDigits: 1 })} km`}</em>
@@ -321,6 +352,7 @@ function Stages() {
             disabled={guest}
             onClick={() => custom || game?.editStage(profile.myStages[0] ?? codeOf(newPlan(Math.random)))}
           >
+            <Scene spec={custom ? stage : stageById(CUSTOM + (profile.myStages[0] ?? ''))} className="glimpse" />
             <strong>{text.myStage}</strong>
             <span>{text.myStageNote}</span>
             <em>{guest ? <LockNote lock="account" /> : '+'}</em>
@@ -328,51 +360,63 @@ function Stages() {
         </li>
       </ul>
       <section className="stage-detail">
-        <h1>{stage.name}</h1>
-        {!custom && <p className="quiet">{stage.location}</p>}
-        <StageMap spec={stage} />
+        <Scene spec={stage} className="stage-view" key={stage.id}>
+          <h1>{stage.name}</h1>
+          {!custom && <p>{stage.location}</p>}
+          {open ? <p>{text.openWorld}</p> : <StageFacts spec={stage} />}
+        </Scene>
         {custom && <StageBuilder code={stage.location} />}
-        {open ? <p>{text.openWorld}</p> : <StageFacts spec={stage} />}
-        <h2>{text.conditions}</h2>
-        <div className="options">
-          {weathers.map((w) => (
-            <button key={w} type="button" aria-pressed={profile.weather === w} onClick={() => game?.chooseStage(stage.id, w)}>
-              {text.weather[w]}
-            </button>
-          ))}
+        <div className="stage-options">
+          <div>
+            <h2>{text.conditions}</h2>
+            <div className="options">
+              {weathers.map((w) => (
+                <button key={w} type="button" aria-pressed={profile.weather === w} onClick={() => game?.chooseStage(stage.id, w)}>
+                  {text.weather[w]}
+                </button>
+              ))}
+          </div>
+            {!open && (
+              <Choice
+                label={text.changing}
+                value={profile.changing ? 'on' : 'off'}
+                options={[['on', text.yes], ['off', text.no]]}
+                onChange={(v) => game?.setChanging(v === 'on')}
+              />
+            )}
+            <Tyres spec={stage} weather={open ? null : sky} forecast={profile.changing && !open && sky ? forecastFor(stage, sky, outlook) : null} />
+          </div>
+          <div>
+            <Choice
+              label={text.driving}
+              value={profile.mode}
+              options={[['arcade', text.modes.arcade], ['simcade', text.modes.simcade]]}
+              onChange={(mode) => game?.changeSettings({ mode })}
+            />
+            <Choice
+              label={text.gearbox}
+              value={profile.automatic ? 'auto' : 'manual'}
+              options={[['auto', text.automatic], ['manual', text.manual]]}
+              onChange={(v) => game?.changeSettings({ automatic: v === 'auto' })}
+            />
+            {!open && (
+              <Choice
+                label={text.ghost}
+                value={profile.ghost}
+                options={[['own', text.ghosts.own], ['leader', text.ghosts.leader], ['off', text.ghosts.off]]}
+                onChange={(ghost) => game?.changeSettings({ ghost })}
+              />
+            )}
+            {inRun && <p className="quiet restarts">{text.restarts}</p>}
+          </div>
         </div>
-        {!open && (
-          <Choice
-            label={text.changing}
-            value={profile.changing ? 'on' : 'off'}
-            options={[['on', text.yes], ['off', text.no]]}
-            onChange={(v) => game?.setChanging(v === 'on')}
-          />
-        )}
-        <Tyres spec={stage} weather={open ? null : sky} forecast={profile.changing && !open && sky ? forecastFor(stage, sky, outlook) : null} />
-        {inRun && <p className="quiet restarts">{text.restarts}</p>}
-        <Choice
-          label={text.driving}
-          value={profile.mode}
-          options={[['arcade', text.modes.arcade], ['simcade', text.modes.simcade]]}
-          onChange={(mode) => game?.changeSettings({ mode })}
-        />
-        <Choice
-          label={text.gearbox}
-          value={profile.automatic ? 'auto' : 'manual'}
-          options={[['auto', text.automatic], ['manual', text.manual]]}
-          onChange={(v) => game?.changeSettings({ automatic: v === 'auto' })}
-        />
-        {!open && (
-          <Choice
-            label={text.ghost}
-            value={profile.ghost}
-            options={[['own', text.ghosts.own], ['leader', text.ghosts.leader], ['off', text.ghosts.off]]}
-            onChange={(ghost) => game?.changeSettings({ ghost })}
-          />
-        )}
       </section>
+      <div className="stage-side">
+        <div className="card">
+          <StageMap spec={stage} />
+        </div>
       {!open && !profile.changing && profile.weather !== 'random' && <StageRanking stage={stage.id} weather={profile.weather} mode={profile.mode} />}
+      </div>
     </div>
   );
 }

@@ -90,6 +90,9 @@ To do:
 - [x] Accounts with online progress, levels, and unlocks
 - [x] Friends, lobbies, and live races for up to six players
 - [x] Drawn championship stages, four difficulty levels, surprise lights, and grid starts
+- [x] Knock-out in eight places with their own ground and weather
+- [x] Menus with pictures from the game: career, cars, stages, friends, settings, pause, and results
+- [x] Rivals that launch as hard as the player can
 - [ ] Password recovery and email verification (needs an email service)
 - [ ] A relay for players whose networks block direct connections
 - [ ] Licence: ask the user (MIT is the suggestion for code)

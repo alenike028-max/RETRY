@@ -75,7 +75,7 @@ function SectionStrip({ value, onChange }: { value: Section; onChange: (section:
     awards: { name: text.awards, state: `${awards.length} / ${AWARDS.length}`, spec: stageById('borgo') },
   };
   return (
-    <div className="career-strip" role="tablist" aria-label={text.career}>
+    <div className="strip" role="tablist" aria-label={text.career}>
       {SECTIONS.map((id) => (
         <button key={id} type="button" role="tab" aria-selected={value === id} onClick={() => onChange(id)}>
           <Scene spec={parts[id].spec} />

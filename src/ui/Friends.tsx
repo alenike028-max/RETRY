@@ -9,6 +9,7 @@ import { WEATHER_IDS } from '../world/weather';
 import { NeedsAccount } from './Account';
 import { useGame, useText } from './context';
 import { formatTime } from './format';
+import { Scene } from './Scene';
 import { Choice } from './Settings';
 
 /** Milliseconds between two looks at the friends: on their page, and on the title screen. */
@@ -68,9 +69,11 @@ function Outside() {
     void attempt(game?.joinLobby(code));
   };
   return (
-    <section className="card">
-      <h1>{t.lobby}</h1>
-      <p>{t.none}</p>
+    <section className="card pictured-card">
+      <Scene spec={stageById('foresta')}>
+        <h1>{t.lobby}</h1>
+        <p>{t.none}</p>
+      </Scene>
       {invites?.map((i) => (
         <p key={i.code} className="person">
           <span><strong>{i.name}</strong> {t.invites}</span>
@@ -102,8 +105,11 @@ function Inside() {
   const canStart = others.length > 0 && others.every((m) => m.ready);
   const stages = STAGES.filter((s) => lockOnStage(profile, false, s.id) === null || s.id === setup.stage);
   return (
-    <section className="card">
-      <h1>{t.lobby} <span className="lobby-code">{lobby.code}</span></h1>
+    <section className="card pictured-card">
+      <Scene spec={stageById(setup.stage)}>
+        <h1>{t.lobby} <span className="lobby-code">{lobby.code}</span></h1>
+        <p>{stageById(setup.stage).name}, {text.weather[setup.weather].toLowerCase()}</p>
+      </Scene>
       <ul className="people">
         {members.map((m) => (
           <li key={m.id} className="person">
@@ -117,9 +123,12 @@ function Inside() {
       {mine ? (
         <>
           <h2>{text.stages}</h2>
-          <div className="options">
+          <div className="tiles">
             {stages.map((s) => (
-              <button key={s.id} type="button" aria-pressed={s.id === setup.stage} onClick={() => game?.changeRace({ stage: s.id, weather: s.weather })}>{s.name}</button>
+              <button key={s.id} type="button" aria-pressed={s.id === setup.stage} onClick={() => game?.changeRace({ stage: s.id, weather: s.weather })}>
+                <Scene spec={s} />
+                <span>{s.name}</span>
+              </button>
             ))}
           </div>
           <h2>{text.conditions}</h2>

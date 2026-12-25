@@ -17,6 +17,7 @@ import { Hud } from './Hud';
 import { Challenge, Invitation, Verdict } from './Duel';
 import { RunRanking } from './Leaderboard';
 import { Replay } from './Replay';
+import { Scene } from './Scene';
 import { LessonResults } from './School';
 import { Settings, SettingsButton } from './Settings';
 import { StageMap } from './StageMap';
@@ -133,6 +134,7 @@ function Title() {
             </button>
           </nav>
           <button type="button" className="next-stage" onClick={() => game?.openGarage('stages')}>
+            <Scene spec={stage} />
             <span className="quiet">{text.nextStage}</span>
             <strong>{stage.name}</strong>
             <span>
@@ -152,7 +154,7 @@ function Pause() {
   const free = useGameStore((s) => s.event.kind === 'free');
   const online = useGameStore((s) => s.event.kind === 'online');
   return (
-    <main className="veil">
+    <main className="veil aside">
       <nav className="pause" aria-label={text.paused}>
         <h1>{text.paused}</h1>
         <button type="button" className="primary" autoFocus onClick={() => game?.resume()}>

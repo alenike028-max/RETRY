@@ -16,7 +16,7 @@ export function StageBuilder({ code }: { code: string }) {
   const words = text.builder;
   const change = (part: Partial<StagePlan>): void => game?.editStage(codeOf({ ...plan, ...part }));
   const row = (label: string, part: keyof StagePlan, options: readonly (readonly [number, string])[]) => (
-    <>
+    <div>
       <h2>{label}</h2>
       <div className="options" role="group" aria-label={label}>
         {options.map(([value, name]) => (
@@ -25,16 +25,18 @@ export function StageBuilder({ code }: { code: string }) {
           </button>
         ))}
       </div>
-    </>
+    </div>
   );
   const named = (names: readonly string[]) => names.map((name, i) => [i, name] as const);
   return (
     <div className="builder">
-      {row(words.land, 'land', named(words.lands))}
-      {row(words.road, 'road', named(words.roads))}
-      {row(words.km, 'km', LENGTHS.map((km) => [km, `${km} km`] as const))}
-      {row(words.twist, 'twist', named(words.twists))}
-      {row(words.hills, 'hills', named(words.hillses))}
+      <div className="rows">
+        {row(words.land, 'land', named(words.lands))}
+        {row(words.road, 'road', named(words.roads))}
+        {row(words.km, 'km', LENGTHS.map((km) => [km, `${km} km`] as const))}
+        {row(words.twist, 'twist', named(words.twists))}
+        {row(words.hills, 'hills', named(words.hillses))}
+      </div>
       <div className="share">
         <button type="button" onClick={() => game?.editStage(codeOf(newPlan(Math.random, plan)))}>{words.another}</button>
         <Copy code={code} />

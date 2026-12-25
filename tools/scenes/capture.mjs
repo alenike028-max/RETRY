@@ -5,7 +5,7 @@
  *   npm run dev
  *   node tools/scenes/capture.mjs <empty working folder> [names...]
  *
- * Needs Chrome or Edge. Writes public/scenes/<name>.webp.
+ * Needs Chrome or Edge. Writes public/scenes/<name>.webp. The names `cars` and `car-<id>` take portraits in the garage.
  */
 import { spawn } from 'node:child_process';
 import { existsSync, writeFileSync } from 'node:fs';
@@ -51,6 +51,15 @@ try {
   await wait(5000);
   await run(`window.W=ms=>new Promise(r=>setTimeout(r,ms));for(let i=0;i<200&&!(window.retry&&retry.store.getState().phase==='menu');i++)await W(250);
     retry.store.setState({gate:false});document.getElementById('root').style.display='none';`);
+  for (const id of [...CARS, 'retry4']) {
+    if (only.length && !only.includes('cars') && !only.includes(`car-${id}`)) continue;
+    await run(`const {game,store}=retry;store.setState({profile:{...store.getState().profile,car:'${id}'}});game.openGarage('cars');await W(3500);
+      const {studio}=game.view,{camera}=studio;studio.update=dt=>{studio.car?.stand(dt,true);studio.table.rotation.y=0.75;studio.table.position.x=0;
+        camera.position.set(0,1.5,7.6);camera.lookAt(0,0.55,0);camera.clearViewOffset()};await W(600)`);
+    const { result } = await send('Page.captureScreenshot', { format: 'webp', quality: 80, clip: { x: 160, y: 80, width: 640, height: 360, scale: 0.7 } });
+    writeFileSync(`public/scenes/car-${id}.webp`, Buffer.from(result.data, 'base64'));
+    console.log(id, `${Math.round(result.data.length * 0.75 / 1024)} KB`);
+  }
   for (const [n, [name, place, weather]] of SHOTS.entries()) {
     if (only.length && !only.includes(name)) continue;
     const info = await run(`

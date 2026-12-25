@@ -264,6 +264,11 @@ export class Session {
     return this.pace.update(this.index, this.vehicle.speed, talk);
   }
 
+  /** Seconds of silence before the next pace note. */
+  get quiet(): number {
+    return this.pace.quietFor(this.index, this.vehicle.speed);
+  }
+
   /** What the car did on the course since the last call. */
   followCourse(): CourseEvent[] {
     const { x, z } = this.vehicle.body.translation();

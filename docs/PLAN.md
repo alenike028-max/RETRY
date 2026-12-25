@@ -41,7 +41,8 @@ Done:
 - Chassis set-up for every car (ride height, stiffness, gear ratios, brake balance) with presets for asphalt, gravel, and snow. The daily challenge ignores it.
 - Free look with the mouse while driving, from outside and in the cockpit.
 - Marshal in work clothes with a flag, start lights, 3-2-1 start, finish, results, best time per stage and weather.
-- Driver and co-driver in the car, pace notes on screen and spoken by the browser's voices.
+- Driver and co-driver in the car, pace notes on screen and spoken by a recorded, natural voice in Italian and English over a helmet intercom. The co-driver also comments on crashes, spins, damage, splits, jumps, drifts, and a record in sight, when the notes leave time for it.
+- In the cockpit the driver's arms, in suit and gloves, hold the wheel and turn with it. The right hand takes the handbrake lever and pulls it.
 - Animals crossing (stags, does, boars, camels), others grazing, road signs, minimap.
 - Downloaded people, animals, rocks, guardrails, stone bridges, and houses instead of hand-built ones.
 - A coherent snow stage: snow on trees, houses, rails, parked cars, and people; flakes that land on the lens and melt.

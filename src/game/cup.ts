@@ -36,7 +36,7 @@ export const CUPS: readonly Cup[] = [
 ];
 
 /** Invented drivers, fastest first. */
-const RIVALS = ['E. Salonen', 'M. Ferrante', 'O. Lindqvist', 'C. Duval', 'R. Penhale', 'T. Okada', 'J. Bravo'];
+export const RIVALS = ['E. Salonen', 'M. Ferrante', 'O. Lindqvist', 'C. Duval', 'R. Penhale', 'T. Okada', 'J. Bravo'];
 /** How much slower each rival is than the one before. */
 const STEP = 0.035;
 const RETRIES = 2;

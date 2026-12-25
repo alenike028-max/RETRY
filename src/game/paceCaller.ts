@@ -29,6 +29,14 @@ export class PaceCaller {
     return due;
   }
 
+  /** Seconds until the next note has to be read. */
+  quietFor(index: number, speed: number): number {
+    const note = this.notes[this.next];
+    if (!note) return Infinity;
+    const v = Math.max(speed, 1);
+    return Math.max(0, (note.index - index - LEAD_DISTANCE) / v - LEAD_TIME);
+  }
+
   /** The next notes that have not been passed yet. */
   upcoming(index: number, count: number): PaceNote[] {
     const out: PaceNote[] = [];

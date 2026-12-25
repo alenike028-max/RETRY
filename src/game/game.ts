@@ -28,7 +28,9 @@ import { SceneRenderer } from '../render/sceneRenderer';
 import type { Profile } from '../state/profile';
 import { type GarageTab, type Notice, type Panel, type ReplayCamera, updateProfile, useGameStore } from '../state/store';
 import { handbrakeKey, taskText } from '../ui/lessons';
-import { noteText, troubleText, weatherText } from '../ui/notes';
+import { countLine, noteLines, remarkLines, slowCarLine } from '../ui/crewLines';
+import { troubleText, weatherText } from '../ui/notes';
+import { Chatter, type Remark } from './chatter';
 import { openingScene } from '../world/opening';
 import { initPhysics, PHYSICS_DT } from '../world/physicsWorld';
 import { Stage } from '../world/stage';
@@ -86,6 +88,9 @@ export class Game {
   private readonly rig = new CameraRig({ heightAt: (x, z) => this.session?.stage.heightAt(x, z) ?? 0 });
   private readonly audio = new GameAudio();
   private readonly voice = new CoDriverVoice();
+  private chatter = new Chatter();
+  /** What the co-driver has already praised or complained about. */
+  private heard = { drifts: 0, air: 0, spinning: false };
   private marshal: Marshal | null = null;
   private readonly startGate = new Gantry('RETRY', true);
   private readonly finishGate = new Gantry('FINISH', false);
@@ -142,7 +147,7 @@ export class Game {
     document.addEventListener('visibilitychange', () => {
       if (document.hidden) this.pause();
     });
-    for (const type of ['pointerdown', 'keydown'] as const) window.addEventListener(type, () => this.audio.unlock());
+    for (const type of ['pointerdown', 'keydown'] as const) window.addEventListener(type, () => this.unlockSound());
     let pressed = { x: 0, y: 0 };
     window.addEventListener('pointerdown', (e) => (pressed = { x: e.clientX, y: e.clientY }));
     window.addEventListener('click', (e) => {
@@ -211,7 +216,7 @@ export class Game {
   /** Starts a run from the start line, or resumes nothing: always a fresh countdown. */
   async play(event: GameEvent = this.event): Promise<void> {
     if (this.building) return;
-    this.audio.unlock();
+    this.unlockSound();
     if (event !== this.event) this.stale = true;
     this.event = event;
     if (event.kind === 'cup' && !this.enterStage()) return;
@@ -226,6 +231,9 @@ export class Game {
     }
     set({ phase: 'countdown', panel: null, inRun: true, count: null, time: 0, record: false, notice: null, splits: [], split: null, event, payout: null, lost: null, canReplay: false, style: 0, trick: null, near: null, pass: null, lesson: this.trainer?.view ?? null, lessonNews: null });
     if (this.session) this.rig.snap(this.session.target);
+    this.chatter = new Chatter();
+    this.heard = { drifts: 0, air: 0, spinning: false };
+    this.voice.pressure = 0;
   }
 
   openGarage(tab: GarageTab): void {
@@ -362,7 +370,7 @@ export class Game {
   async watchReplay(): Promise<void> {
     const { lastRun } = this;
     if (!lastRun || this.building) return;
-    this.audio.unlock();
+    this.unlockSound();
     await this.build(lastRun);
     const { session } = this;
     if (!session) return;
@@ -607,10 +615,44 @@ export class Game {
 
   // --- Runs ---
 
+  /** Browsers only allow sound after a click or key press. */
+  private unlockSound(): void {
+    this.audio.unlock();
+    const { running } = this.audio;
+    if (!running) return;
+    this.voice.attach(running);
+    void this.voice.load(get().profile.language);
+  }
+
+  private remark(remark: Remark): void {
+    const { language } = get().profile;
+    this.voice.say(this.chatter.pick(remarkLines(remark, language)), language);
+  }
+
+  /** The co-driver comments on the drive whenever the notes leave time for it. */
+  private chat(session: Session, elapsed: number): void {
+    const { style, vehicle, stage, index } = session;
+    this.voice.pressure = Math.min(1, vehicle.speed / 38);
+    if (this.trainer) return;
+    const spinning = Math.abs(vehicle.slideAngle) > 1.25 && vehicle.speed > 3;
+    if (spinning && !this.heard.spinning) this.chatter.hear('spin');
+    if (style.longestAir > Math.max(0.85, this.heard.air)) this.chatter.hear('jump');
+    if (style.drifts > this.heard.drifts && style.lastDrift > 220) this.chatter.hear('drift');
+    this.heard = { drifts: style.drifts, air: Math.max(this.heard.air, style.longestAir), spinning };
+    if (this.rival && Number.isFinite(stage.finish)) {
+      const left = stage.finish - index;
+      const gap = this.rival.gap.at(index, session.time);
+      if (left < 450 && left > 120 && gap !== null && gap < -0.3) this.chatter.hear('record');
+    }
+    const said = this.chatter.update(elapsed, !this.voice.speaking && session.quiet > 2.6);
+    if (said) this.remark(said);
+  }
+
   private applyProfile(p: Profile): void {
     this.input.setBindings(p.bindings);
     this.audio.setVolume(p.volume);
     this.voice.enabled = p.voice;
+    void this.voice.load(p.language);
     this.voice.volume = Math.min(1, p.volume * 1.4);
     this.rig.view = p.view;
     if (this.session) {
@@ -682,8 +724,9 @@ export class Game {
 
   private async createCar(id: CarId, setup: CarSetup): Promise<CarModel> {
     const spec = carById(id);
-    const [model, person] = await Promise.all([spec.model ? loadModel(spec.model) : null, loadModel('driver.glb')]);
+    const [model, person, arms] = await Promise.all([spec.model ? loadModel(spec.model) : null, loadModel('driver.glb'), loadModel('arms.glb')]);
     const car = new CarModel(spec, model, person, this.view.noise);
+    car.addArms(arms);
     if (!car.ready && !get().missing.includes(spec.id)) set({ missing: [...get().missing, spec.id] });
     car.apply(setup);
     return car;
@@ -721,6 +764,7 @@ export class Game {
     this.rig.snap(session.target);
     this.overturnedFor = 0;
     if (!this.trainer) this.notify(why);
+    this.chatter.hear('tow');
   }
 
   private judge(session: Session): void {
@@ -728,6 +772,7 @@ export class Game {
       if (event.kind === 'split') {
         const { profile, splits } = get();
         const best = profile.bestSplits[this.plan?.key ?? '']?.[event.number];
+        if (best !== undefined && Math.abs(session.time - best) > 0.3) this.chatter.hear(session.time < best ? 'ahead' : 'behind');
         const split = { number: event.number, time: session.time, gap: best === undefined ? null : session.time - best };
         this.splitFor = SPLIT_SHOWN;
         this.audio.beep(true);
@@ -735,6 +780,7 @@ export class Game {
       } else if (event.kind === 'cut') {
         session.time += RESET_PENALTY;
         this.notify('cut');
+        this.chatter.hear('wide');
       } else if (event.kind === 'back') this.recover(event.index, 'back');
     }
   }
@@ -750,6 +796,7 @@ export class Game {
     this.rig.jolt(strength);
     LENS.shock.value = Math.min(1, LENS.shock.value + strength / 13);
     this.jolt = Math.max(this.jolt, strength / 3);
+    if (strength > 5) this.chatter.hear('crash');
   }
 
   private damaged(events: readonly DamageEvent[]): void {
@@ -757,7 +804,11 @@ export class Game {
     if (!session) return;
     set({ health: healthOf(session.damage) });
     if (get().phase === 'replay') return;
-    if (events.includes('engine')) this.notify(session.damage.radiator >= 0.35 && session.heat.level > 0.9 ? 'boiled' : 'engine');
+    const boiled = session.damage.radiator >= 0.35 && session.heat.level > 0.9;
+    if (events.includes('engine')) this.chatter.hear(boiled ? 'boiled' : 'engine');
+    else if (events.includes('wheelLost')) this.chatter.hear('wheel');
+    else for (const e of ['puncture', 'radiator', 'lights'] as const) if (events.includes(e)) this.chatter.hear(e);
+    if (events.includes('engine')) this.notify(boiled ? 'boiled' : 'engine');
     else if (events.includes('wheelLost')) this.notify('wheel');
     else if (events.includes('puncture')) this.notify('puncture');
     else if (events.includes('radiator')) this.notify('radiator');
@@ -816,6 +867,8 @@ export class Game {
     });
     const canReplay = !open && session.tape.length > 3;
     const stretches = finished && this.rival ? this.rival.trace.stretches(session.stage.finish, session.stage.route.notes) : [];
+    this.voice.pressure = record ? 1 : 0;
+    if (!open || phase === 'retired') this.remark(phase === 'retired' ? 'retired' : record && best !== undefined ? 'finishRecord' : 'finish');
     this.lastRun = canReplay ? { tape: session.tape, plan, phase } : null;
     this.dismissGhost();
     // The next visit to the title screen starts from the line again.
@@ -899,6 +952,7 @@ export class Game {
           damage: session.damage,
           braking: this.braking(session) || phase === 'countdown' || phase === 'menu',
           steer: this.drive.steer,
+          handbrake: phase === 'countdown' ? 0 : this.drive.handbrake,
           speed: session.vehicle.speed,
           gear: session.vehicle.drivetrain.gear,
           rpm: session.vehicle.drivetrain.rpm,
@@ -1015,7 +1069,7 @@ export class Game {
         this.view.dust.spawn('steam', this.eye, this.look.set((Math.random() - 0.5) * 0.5, 1.4, (Math.random() - 0.5) * 0.5));
       }
     }
-    if (rivals.catching(session.index, session.vehicle.speed)) this.voice.say(language === 'it' ? 'attenzione, auto lenta davanti' : 'caution, slow car ahead', language);
+    if (rivals.catching(session.index, session.vehicle.speed)) this.voice.say(slowCarLine(language), language);
     this.raiseDust(session, rivals.cars, elapsed);
   }
 
@@ -1039,7 +1093,7 @@ export class Game {
     set({ count: call });
     this.startGate.signal(call === 0 ? 0 : 4 - call, call === 0);
     this.audio.beep(call === 0);
-    this.voice.say(call === 0 ? (language === 'it' ? 'via!' : 'go!') : String(call), language);
+    this.voice.say(countLine(call, language), language);
     if (call === 0) {
       set({ phase: 'running' });
       if (this.trainer) this.explain(this.trainer);
@@ -1052,7 +1106,8 @@ export class Game {
     const due = session.notesNow(this.voice.talk);
     // The other lessons need the voice for what to do.
     const reading = !this.trainer || this.trainer.lesson.id === 'notes';
-    if (reading && due.length > 0) this.voice.say(due.map((n) => noteText(n, profile.language)).join('. '), profile.language);
+    if (reading && due.length > 0) this.voice.say(noteLines(due, profile.language), profile.language, true);
+    this.chat(session, elapsed);
     if (session.weather.id !== this.sky) this.weatherTurned(session);
     this.overturnedFor = session.vehicle.overturned ? this.overturnedFor + elapsed : 0;
     if (this.trainer) this.followLesson(session, this.trainer, elapsed);

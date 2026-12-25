@@ -49,7 +49,7 @@ The full original brief is in `docs/BRIEF.md`.
   - Very distant objects must be transparent, or the ambient occlusion pass turns them black.
   - Crowds, parked cars, props, and grass sit on `DETAIL_LAYER`, which that pass skips. Drawing them twice costs frames at the crowded start.
   - `snow.ts` whitens any material when it snows. `beast.ts` plays the animals' clips.
-- `src/audio/`: synthesised sounds and the co-driver's voice. `engineSynth.ts`, `groundSynth.ts`, and `impacts.ts` are pure and tested by rendering samples; `worklet.ts` runs the first two on the audio thread.
+- `src/audio/`: synthesised sounds and the co-driver's voice. `engineSynth.ts`, `groundSynth.ts`, and `impacts.ts` are pure and tested by rendering samples; `worklet.ts` runs the first two on the audio thread. The co-driver plays recorded lines from `public/voice/`. After changing a line in `src/ui/crewLines.ts`, `notes.ts`, or `lessons.ts`, record again with `tools/voice/` (`tests/codriver.test.ts` fails until then).
 - `src/render/smooth.ts`: light smoothing of the finished picture. The user chose this strength on 2026-12-25 over two softer ones.
 - `src/render/lamps.ts` (glow, flares, and light spill from the places in `CarSpec.lamps`), `src/render/engineBay.ts` (engine for models without one).
 - `public/covers/`: one cover per radio song, named after its title. Made by `tools/covers/`, sources in `docs/COVERS.md`. A new song needs one.

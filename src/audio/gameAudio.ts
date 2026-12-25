@@ -97,6 +97,11 @@ export class GameAudio {
     this.ground.connect(this.world);
   }
 
+  /** Null until the player has clicked or pressed a key. */
+  get running(): AudioContext | null {
+    return this.context;
+  }
+
   setVolume(level: number): void {
     this.level = level;
     if (this.context) this.master.gain.setTargetAtTime(level, this.context.currentTime, 0.05);

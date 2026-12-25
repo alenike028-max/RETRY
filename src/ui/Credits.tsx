@@ -182,6 +182,9 @@ export function Credits() {
       <p className="quiet">
         {text.coversNote} <Out href="https://www.clevelandart.org/open-access">Cleveland Museum of Art</Out>, CC0.
       </p>
+      <p className="quiet">
+        {text.voiceNote} <Out href="https://huggingface.co/hexgrad/Kokoro-82M">Kokoro-82M</Out> (hexgrad), Apache 2.0.
+      </p>
       <p className="quiet">{text.trademarks}</p>
     </>
   );

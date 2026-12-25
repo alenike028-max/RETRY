@@ -27,6 +27,7 @@ import { buildCar, createRim } from './builtCar';
 import { DashDisplay, steeringTurn } from './cockpit';
 import { Person } from './crew';
 import { ENV, setRgb } from './environment';
+import { Livery } from './livery';
 import { WiperRig } from './wipers';
 
 const CORNERS = ['fl', 'fr', 'rl', 'rr'] as const;
@@ -92,6 +93,7 @@ export class CarModel {
   private readonly painted = uniform(0);
   private readonly glass: MeshPhysicalNodeMaterial[] = [];
   private readonly beams: SpotLight[] = [];
+  private readonly livery = new Livery();
   private brightness = 260;
   private readonly lampPod = new Group();
   private readonly crew: { driver: Person; codriver: Person };
@@ -151,6 +153,12 @@ export class CarModel {
   }
 
   apply(setup: CarSetup): void {
+    this.livery.apply(setup);
+    // The player's own number takes the place of the one the car came with.
+    const stock = setup.number === null && setup.name === '';
+    this.root.traverse((o) => {
+      if (o instanceof Mesh && (o.material as MeshStandardNodeMaterial).name === 'plate') o.visible = stock;
+    });
     this.painted.value = setup.paint ? 1 : 0;
     this.lampPod.visible = setup.lamps;
     // The extra lamps throw the same two beams farther, wider, and brighter.
@@ -277,6 +285,7 @@ export class CarModel {
   dispose(): void {
     this.root.removeFromParent();
     this.display?.dispose();
+    this.livery.dispose();
     for (const { geometry } of this.dents) geometry.dispose();
   }
 
@@ -492,7 +501,9 @@ export class CarModel {
     const own = map ? texture(map, uv()).rgb : vec3(m.color.r, m.color.g, m.color.b);
     const { base, spread = 0.16 } = this.spec;
     const swap = !isPaint ? float(0) : map && base ? smoothstep(spread, spread * 1.8, distance(own, vec3(...base))).oneMinus() : float(1);
-    const painted = mix(own, this.paint, this.painted.mul(swap));
+    const coat = mix(own, this.paint, this.painted.mul(swap));
+    const decal = this.livery.node();
+    const painted = isPaint ? mix(coat, decal.rgb, decal.a) : coat;
     // Scratches down to primer and bare metal, then road dirt from the sills up.
     const scuff = attribute<'float'>('scuff', 'float');
     const streaks = texture(this.noise, uv().mul(9)).g;

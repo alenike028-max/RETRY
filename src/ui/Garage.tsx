@@ -1,5 +1,5 @@
 import type { CSSProperties } from 'react';
-import { carById, CARS, MAX_LEVEL, PAINTS, RIM_COLORS, RIM_STYLES, statsFor, UPGRADES } from '../game/cars';
+import { carById, CARS, GRAPHICS, LONGEST_NAME, MAX_LEVEL, PAINTS, RIM_COLORS, RIM_STYLES, statsFor, UPGRADES } from '../game/cars';
 import { bestKey } from '../game/bestKey';
 import { LAMPS_PRICE, priceOf } from '../game/economy';
 import { FREE } from '../game/event';
@@ -138,6 +138,35 @@ function Cars() {
             onChange={(e) => game?.changeSetup({ paint: e.target.value })}
           />
         </div>
+        <h2>{text.decals}</h2>
+        <div className="decals">
+          <label>
+            {text.raceNumber}
+            <input
+              type="text" inputMode="numeric" maxLength={3} value={setup.number ?? ''} placeholder="–"
+              onChange={(e) => game?.changeSetup({ number: Number(e.target.value.replace(/\D/g, '')) || null })}
+            />
+          </label>
+          <label>
+            {text.doorName}
+            <input type="text" maxLength={LONGEST_NAME} value={setup.name} placeholder="–" onChange={(e) => game?.changeSetup({ name: e.target.value })} />
+          </label>
+        </div>
+        <div className="options">
+          {GRAPHICS.map((g) => (
+            <button key={g} type="button" aria-pressed={setup.graphic === g} onClick={() => game?.changeSetup({ graphic: g })}>
+              {text.decalStyle[g]}
+            </button>
+          ))}
+        </div>
+        {(setup.graphic !== 'none' || setup.name !== '') && (
+          <div className="swatches">
+            {PAINTS.map((c) => (
+              <Swatch key={c} color={c} on={setup.accent === c} label={text.accent} pick={() => game?.changeSetup({ accent: c })} />
+            ))}
+            <input type="color" aria-label={text.accent} title={text.accent} value={setup.accent} onChange={(e) => game?.changeSetup({ accent: e.target.value })} />
+          </div>
+        )}
         <h2>{text.rims}</h2>
         <div className="options">
           {RIM_STYLES.map((r) => (

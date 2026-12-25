@@ -152,7 +152,7 @@ export function buildCar(): Group {
     add(name, new BoxGeometry(0.17, 0.1, 0.09).translate(x * 1.02, 0.58, 0.62), paint);
     add(name, new BoxGeometry(0.03, 0.56, 1.05, 1, 5, 8).translate(side * 0.872, 0.17, 0.02), paint);
     const plate = new PlaneGeometry(0.72, 0.44).rotateY((side * Math.PI) / 2).translate(side * 0.89, 0.2, 0.02);
-    add(name, plate, new MeshStandardNodeMaterial({ map: numberPlate(), roughness: 0.5 }));
+    add(name, plate, new MeshStandardNodeMaterial({ name: 'plate', map: numberPlate(), roughness: 0.5 }));
   }
   for (const x of [0.62, -0.62]) {
     add('lights_front', new BoxGeometry(0.4, 0.11, 0.1).rotateY(x * 0.45).translate(x, 0.21, 1.985), lamp);

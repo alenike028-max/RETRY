@@ -86,6 +86,30 @@ kbd { padding: 0.05rem 0.35rem; border: 1px solid var(--rule); border-radius: 3p
 .stage-map path:not(.endless) { stroke-dasharray: 1; animation: draw 1.4s ease-out; }
 .stage-map .endless { mask-image: linear-gradient(90deg, #000 60%, transparent); }
 .stage-map circle { fill: var(--paper); }
+.painted-map { width: 100%; height: 6rem; overflow: visible; }
+.painted-map path { fill: none; stroke: rgb(255 255 255 / 45%); stroke-width: 3; stroke-linecap: round; vector-effect: non-scaling-stroke; }
+.painted-map .slower { stroke: #ff7a5c; }
+.painted-map .faster { stroke: #6fd08c; }
+.painted-map circle { fill: var(--paper); }
+.lost { animation: rise 0.4s; }
+.lost ol { display: grid; gap: 0.22rem; margin: 0.6rem 0; padding: 0; list-style: none; font-size: 0.88rem; }
+.lost li { position: relative; display: grid; grid-template-columns: 4rem 1fr auto; gap: 0.5rem; padding: 0.1rem 0.4rem 0.25rem; border-radius: 3px; }
+.lost .worst { background: rgb(255 122 92 / 16%); }
+.lost em { font-style: normal; font-variant-numeric: tabular-nums; }
+.lost .km { opacity: 0.7; font-variant-numeric: tabular-nums; }
+.lost i { position: absolute; bottom: 0; left: 0; height: 2px; background: rgb(255 255 255 / 40%); }
+.lost i.slower { background: #ff7a5c; }
+.lost i.faster { background: #6fd08c; }
+
+.podium { position: absolute; z-index: 3; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: space-between; padding: 1.4rem; background: linear-gradient(rgb(13 16 18 / 55%), transparent 22%, transparent 62%, rgb(13 16 18 / 80%)); pointer-events: auto; text-align: center; }
+.podium section { display: grid; gap: 0.7rem; justify-items: center; }
+.podium ol { display: flex; gap: 0.6rem; align-items: flex-end; margin: 0; padding: 0; list-style: none; }
+.podium li { display: grid; min-width: 8.5rem; padding: 0.5rem 0.9rem; border-top: 3px solid #b9bec2; border-radius: 4px; background: rgb(13 16 18 / 78%); }
+.podium li:first-child { border-color: #9a6336; }
+.podium li:nth-child(2) { padding-block: 0.8rem; border-color: #d8a520; }
+.podium li strong { font-size: 1.5rem; }
+.podium li em { font-style: normal; font-variant-numeric: tabular-nums; opacity: 0.75; }
+.podium li.me { background: rgb(174 74 38 / 85%); }
 .stage-map .start { fill: var(--signal); }
 @keyframes draw { from { stroke-dashoffset: 1; } }
 
@@ -211,6 +235,9 @@ kbd { padding: 0.05rem 0.35rem; border: 1px solid var(--rule); border-radius: 3p
 .upgrades button.on { border-color: var(--signal); background: var(--signal); }
 .swatches { display: flex; flex-wrap: wrap; gap: 0.4rem; align-items: center; margin-top: 0.45rem; }
 .livery { flex-basis: 100%; }
+.decals { display: grid; grid-template-columns: 5rem 1fr; gap: 0.6rem; margin: 0.4rem 0; }
+.decals label { display: grid; gap: 0.2rem; color: var(--quiet); font-size: 0.88rem; }
+.decals input { min-width: 0; padding: 0.3rem 0.5rem; border: 1px solid var(--rule); border-radius: 4px; background: rgb(255 255 255 / 7%); color: var(--paper); font: inherit; pointer-events: auto; }
 .swatch, .swatches input { width: 1.35rem; height: 1.35rem; padding: 0; border: 1px solid var(--rule); border-radius: 50%; pointer-events: auto; }
 .swatches input { overflow: hidden; appearance: none; background: none; cursor: pointer; }
 .swatches input::-webkit-color-swatch-wrapper { padding: 0; }

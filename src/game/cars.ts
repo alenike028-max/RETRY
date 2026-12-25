@@ -6,6 +6,9 @@ export type UpgradeId = 'engine' | 'brakes' | 'tyres' | 'suspension' | 'weight';
 export type RimStyle = 'original' | 'five' | 'multi' | 'disc';
 
 export const UPGRADES: readonly UpgradeId[] = ['engine', 'brakes', 'tyres', 'suspension', 'weight'];
+export type Graphic = 'none' | 'stripes' | 'slash' | 'check' | 'wave';
+export const GRAPHICS: readonly Graphic[] = ['none', 'stripes', 'slash', 'check', 'wave'];
+export const LONGEST_NAME = 14;
 export const RIM_STYLES: readonly RimStyle[] = ['original', 'five', 'multi', 'disc'];
 export const MAX_LEVEL = 3;
 
@@ -69,6 +72,13 @@ export interface CarSetup {
   readonly levels: Readonly<Record<UpgradeId, number>>;
   /** Four extra lamps on the bonnet, for the night. */
   readonly lamps: boolean;
+  /** Race number, from 1 to 999. */
+  readonly number: number | null;
+  /** Driver's name on the doors. May be empty. */
+  readonly name: string;
+  readonly graphic: Graphic;
+  /** CSS colour of the graphic. */
+  readonly accent: string;
 }
 
 export const STOCK_SETUP: CarSetup = {
@@ -77,6 +87,10 @@ export const STOCK_SETUP: CarSetup = {
   rimColor: '#d5d3cc',
   levels: { engine: 0, brakes: 0, tyres: 0, suspension: 0, weight: 0 },
   lamps: false,
+  number: null,
+  name: '',
+  graphic: 'none',
+  accent: '#ff5a2b',
 };
 
 export const PAINTS = ['#c4161c', '#ff5a2b', '#f2b705', '#1f7a4d', '#1457c8', '#5b2a86', '#e9e7e1', '#17191c'] as const;

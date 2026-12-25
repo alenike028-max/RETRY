@@ -1,6 +1,6 @@
 import { parseCode } from '../../server/stageCode';
 import { AWARDS, type Stats } from '../game/awards';
-import { CARS, type CarId, type CarSetup, MAX_LEVEL, STOCK_SETUP, type UpgradeId, UPGRADES } from '../game/cars';
+import { CARS, type CarId, type CarSetup, GRAPHICS, LONGEST_NAME, MAX_LEVEL, STOCK_SETUP, type UpgradeId, UPGRADES } from '../game/cars';
 import { type CupState, parseCup } from '../game/cup';
 import { FIRST_CREDITS, fitted, type Levels } from '../game/economy';
 import { type Bindings, DEFAULT_BINDINGS, parseBindings } from '../input/bindings';
@@ -193,6 +193,10 @@ function parseSetup(value: unknown): CarSetup {
     rimColor: hex(s.rimColor) ? s.rimColor : STOCK_SETUP.rimColor,
     levels: parseLevels(s.levels),
     lamps: s.lamps === true,
+    number: typeof s.number === 'number' && Number.isInteger(s.number) && s.number > 0 && s.number < 1000 ? s.number : null,
+    name: typeof s.name === 'string' ? s.name.slice(0, LONGEST_NAME) : '',
+    graphic: GRAPHICS.find((g) => g === s.graphic) ?? 'none',
+    accent: hex(s.accent) ? s.accent : STOCK_SETUP.accent,
   };
 }
 

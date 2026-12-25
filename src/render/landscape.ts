@@ -21,7 +21,7 @@ import { type BarrierSegment, FAR_SIZE, NEAR_SIZE, type Section, SECTION, type S
 import type { Model } from './assets';
 import { ENV } from './environment';
 import { createGroundMaterial } from './groundMaterial';
-import { InstancePool } from './instances';
+import { DETAIL_LAYER, InstancePool, isDistant } from './instances';
 import { barrierParts, type PropPart, signParts } from './props';
 import { snowCovered } from './snow';
 import { type ParkedModels, plainParts, RoadsideView } from './roadsideView';
@@ -119,6 +119,12 @@ export class Landscape {
   }
 
   update(eye: Vector3): void {
+    for (const list of this.meshes.values()) {
+      for (const mesh of list) {
+        const bounds = (mesh.geometry as BufferGeometry).boundingSphere;
+        mesh.layers.set(bounds && isDistant(bounds, eye) ? DETAIL_LAYER : 0);
+      }
+    }
     for (const pool of this.pools()) pool.flush();
     this.plants.update(eye);
     this.roadside.update(eye);
@@ -131,6 +137,8 @@ export class Landscape {
   private show(key: string, geometry: BufferGeometry, material: MeshStandardNodeMaterial, shadows: boolean): void {
     const mesh = new Mesh(geometry, material);
     mesh.receiveShadow = shadows;
+    // Ground is built in place and never moves.
+    mesh.matrixAutoUpdate = false;
     this.root.add(mesh);
     const list = this.meshes.get(key);
     if (list) list.push(mesh);

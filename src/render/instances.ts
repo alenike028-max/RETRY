@@ -1,8 +1,12 @@
-import { DynamicDrawUsage, Group, InstancedMesh, type Matrix4 } from 'three/webgpu';
+import { DynamicDrawUsage, Group, InstancedMesh, type Matrix4, type Sphere, type Vector3 } from 'three/webgpu';
 import type { PropPart } from './props';
 
 /** Layer of small or distant things, which the ambient occlusion pass skips to save time. */
 export const DETAIL_LAYER = 1;
+/** Contact shadows are centimetres wide, so further than this they are smaller than a pixel. */
+const CONTACT_RANGE = 90;
+
+export const isDistant = ({ center, radius }: Sphere, eye: Vector3): boolean => center.distanceTo(eye) - radius > CONTACT_RANGE;
 
 /** Copies of one object, grouped by the world chunk they belong to. */
 export class InstancePool {

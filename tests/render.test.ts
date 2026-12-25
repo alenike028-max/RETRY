@@ -1,5 +1,8 @@
-import { Quaternion, Vector3 } from 'three';
+import { Mesh, Quaternion, Sphere, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
+import type { RimStyle } from '../src/game/cars';
+import { createRim } from '../src/render/builtCar';
+import { isDistant } from '../src/render/instances';
 import { CameraRig, type CameraTarget } from '../src/render/cameraRig';
 import { SkidTrail } from '../src/render/skidTrail';
 
@@ -101,5 +104,21 @@ describe('skid trail', () => {
     expect(s.segments).toBe(3);
     expect(s.positions).toHaveLength(3 * 12);
     expect(s.positions[2]).toBe(3);
+  });
+});
+
+describe('draw calls', () => {
+  it('joins the pieces of a wheel that share a material', () => {
+    for (const style of ['disc', 'multi', 'five'] as RimStyle[]) {
+      let meshes = 0;
+      createRim(style, 1).traverse((o) => { if (o instanceof Mesh) meshes++; });
+      expect(meshes, style).toBeLessThanOrEqual(2);
+    }
+  });
+
+  it('leaves distant ground out of the contact shadow pass', () => {
+    const eye = new Vector3(0, 2, 0);
+    expect(isDistant(new Sphere(new Vector3(0, 0, 60), 40), eye)).toBe(false);
+    expect(isDistant(new Sphere(new Vector3(0, 0, 200), 40), eye)).toBe(true);
   });
 });

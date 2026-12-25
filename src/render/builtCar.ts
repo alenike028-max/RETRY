@@ -17,6 +17,7 @@ import {
 } from 'three/webgpu';
 import { CAR } from '../physics/config';
 import type { RimStyle } from '../game/cars';
+import { merge } from './props';
 
 type Profile = readonly (readonly [z: number, y: number])[];
 
@@ -189,10 +190,14 @@ export function createRim(style: RimStyle, out: number): Group {
   alloy.name = 'rim';
   const dark = new MeshStandardNodeMaterial({ color: '#0d0e0f', roughness: 0.6, metalness: 0.4 });
   const face = out * (WHEEL_WIDTH / 2 - 0.015);
+  const pieces = new Map<Material, BufferGeometry[]>([[alloy, []], [dark, []]]);
   const add = (geometry: BufferGeometry, material: Material, x: number): void => {
-    const mesh = new Mesh(geometry, material);
-    mesh.position.x = x;
-    rim.add(mesh);
+    pieces.get(material)?.push(geometry.translate(x, 0, 0));
+  };
+  /** One mesh for each material: a wheel is drawn several times per frame. */
+  const join = (): Group => {
+    for (const [material, list] of pieces) rim.add(new Mesh(merge(list), material));
+    return rim;
   };
   add(new CylinderGeometry(r, r, WHEEL_WIDTH - 0.03, 36, 1, true).rotateZ(Math.PI / 2), alloy, 0);
   add(new CylinderGeometry(r * 0.96, r * 0.96, 0.02, 32).rotateZ(Math.PI / 2), dark, face - out * 0.09);
@@ -204,12 +209,12 @@ export function createRim(style: RimStyle, out: number): Group {
       const a = (i / 8) * Math.PI * 2;
       add(new CylinderGeometry(0.028, 0.028, 0.022, 12).rotateZ(Math.PI / 2).translate(0, Math.cos(a) * r * 0.68, Math.sin(a) * r * 0.68), dark, face - out * 0.006);
     }
-    return rim;
+    return join();
   }
   const spokes = style === 'multi' ? 12 : 5;
   for (let i = 0; i < spokes; i++) {
     const spoke = new BoxGeometry(0.028, r, style === 'multi' ? 0.02 : 0.062).translate(0, r / 2, 0).rotateX((i / spokes) * Math.PI * 2);
     add(spoke, alloy, face - out * 0.004);
   }
-  return rim;
+  return join();
 }

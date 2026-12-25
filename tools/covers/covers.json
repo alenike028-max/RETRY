@@ -1,0 +1,968 @@
+[
+ {
+  "station": "techHouse",
+  "title": "A Clown With The Trumpet",
+  "artist": "Bist & Domino",
+  "slug": "a-clown-with-the-trumpet",
+  "img": "art/a-clown-with-the-trumpet-4.jpg",
+  "src": {
+   "title": "Figure of Britannia",
+   "by": "Longton Hall Porcelain Factory (British, Staffordshire, 1749–60)",
+   "date": "c. 1756",
+   "page": "https://clevelandart.org/art/1917.626",
+   "licence": "CC0"
+  }
+ },
+ {
+  "station": "techHouse",
+  "title": "Hoy & Monk (Crek & Sirous Remix)",
+  "artist": "Sven Laux",
+  "slug": "hoy-monk-crek-sirous-remix",
+  "img": "art/hoy-monk-crek-sirous-remix-4.jpg",
+  "src": {
+   "title": "Portrait of a Monk",
+   "by": "Gerard David (Netherlandish, 1450/60–1523)",
+   "date": "early 1500s",
+   "page": "https://clevelandart.org/art/1942.632",
+   "licence": "CC0"
+  }
+ },
+ {
+  "station": "techHouse",
+  "title": "Hoy & Monk (Keinzweiter Remix)",
+  "artist": "Sven Laux",
+  "slug": "hoy-monk-keinzweiter-remix",
+  "img": "art/hoy-monk-keinzweiter-remix-0.jpg",
+  "src": {
+   "title": "Columnar Figure of an Apostle",
+   "by": "",
+   "date": "c. 1180",
+   "page": "https://clevelandart.org/art/1919.38",
+   "licence": "CC0"
+  }
+ },
+ {
+  "station": "techHouse",
+  "title": "Houtje touwtje",
+  "artist": "Tramrail",
+  "slug": "houtje-touwtje",
+  "img": "art/houtje-touwtje-4.jpg",
+  "src": {
+   "title": "Mask (Kple Kple or Kouassi Gbe)",
+   "by": "",
+   "date": "late 1800s-early 1900s",
+   "page": "https://clevelandart.org/art/1975.155",
+   "licence": "CC0"
+  }
+ },
+ {
+  "station": "techHouse",
+  "title": "Come on",
+  "artist": "Tramrail",
+  "slug": "come-on",
+  "img": "art/come-on-1.jpg",
+  "src": {
+   "title": "Dancers",
+   "by": "Edgar Degas (French, 1834–1917)",
+   "date": "c. 1896",
+   "page": "https://clevelandart.org/art/1916.1043",
+   "licence": "CC0"
+  }
+ },
+ {
+  "station": "techHouse",
+  "title": "The Sleep of Reason (laze version)",
+  "artist": "Bist & Domino",
+  "slug": "the-sleep-of-reason-laze-version",
+  "img": "art/the-sleep-of-reason-laze-version-3.jpg",
+  "src": {
+   "title": "Elles: Woman in Bed",
+   "by": "Henri de Toulouse-Lautrec (French, 1864–1901)",
+   "date": "1896",
+   "page": "https://clevelandart.org/art/1925.1204.9",
+   "licence": "CC0"
+  }
+ },
+ {
+  "station": "techHouse",
+  "title": "White Light",
+  "artist": "Bist & Domino",
+  "slug": "white-light",
+  "img": "art/white-light-1.jpg",
+  "src": {
+   "title": "Water Lilies (Agapanthus)",
+   "by": "Claude Monet (French, 1840–1926)",
+   "date": "c. 1915–26",
+   "page": "https://clevelandart.org/art/1960.81",
+   "licence": "CC0"
+  }
+ },
+ {
+  "station": "techHouse",
+  "title": "The Sleep of Reason",
+  "artist": "Bist & Domino",
+  "slug": "the-sleep-of-reason",
+  "img": "art/the-sleep-of-reason-0.jpg",
+  "src": {
+   "title": "The Sleep of Reason Produces Monsters, Plate 43",
+   "by": "Francisco de Goya (Spanish, 1746–1828)",
+   "date": "1799 (c. 1855)",
+   "page": "https://clevelandart.org/art/1922.638",
+   "licence": "CC0"
+  }
+ },
+ {
+  "station": "techHouse",
+  "title": "Angry meat",
+  "artist": "Shopping Zombies",
+  "slug": "angry-meat",
+  "img": "art/angry-meat-0.jpg",
+  "src": {
+   "title": "Carcasses",
+   "by": "Alexandre-Gabriel Decamps (French, 1803–1860)",
+   "date": "1840–1860",
+   "page": "https://clevelandart.org/art/2008.344",
+   "licence": "CC0"
+  }
+ },
+ {
+  "station": "techHouse",
+  "title": "Robots",
+  "artist": "Shopping Zombies",
+  "slug": "robots",
+  "img": "art/robots-3.jpg",
+  "src": {
+   "title": "Man's Bwami Prestige Cap (sawamazembe)",
+   "by": "",
+   "date": "early to mid-1900s",
+   "page": "https://clevelandart.org/art/1995.211",
+   "licence": "CC0"
+  }
+ },
+ {
+  "station": "techHouse",
+  "title": "Don't ya wanna boogie in Wonderland",
+  "artist": "Mr.DeVo!",
+  "slug": "don-t-ya-wanna-boogie-in-wonderland",
+  "img": "art/don-t-ya-wanna-boogie-in-wonderland-0.jpg",
+  "src": {
+   "title": "Mushroom Night Lamp",
+   "by": "Tiffany Glass & Decorating Company (America, New York, 1892–1902)",
+   "date": "c. 1896–1902",
+   "page": "https://clevelandart.org/art/2018.288",
+   "licence": "CC0"
+  }
+ },
+ {
+  "station": "techHouse",
+  "title": "Feel the pressure",
+  "artist": "Mr.DeVo!",
+  "slug": "feel-the-pressure",
+  "img": "art/feel-the-pressure-0.jpg",
+  "src": {
+   "title": "Wave",
+   "by": "Aristide Maillol (French, 1861–1944)",
+   "date": "1895–98",
+   "page": "https://clevelandart.org/art/1997.5",
+   "licence": "CC0"
+  }
+ },
+ {
+  "station": "techHouse",
+  "title": "It's showtime!",
+  "artist": "Mr.DeVo!",
+  "slug": "it-s-showtime",
+  "img": "art/it-s-showtime-3.jpg",
+  "src": {
+   "title": "Arashi Rikan II as Danshichi Kurōbei in \"Mirror of Naniwa: The Summer Festival\"",
+   "by": "Shunbaisai Hokuei (Japanese, d. 1837)",
+   "date": "1832",
+   "page": "https://clevelandart.org/art/1980.84",
+   "licence": "CC0"
+  }
+ },
+ {
+  "station": "techHouse",
+  "title": "Vunzvuzela",
+  "artist": "Mr.DeVo!",
+  "slug": "vunzvuzela",
+  "img": "art/vunzvuzela-0.jpg",
+  "src": {
+   "title": "Tiger Hunt of Ram Singh II",
+   "by": "",
+   "date": "c. 1830–40",
+   "page": "https://clevelandart.org/art/1991.168",
+   "licence": "CC0"
+  }
+ },
+ {
+  "station": "techHouse",
+  "title": "Get down",
+  "artist": "Mr.DeVo!",
+  "slug": "get-down",
+  "img": "art/get-down-2.jpg",
+  "src": {
+   "title": "Outer Staircase of a Gothic Ruin",
+   "by": "Domenico Quaglio (German, 1787–1837)",
+   "date": "1830",
+   "page": "https://clevelandart.org/art/1980.218",
+   "licence": "CC0"
+  }
+ },
+ {
+  "station": "techHouse",
+  "title": "salutem",
+  "artist": "klaus pp & sloxxx",
+  "slug": "salutem",
+  "img": "art/salutem-0.jpg",
+  "src": {
+   "title": "Peter Bruegel",
+   "by": "Aegidius Sadeler (Flemish, c. 1570–1629)",
+   "date": "1606",
+   "page": "https://clevelandart.org/art/1925.1218",
+   "licence": "CC0"
+  }
+ },
+ {
+  "station": "rock",
+  "title": "Metalmania",
+  "artist": "Kevin MacLeod",
+  "slug": "metalmania",
+  "img": "art/metalmania-2.jpg",
+  "src": {
+   "title": "Cuirassier's Armor: Helmet",
+   "by": "",
+   "date": "c. 1600–20",
+   "page": "https://clevelandart.org/art/2012.37.a",
+   "licence": "CC0"
+  }
+ },
+ {
+  "station": "rock",
+  "title": "Ready Aim Fire",
+  "artist": "Kevin MacLeod",
+  "slug": "ready-aim-fire",
+  "img": "art/ready-aim-fire-0.jpg",
+  "src": {
+   "title": "Herakles the Archer",
+   "by": "Emile Antoine Bourdelle (French, 1861–1929)",
+   "date": "1908–9",
+   "page": "https://clevelandart.org/art/1939.62",
+   "licence": "CC0"
+  }
+ },
+ {
+  "station": "rock",
+  "title": "Exhilarate",
+  "artist": "Kevin MacLeod",
+  "slug": "exhilarate",
+  "img": "art/exhilarate-2.jpg",
+  "src": {
+   "title": "Before the Race",
+   "by": "Edgar Degas (French, 1834–1917)",
+   "date": "c. 1887–89",
+   "page": "https://clevelandart.org/art/1958.27",
+   "licence": "CC0"
+  }
+ },
+ {
+  "station": "rock",
+  "title": "Summon the Rawk",
+  "artist": "Kevin MacLeod",
+  "slug": "summon-the-rawk",
+  "img": "art/summon-the-rawk-1.jpg",
+  "src": {
+   "title": "A Storm Behind the Isle of Wight",
+   "by": "Julius Caesar Ibbetson (British, 1759–1817)",
+   "date": "c.179(?)",
+   "page": "https://clevelandart.org/art/1948.461",
+   "licence": "CC0"
+  }
+ },
+ {
+  "station": "rock",
+  "title": "Professor Umlaut",
+  "artist": "Kevin MacLeod",
+  "slug": "professor-umlaut",
+  "img": "art/professor-umlaut-0.jpg",
+  "src": {
+   "title": "Saint Jerome",
+   "by": "Jusepe de Ribera (Spanish, 1591–1652)",
+   "date": "c. 1638–40",
+   "page": "https://clevelandart.org/art/1961.219",
+   "licence": "CC0"
+  }
+ },
+ {
+  "station": "rock",
+  "title": "Hot Pursuit",
+  "artist": "Kevin MacLeod",
+  "slug": "hot-pursuit",
+  "img": "art/hot-pursuit-0.jpg",
+  "src": {
+   "title": "Fox Hunting, No. 4",
+   "by": "Thomas Sutherland (British, 1785–1838)",
+   "date": "1800–38",
+   "page": "https://clevelandart.org/art/1940.878",
+   "licence": "CC0"
+  }
+ },
+ {
+  "station": "rock",
+  "title": "Nonstop",
+  "artist": "Kevin MacLeod",
+  "slug": "nonstop",
+  "img": "art/nonstop-0.jpg",
+  "src": {
+   "title": "Locomotive",
+   "by": "John Stuart (British, 1831–1907)",
+   "date": "c. 1880s",
+   "page": "https://clevelandart.org/art/1991.276",
+   "licence": "CC0"
+  }
+ },
+ {
+  "station": "rock",
+  "title": "Blown Away",
+  "artist": "Kevin MacLeod",
+  "slug": "blown-away",
+  "img": "art/blown-away-1.jpg",
+  "src": {
+   "title": "Tiger in Wind",
+   "by": "Maruyama Ōkyo (Japanese, 1733–1795)",
+   "date": "1800s",
+   "page": "https://clevelandart.org/art/1971.232",
+   "licence": "CC0"
+  }
+ },
+ {
+  "station": "rock",
+  "title": "Latin Industries",
+  "artist": "Kevin MacLeod",
+  "slug": "latin-industries",
+  "img": "art/latin-industries-1.jpg",
+  "src": {
+   "title": "Figure of Budai or Hotei with Jar",
+   "by": "Chantilly Porcelain Factory (French)",
+   "date": "c. 1735–40",
+   "page": "https://clevelandart.org/art/1947.62",
+   "licence": "CC0"
+  }
+ },
+ {
+  "station": "electronic",
+  "title": "Voltaic",
+  "artist": "Kevin MacLeod",
+  "slug": "voltaic",
+  "img": "art/voltaic-0.jpg",
+  "src": {
+   "title": "Buddhist Ritual Bell",
+   "by": "",
+   "date": "1300s",
+   "page": "https://clevelandart.org/art/1998.123",
+   "licence": "CC0"
+  }
+ },
+ {
+  "station": "electronic",
+  "title": "Ouroboros",
+  "artist": "Kevin MacLeod",
+  "slug": "ouroboros",
+  "img": "art/ouroboros-0.jpg",
+  "src": {
+   "title": "The prince, a son of the ruler of Sistan, enters the service of a snake, from a Tuti-nama (Tales of a Parrot): Thirty-seventh Night",
+   "by": "",
+   "date": "c. 1560",
+   "page": "https://clevelandart.org/art/1962.279.245.b",
+   "licence": "CC0"
+  }
+ },
+ {
+  "station": "electronic",
+  "title": "Club Diver",
+  "artist": "Kevin MacLeod",
+  "slug": "club-diver",
+  "img": "art/club-diver-0.jpg",
+  "src": {
+   "title": "High-Footed Bowl with Lotus Pond",
+   "by": "Seifū Yohei III (Japanese, 1851–1914)",
+   "date": "1887–92",
+   "page": "https://clevelandart.org/art/2022.155",
+   "licence": "CC0"
+  }
+ },
+ {
+  "station": "electronic",
+  "title": "Cyborg Ninja",
+  "artist": "Kevin MacLeod",
+  "slug": "cyborg-ninja",
+  "img": "art/cyborg-ninja-3.jpg",
+  "src": {
+   "title": "Entertainment Scene",
+   "by": "Miyagawa Chōshun (Japanese, 1683–1753)",
+   "date": "c. 1710–53",
+   "page": "https://clevelandart.org/art/1985.17",
+   "licence": "CC0"
+  }
+ },
+ {
+  "station": "electronic",
+  "title": "Furious Freak",
+  "artist": "Kevin MacLeod",
+  "slug": "furious-freak",
+  "img": "art/furious-freak-2.jpg",
+  "src": {
+   "title": "Bull Head Attachment",
+   "by": "",
+   "date": "c. 700–600 BCE",
+   "page": "https://clevelandart.org/art/1942.204",
+   "licence": "CC0"
+  }
+ },
+ {
+  "station": "electronic",
+  "title": "Laserpack",
+  "artist": "Kevin MacLeod",
+  "slug": "laserpack",
+  "img": "art/laserpack-0.jpg",
+  "src": {
+   "title": "Geometric Abstraction",
+   "by": "Pim van Os (Dutch, 1910–1954)",
+   "date": "c. 1950",
+   "page": "https://clevelandart.org/art/1993.143",
+   "licence": "CC0"
+  }
+ },
+ {
+  "station": "electronic",
+  "title": "Rhinoceros",
+  "artist": "Kevin MacLeod",
+  "slug": "rhinoceros",
+  "img": "art/rhinoceros-0.jpg",
+  "src": {
+   "title": "The Rhinoceros",
+   "by": "Albrecht Dürer (German, 1471–1528)",
+   "date": "1515",
+   "page": "https://clevelandart.org/art/1993.9",
+   "licence": "CC0"
+  }
+ },
+ {
+  "station": "electronic",
+  "title": "Exit the Premises",
+  "artist": "Kevin MacLeod",
+  "slug": "exit-the-premises",
+  "img": "art/exit-the-premises-0.jpg",
+  "src": {
+   "title": "Doorway from the Isaac Gillet House, Painesville, Ohio",
+   "by": "Jonathan Goldsmith (American, 1783–1847)",
+   "date": "1821",
+   "page": "https://clevelandart.org/art/1959.342",
+   "licence": "CC0"
+  }
+ },
+ {
+  "station": "electronic",
+  "title": "A ninja among oscillators",
+  "artist": "Rolemusic",
+  "slug": "a-ninja-among-oscillators",
+  "img": "art/a-ninja-among-oscillators-3.jpg",
+  "src": {
+   "title": "Ichikawa Danjuro VII as Kan Shojo in the Mt. Tenpai Scene, from the series Famous Kabuki Plays",
+   "by": "Utagawa Kunisada (Japanese, 1786–1865)",
+   "date": "1814",
+   "page": "https://clevelandart.org/art/1985.333",
+   "licence": "CC0"
+  }
+ },
+ {
+  "station": "electronic",
+  "title": "Neoishiki",
+  "artist": "Rolemusic",
+  "slug": "neoishiki",
+  "img": "art/neoishiki-0.jpg",
+  "src": {
+   "title": "Leaping Carp",
+   "by": "Liu Jie (Chinese, c. 1447–1520s)",
+   "date": "1368–1644",
+   "page": "https://clevelandart.org/art/1977.55",
+   "licence": "CC0"
+  }
+ },
+ {
+  "station": "electronic",
+  "title": "pl4y1ng",
+  "artist": "Rolemusic",
+  "slug": "pl4y1ng",
+  "img": "art/pl4y1ng-4.jpg",
+  "src": {
+   "title": "Plate with Playing Cards",
+   "by": "",
+   "date": "c. 1760",
+   "page": "https://clevelandart.org/art/1966.223",
+   "licence": "CC0"
+  }
+ },
+ {
+  "station": "electronic",
+  "title": "Yokushun",
+  "artist": "Rolemusic",
+  "slug": "yokushun",
+  "img": "art/yokushun-0.jpg",
+  "src": {
+   "title": "Cherry Blossoms in the Wind",
+   "by": "Utagawa Toyokuni (Japanese, 1769–1825)",
+   "date": "late 1790s",
+   "page": "https://clevelandart.org/art/1975.97.a",
+   "licence": "CC0"
+  }
+ },
+ {
+  "station": "electronic",
+  "title": "Everyone is so alive",
+  "artist": "Loyalty Freak Music",
+  "slug": "everyone-is-so-alive",
+  "img": "art/everyone-is-so-alive-4.jpg",
+  "src": {
+   "title": "The Continence of Scipio",
+   "by": "Giovanni Antonio Pellegrini (Italian, 1675–1741)",
+   "date": "c. 1710",
+   "page": "https://clevelandart.org/art/1968.207",
+   "licence": "CC0"
+  }
+ },
+ {
+  "station": "electronic",
+  "title": "High Technologic Beat Explosion",
+  "artist": "Loyalty Freak Music",
+  "slug": "high-technologic-beat-explosion",
+  "img": "art/high-technologic-beat-explosion-1.jpg",
+  "src": {
+   "title": "Fireworks at Ryōgoku, from the series One Hundred Views of Famous Places in Edo",
+   "by": "Utagawa Hiroshige (Japanese, 1797–1858)",
+   "date": "1858",
+   "page": "https://clevelandart.org/art/1940.986",
+   "licence": "CC0"
+  }
+ },
+ {
+  "station": "songs",
+  "title": "Let It In",
+  "artist": "Josh Woodward",
+  "slug": "let-it-in",
+  "img": "art/let-it-in-1.jpg",
+  "src": {
+   "title": "Evening at the Window",
+   "by": "Alphonse Legros (French, 1837–1911)",
+   "date": "1884",
+   "page": "https://clevelandart.org/art/1944.516",
+   "licence": "CC0"
+  }
+ },
+ {
+  "station": "songs",
+  "title": "Cherubs",
+  "artist": "Josh Woodward",
+  "slug": "cherubs",
+  "img": "art/cherubs-0.jpg",
+  "src": {
+   "title": "Virgin and Child Enthroned with Saints Francis and Giovanni Gualberto",
+   "by": "Benedetto Buglioni (Italian, 1461–1521)",
+   "date": "c. 1510–20",
+   "page": "https://clevelandart.org/art/1921.1180",
+   "licence": "CC0"
+  }
+ },
+ {
+  "station": "songs",
+  "title": "Infinite Horizon",
+  "artist": "Josh Woodward",
+  "slug": "infinite-horizon",
+  "img": "art/infinite-horizon-0.jpg",
+  "src": {
+   "title": "Seascape with Open Sky",
+   "by": "Eugène Boudin (French, 1824–1898)",
+   "date": "1860",
+   "page": "https://clevelandart.org/art/2020.116",
+   "licence": "CC0"
+  }
+ },
+ {
+  "station": "songs",
+  "title": "Anchor",
+  "artist": "Josh Woodward",
+  "slug": "anchor",
+  "img": "art/anchor-0.jpg",
+  "src": {
+   "title": "Boy with Anchor",
+   "by": "Winslow Homer (American, 1836–1910)",
+   "date": "1873",
+   "page": "https://clevelandart.org/art/1954.128",
+   "licence": "CC0"
+  }
+ },
+ {
+  "station": "songs",
+  "title": "Already There",
+  "artist": "Josh Woodward",
+  "slug": "already-there",
+  "img": "art/already-there-0.jpg",
+  "src": {
+   "title": "The Large Plane Trees (Road Menders at Saint-Rémy)",
+   "by": "Vincent van Gogh (Dutch, 1853–1890)",
+   "date": "1889",
+   "page": "https://clevelandart.org/art/1947.209",
+   "licence": "CC0"
+  }
+ },
+ {
+  "station": "songs",
+  "title": "Pompeii",
+  "artist": "Josh Woodward",
+  "slug": "pompeii",
+  "img": "art/pompeii-1.jpg",
+  "src": {
+   "title": "Mount Vesuvius at Midnight",
+   "by": "Albert Bierstadt (American, born Prussia [now Germany], 1830–1902)",
+   "date": "1868",
+   "page": "https://clevelandart.org/art/1949.541",
+   "licence": "CC0"
+  }
+ },
+ {
+  "station": "songs",
+  "title": "Here Lies",
+  "artist": "Josh Woodward",
+  "slug": "here-lies",
+  "img": "art/here-lies-3.jpg",
+  "src": {
+   "title": "Apis Bull",
+   "by": "",
+   "date": "400–100 BCE",
+   "page": "https://clevelandart.org/art/1969.118",
+   "licence": "CC0"
+  }
+ },
+ {
+  "station": "songs",
+  "title": "Half-Life",
+  "artist": "Josh Woodward",
+  "slug": "half-life",
+  "img": "art/half-life-3.jpg",
+  "src": {
+   "title": "Ruin by the Sea",
+   "by": "Arnold Böcklin (Swiss, 1827–1901)",
+   "date": "1881",
+   "page": "https://clevelandart.org/art/1979.57",
+   "licence": "CC0"
+  }
+ },
+ {
+  "station": "songs",
+  "title": "Bully",
+  "artist": "Josh Woodward",
+  "slug": "bully",
+  "img": "art/bully-0.jpg",
+  "src": {
+   "title": "Stag at Sharkey's",
+   "by": "George Bellows (American, 1882–1925)",
+   "date": "1909",
+   "page": "https://clevelandart.org/art/1922.1133",
+   "licence": "CC0"
+  }
+ },
+ {
+  "station": "songs",
+  "title": "Same Boat",
+  "artist": "Josh Woodward",
+  "slug": "same-boat",
+  "img": "art/same-boat-3.jpg",
+  "src": {
+   "title": "Royal Women Celebrating Diwali",
+   "by": "",
+   "date": "c. 1760",
+   "page": "https://clevelandart.org/art/1971.82",
+   "licence": "CC0"
+  }
+ },
+ {
+  "station": "songs",
+  "title": "The Maze",
+  "artist": "Josh Woodward",
+  "slug": "the-maze",
+  "img": "art/the-maze-0.jpg",
+  "src": {
+   "title": "Labyrinth Mola Panel",
+   "by": "",
+   "date": "before 1960",
+   "page": "https://clevelandart.org/art/2021.153",
+   "licence": "CC0"
+  }
+ },
+ {
+  "station": "songs",
+  "title": "Cherry",
+  "artist": "Josh Woodward",
+  "slug": "cherry",
+  "img": "art/cherry-0.jpg",
+  "src": {
+   "title": "Pomona Britannica: No. 10 - Cherries",
+   "by": "George Brookshaw (British, 1751–1823)",
+   "date": "1805, published 1812",
+   "page": "https://clevelandart.org/art/2020.168",
+   "licence": "CC0"
+  }
+ },
+ {
+  "station": "songs",
+  "title": "Big Disco Ball",
+  "artist": "Josh Woodward",
+  "slug": "big-disco-ball",
+  "img": "art/big-disco-ball-0.jpg",
+  "src": {
+   "title": "His Eminence Commander in Chief and Party, Shimla",
+   "by": "Raja Deen Dayal (Indian, 1844–1905)",
+   "date": "1887",
+   "page": "https://clevelandart.org/art/2016.266.4",
+   "licence": "CC0"
+  }
+ },
+ {
+  "station": "songs",
+  "title": "The Spirit World",
+  "artist": "Josh Woodward",
+  "slug": "the-spirit-world",
+  "img": "art/the-spirit-world-0.jpg",
+  "src": {
+   "title": "The Ghost Story",
+   "by": "Walter MacEwen (American, 1860–1943)",
+   "date": "1887",
+   "page": "https://clevelandart.org/art/1923.416",
+   "licence": "CC0"
+  }
+ },
+ {
+  "station": "songs",
+  "title": "Sundown",
+  "artist": "Josh Woodward",
+  "slug": "sundown",
+  "img": "art/sundown-4.jpg",
+  "src": {
+   "title": "Twilight in the Wilderness",
+   "by": "Frederic Edwin Church (American, 1826–1900)",
+   "date": "1860",
+   "page": "https://clevelandart.org/art/1965.233",
+   "licence": "CC0"
+  }
+ },
+ {
+  "station": "groove",
+  "title": "Roller Fever",
+  "artist": "Loyalty Freak Music",
+  "slug": "roller-fever",
+  "img": "art/roller-fever-1.jpg",
+  "src": {
+   "title": "Ice Skating Rink",
+   "by": "Jules Chéret (French, 1836–1932)",
+   "date": "1893",
+   "page": "https://clevelandart.org/art/1978.1054",
+   "licence": "CC0"
+  }
+ },
+ {
+  "station": "groove",
+  "title": "Dance Robot ACTIVATE",
+  "artist": "Loyalty Freak Music",
+  "slug": "dance-robot-activate",
+  "img": "art/dance-robot-activate-2.jpg",
+  "src": {
+   "title": "A Puppet Made from a Bucket, A Lady of the Enpō Era (1673–1681), from the series Thirty-six Elegant Selections",
+   "by": "Mizuno Toshikata (Japanese, 1866–1908)",
+   "date": "1894",
+   "page": "https://clevelandart.org/art/2017.75",
+   "licence": "CC0"
+  }
+ },
+ {
+  "station": "groove",
+  "title": "I'M ON FIRE",
+  "artist": "Loyalty Freak Music",
+  "slug": "i-m-on-fire",
+  "img": "art/i-m-on-fire-4.jpg",
+  "src": {
+   "title": "Sacrificial Fire, from the \"Tula Ram\" Bhagavata Purana",
+   "by": "",
+   "date": "c. 1720",
+   "page": "https://clevelandart.org/art/1990.40",
+   "licence": "CC0"
+  }
+ },
+ {
+  "station": "groove",
+  "title": "Can't Stop My Feet !",
+  "artist": "Loyalty Freak Music",
+  "slug": "can-t-stop-my-feet",
+  "img": "art/can-t-stop-my-feet-3.jpg",
+  "src": {
+   "title": "Woman Putting on Her Shoes",
+   "by": "Ernst Ludwig Kirchner (German, 1880–1938)",
+   "date": "1912",
+   "page": "https://clevelandart.org/art/1963.236",
+   "licence": "CC0"
+  }
+ },
+ {
+  "station": "groove",
+  "title": "Grab A Partner",
+  "artist": "Loyalty Freak Music",
+  "slug": "grab-a-partner",
+  "img": "art/grab-a-partner-0.jpg",
+  "src": {
+   "title": "The Waltz",
+   "by": "Anders Zorn (Swedish, 1860–1920)",
+   "date": "1891",
+   "page": "https://clevelandart.org/art/1937.652",
+   "licence": "CC0"
+  }
+ },
+ {
+  "station": "groove",
+  "title": "Last Energy For The Day",
+  "artist": "Loyalty Freak Music",
+  "slug": "last-energy-for-the-day",
+  "img": "art/last-energy-for-the-day-1.jpg",
+  "src": {
+   "title": "Indian Basket Lamp ",
+   "by": "Tiffany Studios (United States, New York, 1902–32)",
+   "date": "c. 1902–10",
+   "page": "https://clevelandart.org/art/2018.276",
+   "licence": "CC0"
+  }
+ },
+ {
+  "station": "groove",
+  "title": "As Colourful As Ever",
+  "artist": "Broke For Free",
+  "slug": "as-colourful-as-ever",
+  "img": "art/as-colourful-as-ever-0.jpg",
+  "src": {
+   "title": "Crazy Quilt",
+   "by": "Louisa Joiner (American, 1844–1911)",
+   "date": "c. 1887–1900",
+   "page": "https://clevelandart.org/art/2000.63",
+   "licence": "CC0"
+  }
+ },
+ {
+  "station": "groove",
+  "title": "Knock Knock",
+  "artist": "Broke For Free",
+  "slug": "knock-knock",
+  "img": "art/knock-knock-1.jpg",
+  "src": {
+   "title": "False Door of Nykara",
+   "by": "",
+   "date": "2408–2341 BCE",
+   "page": "https://clevelandart.org/art/1964.91",
+   "licence": "CC0"
+  }
+ },
+ {
+  "station": "groove",
+  "title": "Only Knows",
+  "artist": "Broke For Free",
+  "slug": "only-knows",
+  "img": "art/only-knows-0.jpg",
+  "src": {
+   "title": "The Moon-Viewing Promontory, from One Hundred Views of Famous Places in Edo",
+   "by": "Utagawa Hiroshige (Japanese, 1797–1858)",
+   "date": "1857",
+   "page": "https://clevelandart.org/art/1985.320",
+   "licence": "CC0"
+  }
+ },
+ {
+  "station": "groove",
+  "title": "Note Drop",
+  "artist": "Broke For Free",
+  "slug": "note-drop",
+  "img": "art/note-drop-4.jpg",
+  "src": {
+   "title": "Rain Clearing over a Summer’s Mountain",
+   "by": "Seifū Yohei III (Japanese, 1851–1914)",
+   "date": "1893–1914",
+   "page": "https://clevelandart.org/art/2022.151",
+   "licence": "CC0"
+  }
+ },
+ {
+  "station": "groove",
+  "title": "Night Owl",
+  "artist": "Broke For Free",
+  "slug": "night-owl",
+  "img": "art/night-owl-0.jpg",
+  "src": {
+   "title": "Pair of Owl-shaped Jars",
+   "by": "",
+   "date": "206 BCE–9 CE",
+   "page": "https://clevelandart.org/art/2020.178",
+   "licence": "CC0"
+  }
+ },
+ {
+  "station": "groove",
+  "title": "My Always Mood",
+  "artist": "Broke For Free",
+  "slug": "my-always-mood",
+  "img": "art/my-always-mood-1.jpg",
+  "src": {
+   "title": "Evening, Melancholy I",
+   "by": "Edvard Munch (Norwegian, 1863–1944)",
+   "date": "1896",
+   "page": "https://clevelandart.org/art/1959.82",
+   "licence": "CC0"
+  }
+ },
+ {
+  "station": "groove",
+  "title": "Day Bird",
+  "artist": "Broke For Free",
+  "slug": "day-bird",
+  "img": "art/day-bird-4.jpg",
+  "src": {
+   "title": "Double Bird-Headed Figure Pendant",
+   "by": "",
+   "date": "c. 1000–1500",
+   "page": "https://clevelandart.org/art/1951.442",
+   "licence": "CC0"
+  }
+ },
+ {
+  "station": "groove",
+  "title": "Dancing in the street",
+  "artist": "Loyalty Freak Music",
+  "slug": "dancing-in-the-street",
+  "img": "art/already-there-4.jpg",
+  "src": {
+   "title": "India. Calcutta. Upper Chitpore Road (A), after photo by Dr. Kurt Boeck",
+   "by": "Photoglob Co. (Zurich, active c. 1890–1910)",
+   "date": "c. 1890–1910",
+   "page": "https://clevelandart.org/art/2019.187",
+   "licence": "CC0"
+  }
+ },
+ {
+  "station": "groove",
+  "title": "Aeroplane",
+  "artist": "Loyalty Freak Music",
+  "slug": "aeroplane",
+  "img": "art/infinite-horizon-3.jpg",
+  "src": {
+   "title": "The Beach at Saint-Jacut",
+   "by": "Édouard Vuillard (French, 1868–1940)",
+   "date": "1909",
+   "page": "https://clevelandart.org/art/2020.143",
+   "licence": "CC0"
+  }
+ }
+]

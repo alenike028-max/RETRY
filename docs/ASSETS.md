@@ -62,6 +62,8 @@ Only CC0 and CC BY music may be added, through `tools/radio/build_stations.py`, 
 | [Happy in Novi Sad](https://archive.org/details/unfound88) | klaus pp & sloxxx | CC BY 4.0 |
 | [Roller Disco Dance Dance](https://archive.org/details/LoyaltyFreakMusic-ROLLERDISCODANCEDANCE), [Robot Dance](https://archive.org/details/ROBOTDANCE), [Lofi Ambient Songs](https://archive.org/details/loyalty-freak-music-lofi-ambient-songs) | Loyalty Freak Music | CC0 |
 
+The covers shown with the songs were designed for RETRY from CC0 works: see [COVERS.md](COVERS.md).
+
 ## Published at the user's decision
 
 The user chose to publish these on 2026-12-25, after being told of the concerns below. If a rights holder objects, delete

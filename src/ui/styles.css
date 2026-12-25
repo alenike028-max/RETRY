@@ -152,6 +152,8 @@ kbd { padding: 0.05rem 0.35rem; border: 1px solid var(--rule); border-radius: 3p
 .cover-art { display: grid; aspect-ratio: 1; place-items: center; border-radius: 4px; background: rgb(228 226 220 / 8%); color: var(--quiet); overflow: hidden; }
 .cover-art img { width: 100%; height: 100%; object-fit: cover; }
 .cover-art .icon { width: 38%; height: 38%; }
+.cover-art.station > * { grid-area: 1 / 1; }
+.cover-art.station img { min-height: 0; }
 .cover-art.station { color: rgb(255 255 255 / 88%); }
 .station.techHouse { background: linear-gradient(150deg, #1f8a70, #10242e); }
 .station.rock { background: linear-gradient(150deg, #a94a28, #3a1410); }
@@ -201,6 +203,9 @@ kbd { padding: 0.05rem 0.35rem; border: 1px solid var(--rule); border-radius: 3p
 .tracks li button:not(.track) .icon { width: 0.85rem; height: 0.85rem; }
 .tracks li button:hover:enabled { background: var(--lift); }
 .tracks .track { display: grid; grid-template-columns: 1.6rem minmax(0, 3fr) minmax(0, 2fr) auto; gap: 0.6rem; }
+.tracks .pictured { grid-template-columns: 1.6rem 2.2rem minmax(0, 3fr) minmax(0, 2fr) auto; align-items: center; }
+.thumb { aspect-ratio: 1; border-radius: 3px; background: var(--lift); }
+.thumb img { display: block; width: 100%; height: 100%; object-fit: cover; }
 .track > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .track strong { font-weight: 400; }
 .track span { color: var(--quiet); }

@@ -9,6 +9,11 @@ export interface Station {
   readonly tracks: readonly Track[];
 }
 
+/** Cover drawn for the game by `tools/covers`. */
+function coverOf(title: string): string {
+  return `/covers/${title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')}.webp`;
+}
+
 /** Free music streamed from the Internet Archive, by the artists in `stationData.ts`. */
 export const STATIONS: readonly Station[] = (Object.keys(STATION_TRACKS) as StationName[]).map((name) => ({
   id: `station:${name}`,
@@ -23,6 +28,7 @@ export const STATIONS: readonly Station[] = (Object.keys(STATION_TRACKS) as Stat
     cover: null,
     stream: {
       url: `https://archive.org/download/${album}/${file.split('/').map(encodeURIComponent).join('/')}`,
+      cover: coverOf(title),
       page: `https://archive.org/details/${album}`,
       licence: ALBUMS[album].licence,
       terms: ALBUMS[album].terms,

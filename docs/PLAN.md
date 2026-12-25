@@ -53,7 +53,8 @@ Done:
 - Duels: a finished run becomes a link (`/?duello=CODE`, `server/duel.ts`, kept 30 days). Whoever opens it drives the same stage, with the same accidents and weather, against that ghost.
 - Seven school lessons. The timed exam opens after the other six.
 - Sound computed from physical models on the audio thread: engine, turbo, gearbox, tyres on each surface, weather, impacts.
-- Radio with five stations, tech house by default, of freely licensed music, streamed from the Internet Archive.
+- Radio with five stations, tech house by default, of freely licensed music, streamed from the Internet Archive. Every song has a cover designed for the game from CC0 museum works.
+- Lamps light up on the car itself. In the garage, a click opens the doors and the bonnet, with an engine underneath.
 - Music player for the user's own files: playlists, shuffle, covers, card while driving, quieter when the co-driver speaks. Copies stay in the browser (IndexedDB).
 - Ghost cars: the player's best run or the online leader's.
 - Challenge of the day: same stage, weather, standard car, and hazards for everybody, with its own leaderboard for a week.

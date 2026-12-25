@@ -1,3 +1,4 @@
+import { existsSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { addTracks, createPlaylist, EMPTY_LIBRARY, type Track } from '../src/music/library';
 import { listTracks, startList, STATIONS } from '../src/music/stations';
@@ -16,6 +17,12 @@ describe('radio stations', () => {
       expect(t.artist).not.toBe('');
       expect(t.duration).toBeGreaterThan(60);
     }
+  });
+
+  it('have a cover of its own for every song', () => {
+    const art = STATIONS.flatMap((s) => s.tracks).map((t) => t.stream?.cover ?? '');
+    expect(new Set(art).size).toBe(art.length);
+    for (const url of art) expect(existsSync(`public${url}`), url).toBe(true);
   });
 
   it('are listed like playlists', () => {

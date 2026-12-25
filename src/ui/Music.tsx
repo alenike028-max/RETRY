@@ -31,6 +31,11 @@ function useCurrent(): Track | undefined {
   return useMusicStore((s) => listTracks(s.library, list).find((t) => t.id === s.current));
 }
 
+/** Lies over the station's icon, which stays when the picture is missing. */
+function Art({ url }: { url: string }) {
+  return <img src={url} alt="" loading="lazy" onError={(e) => (e.currentTarget.hidden = true)} />;
+}
+
 function Cover({ track }: { track: Track | undefined }) {
   const url = useMusicStore((s) => (track ? s.covers[track.id] : undefined));
   const station = stationOf(useGameStore((s) => s.profile.playlist));
@@ -38,6 +43,7 @@ function Cover({ track }: { track: Track | undefined }) {
     return (
       <div className={`cover-art station ${station?.name ?? ''}`}>
         <Icon name="radio" />
+        <Art key={track.id} url={track.stream.cover} />
       </div>
     );
   }
@@ -226,8 +232,13 @@ export function MusicPage() {
             };
             return (
               <li key={t.id} className={!picking && t.id === current ? 'current' : ''}>
-                <button type="button" className="track" aria-pressed={picking ? included : undefined} onClick={pick}>
+                <button type="button" className={t.stream ? 'track pictured' : 'track'} aria-pressed={picking ? included : undefined} onClick={pick}>
                   <span className="mark">{picking ? (included ? '✓' : '+') : i + 1}</span>
+                  {t.stream && (
+                    <span className="thumb">
+                      <Art url={t.stream.cover} />
+                    </span>
+                  )}
                   <strong>{t.title}</strong>
                   <span>{t.artist}</span>
                   <span>{formatLength(t.duration)}</span>

@@ -179,6 +179,9 @@ export function Credits() {
           </li>
         ))}
       </ul>
+      <p className="quiet">
+        {text.coversNote} <Out href="https://www.clevelandart.org/open-access">Cleveland Museum of Art</Out>, CC0.
+      </p>
       <p className="quiet">{text.trademarks}</p>
     </>
   );

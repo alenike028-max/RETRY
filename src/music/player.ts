@@ -184,7 +184,7 @@ export class MusicPlayer {
 
   private describe(track: Track | undefined): void {
     if (!track || !('mediaSession' in navigator)) return;
-    const cover = get().covers[track.id];
+    const cover = track.stream?.cover ?? get().covers[track.id];
     navigator.mediaSession.metadata = new MediaMetadata({ title: track.title, artist: track.artist, artwork: cover ? [{ src: cover }] : [] });
   }
 

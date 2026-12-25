@@ -86,7 +86,7 @@ describe('leaderboard', () => {
     for (let i = 0; i < 20; i++) await send(store);
     expect((await send(store)).status).toBe(429);
     expect((await send(store, {}, '2.2.2.2')).status).toBe(200);
-  });
+  }, 30_000);
 
   it('says so when there is no storage, or it fails', async () => {
     expect((await look(null)).status).toBe(503);

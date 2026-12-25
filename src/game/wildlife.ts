@@ -2,6 +2,7 @@ import type RAPIER_NS from '@dimforge/rapier3d-compat';
 import type { Object3D } from 'three/webgpu';
 import type { Model } from '../render/assets';
 import { Beast } from '../render/beast';
+import { freeSkeletons } from '../render/effects';
 import { WORLD_GROUP } from '../world/colliders';
 import { type Build, BUILDS, CROSSING, type Species } from '../world/fauna';
 import { seededRandom } from '../world/noise';
@@ -78,7 +79,10 @@ export class Wildlife {
   }
 
   dispose(): void {
-    for (const { beast } of this.animals) this.scene.remove(beast.root);
+    for (const { beast } of this.animals) {
+      this.scene.remove(beast.root);
+      freeSkeletons(beast.root);
+    }
     this.animals.length = 0;
   }
 

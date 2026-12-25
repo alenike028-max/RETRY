@@ -13,6 +13,7 @@ import type { DriveInput } from '../physics/vehicle';
 import { duelIn, fetchDuel } from '../online/duel';
 import { fetchLeader } from '../online/leaderboard';
 import { loadModel } from '../render/assets';
+import { Beast } from '../render/beast';
 import { CameraRig } from '../render/cameraRig';
 import { CarModel } from '../render/carModel';
 import { GhostCar } from '../render/ghostCar';
@@ -57,6 +58,7 @@ import { BAD_NEWS, type Lesson, LESSONS, SCHOOL_DAMAGE, Trainer } from './school
 import { Session } from './session';
 import { styleCredits } from './style';
 import type { Tape } from './tape';
+import { Watchdog } from './watchdog';
 import { Windscreen } from './windscreen';
 import type { Compound } from './tyres';
 
@@ -206,7 +208,9 @@ export class Game {
     }
     await game.build();
     set({ phase: 'intro' });
-    view.loop((time) => game.frame(time / 1000));
+    const watchdog = new Watchdog((cause) => game.stop(cause));
+    view.onLost((cause) => game.stop(cause));
+    view.loop((time) => watchdog.run(() => game.frame(time / 1000)));
     window.setTimeout(() => {
       if (get().phase === 'intro') set({ phase: 'menu' });
     }, 3200);
@@ -697,9 +701,28 @@ export class Game {
     }
   }
 
+  /** Tells the player that the game cannot go on, instead of leaving a still picture. */
+  private stop(cause: unknown): void {
+    console.error(cause);
+    this.voice.stop();
+    this.audio.hush();
+    set({ phase: 'error', panel: null, error: cause instanceof Error ? cause.message : String(cause) });
+  }
+
   /** Prepares the start line for the chosen car, track, and conditions. */
   private async build(again: { readonly tape: Tape; readonly plan: RunPlan } | null = null): Promise<void> {
     this.building = true;
+    try {
+      await this.prepare(again);
+    } catch (cause) {
+      this.stop(cause);
+      throw cause;
+    } finally {
+      this.building = false;
+    }
+  }
+
+  private async prepare(again: { readonly tape: Tape; readonly plan: RunPlan } | null): Promise<void> {
     const before = get().phase;
     if (before !== 'loading') set({ phase: 'loading' });
     // Let the browser draw the loading screen first.
@@ -735,8 +758,10 @@ export class Game {
     this.mud = this.dirt = this.jolt = this.overturnedFor = 0;
     this.drive = IDLE;
     this.placeGates(this.session);
+    this.view.warmUp(this.session.target.position, species.map((s) => new Beast(s, herd.get(s) ?? null).root));
+    // The graphics card is still busy with it. The loading screen stays until that is over.
+    await new Promise((r) => setTimeout(r, 60));
     this.stale = false;
-    this.building = false;
     if (again) {
       set({ weather, notice: null });
       return;

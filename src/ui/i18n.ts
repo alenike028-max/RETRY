@@ -1,6 +1,9 @@
 const it = {
   loading: 'Preparo la prova…',
   error: 'Il gioco non è partito',
+  stopped: 'Il gioco si è fermato',
+  stoppedHint: 'I tuoi progressi sono salvi. Ricarica per ripartire.',
+  reload: 'Ricarica',
   errorHint: 'Serve un browser desktop aggiornato con WebGPU o WebGL 2 e accelerazione hardware attiva.',
   play: 'Gioca',
   gameMode: 'Modalità di gioco',
@@ -327,6 +330,9 @@ export type Language = 'it' | 'en';
 const en: Strings = {
   loading: 'Preparing the stage…',
   error: 'The game did not start',
+  stopped: 'The game has stopped',
+  stoppedHint: 'Your progress is saved. Reload to start again.',
+  reload: 'Reload',
   errorHint: 'You need an up-to-date desktop browser with WebGPU or WebGL 2 and hardware acceleration turned on.',
   play: 'Play',
   gameMode: 'Game mode',

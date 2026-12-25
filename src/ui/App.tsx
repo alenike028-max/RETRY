@@ -77,16 +77,18 @@ function Screen() {
 
 function Cover() {
   const text = useText();
+  const started = useGame() !== null;
   const failed = useGameStore((s) => s.phase === 'error');
   const error = useGameStore((s) => s.error);
   return (
     <main className="cover" role={failed ? 'alert' : 'status'}>
       <p className="wordmark">RETRY</p>
-      <p>{failed ? text.error : text.loading}</p>
+      <p>{failed ? (started ? text.stopped : text.error) : text.loading}</p>
       {failed && (
         <>
-          <p className="quiet">{text.errorHint}</p>
+          <p className="quiet">{started ? text.stoppedHint : text.errorHint}</p>
           <code>{error}</code>
+          <button type="button" onClick={() => window.location.reload()}>{text.reload}</button>
         </>
       )}
     </main>

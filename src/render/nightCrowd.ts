@@ -49,7 +49,7 @@ export class NightCrowd {
     this.points.setColorAt(0, PHONE);
     this.points.count = 0;
     this.root.add(this.points, ...this.sources);
-    this.root.visible = false;
+    this.points.visible = false;
   }
 
   show(people: readonly Spectator[]): void {
@@ -67,8 +67,12 @@ export class NightCrowd {
   }
 
   update(dt: number, night: number, eye: Vector3, dust: Dust): void {
-    this.root.visible = night > 0.35;
-    if (!this.root.visible) return;
+    // The lights stay in the scene by day: adding them at dusk would rebuild every material and stop the game.
+    this.points.visible = night > 0.35;
+    if (!this.points.visible) {
+      for (const light of this.sources) light.intensity = 0;
+      return;
+    }
     this.clock += dt;
     const near = this.flares
       .map((f) => ({ f, away: (f.x - eye.x) ** 2 + (f.z - eye.z) ** 2 }))

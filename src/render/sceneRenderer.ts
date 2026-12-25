@@ -7,6 +7,7 @@ import {
   PerspectiveCamera,
   PMREMGenerator,
   RenderPipeline,
+  type CubeRenderTarget,
   type RenderTarget,
   type Node,
   Color,
@@ -28,7 +29,9 @@ import { loadModel, loadTreeAtlas } from './assets';
 import type { CameraRig, CameraTarget } from './cameraRig';
 import type { CarFrame, CarModel } from './carModel';
 import { Dust } from './dust';
+import { freeSkeletons, releaseEffects, revealed } from './effects';
 import { ENV, setBiome } from './environment';
+import { Headlights } from './headlights';
 import { DETAIL_LAYER } from './instances';
 import { Landscape } from './landscape';
 import { LENS, lensOutput } from './lens';
@@ -92,8 +95,8 @@ export class SceneRenderer {
   private readonly bakedSky = new Sky(this.noise, false);
   private readonly rain = new Precipitation();
   private readonly skids = new SkidMarks(4);
-  private worldPipeline!: RenderPipeline;
-  private studioPipeline!: RenderPipeline;
+  private worldPipeline: RenderPipeline | null = null;
+  private studioPipeline: RenderPipeline | null = null;
   private baker!: PMREMGenerator;
   private environment: RenderTarget | null = null;
   private bakeIn = 0;
@@ -105,7 +108,10 @@ export class SceneRenderer {
   private readonly forward = new Vector3();
   private readonly tmp = new Vector3();
   private readonly spawnAt = new Vector3();
-  private quality: Quality = 'high';
+  private quality: Quality | null = null;
+  private readonly headlights = new Headlights();
+  /** Output of each pipeline in use. */
+  private effects: Node[] = [];
 
   constructor(
     private readonly container: HTMLElement,
@@ -134,7 +140,11 @@ export class SceneRenderer {
   }
 
   setQuality(quality: Quality): void {
+    if (quality === this.quality) return;
     this.quality = quality;
+    for (const pipeline of [this.worldPipeline, this.studioPipeline]) pipeline?.dispose();
+    for (const output of this.effects) releaseEffects(output);
+    this.effects = [];
     const q = QUALITY[quality];
     this.landscape.plants.treeRange = q.trees;
     this.landscape.plants.grassRange = q.grass;
@@ -175,9 +185,16 @@ export class SceneRenderer {
 
   /** Smooths the finished picture, which has to happen in display colours. */
   private finish(output: Node<'vec4'>): RenderPipeline {
-    const pipeline = new RenderPipeline(this.renderer, softened(renderOutput(output, ACESFilmicToneMapping, SRGBColorSpace)));
+    const shown = softened(renderOutput(output, ACESFilmicToneMapping, SRGBColorSpace));
+    this.effects.push(shown);
+    const pipeline = new RenderPipeline(this.renderer, shown);
     pipeline.outputColorTransform = false;
     return pipeline;
+  }
+
+  /** Calls back when the graphics card stops working, after which nothing can be drawn. */
+  onLost(report: (cause: string) => void): void {
+    this.renderer.onDeviceLost = ({ message }: { message?: string }) => report(message ?? 'Graphics device lost');
   }
 
   loop(frame: (timeMs: number) => void): void {
@@ -193,6 +210,8 @@ export class SceneRenderer {
   setCar(car: CarModel): void {
     if (this.car) this.scene.remove(this.car.root);
     this.car = car;
+    car.beams = this.headlights;
+    car.root.add(this.headlights.root);
     this.scene.add(car.root);
   }
 
@@ -226,6 +245,23 @@ export class SceneRenderer {
     this.scene.environmentIntensity = w.ambient;
     this.sky.apply(w, night);
     if (now) this.bake();
+  }
+
+  /** Prepares all that the run may show, behind the loading screen. `guests` are things that arrive later. */
+  warmUp(at: Vector3, guests: readonly Object3D[]): void {
+    for (const guest of guests) guest.position.copy(at);
+    const samples = this.landscape.samples();
+    this.scene.add(...guests, ...samples);
+    this.camera.position.copy(at);
+    this.landscape.update(at);
+    this.followSun(at);
+    try {
+      revealed(this.scene, () => this.worldPipeline?.render());
+    } finally {
+      this.scene.remove(...guests, ...samples);
+      for (const { geometry } of samples) geometry.dispose();
+      for (const guest of guests) freeSkeletons(guest);
+    }
   }
 
   /** Clears effects tied to the old position after a teleport. */
@@ -281,7 +317,7 @@ export class SceneRenderer {
       if (blending && this.bakeIn <= 0) this.bake();
     }
     this.followSun(target.position);
-    this.worldPipeline.render();
+    this.worldPipeline?.render();
   }
 
   /** Tells the wet-glass effect where the car's windows are on the screen. */
@@ -315,13 +351,13 @@ export class SceneRenderer {
   renderStudio(dt: number, drag: number): void {
     this.renderer.toneMappingExposure = 0.78;
     this.studio.update(dt, drag);
-    this.studioPipeline.render();
+    this.studioPipeline?.render();
   }
 
   private resize(): void {
     const { clientWidth, clientHeight } = this.container;
     const [w, h] = [clientWidth || window.innerWidth, Math.max(1, clientHeight || window.innerHeight)];
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2) * Math.min(1, QUALITY[this.quality].pixels / Math.min(window.devicePixelRatio, 2)));
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2) * Math.min(1, QUALITY[this.quality ?? 'high'].pixels / Math.min(window.devicePixelRatio, 2)));
     this.renderer.setSize(w, h);
     this.studio.camera.fov = widen(33, w / h);
     for (const camera of [this.camera, this.studio.camera]) {
@@ -338,10 +374,9 @@ export class SceneRenderer {
     const scene = new Scene();
     this.bakedSky.apply(w, Math.min(1, Math.max(0, (0.32 - w.ambient) / 0.16)));
     scene.add(this.bakedSky.root);
-    const old = this.environment;
-    this.environment = this.baker.fromScene(scene, 0, 0.1, 6000);
+    // Always the same target: a new one would rebuild every material, and stop the game for a second.
+    this.environment = this.baker.fromScene(scene, 0, 0.1, 6000, { renderTarget: this.environment as CubeRenderTarget | null });
     this.scene.environment = this.environment.texture;
-    old?.dispose();
   }
 
   /** Keeps the shadow area ahead of the camera, moving in coarse steps so edges do not crawl. */

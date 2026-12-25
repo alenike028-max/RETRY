@@ -14,11 +14,12 @@ import {
   type Texture,
   Vector3,
 } from 'three/webgpu';
-import { type BarrierKind, type River, riverCentre, type Route } from '../world/route';
+import { type BarrierKind, type Feature, type River, riverCentre, type Route } from '../world/route';
 import { RIVER_HALF_LENGTH, type Stage } from '../world/stage';
 import type { Chunk } from '../world/streamer';
 import { type BarrierSegment, FAR_SIZE, NEAR_SIZE, type Section, SECTION, type SignKind, type Tile } from '../world/tile';
 import type { Model } from './assets';
+import { oneOfEach } from './effects';
 import { ENV } from './environment';
 import { createGroundMaterial } from './groundMaterial';
 import { DETAIL_LAYER, InstancePool, isDistant } from './instances';
@@ -141,6 +142,21 @@ export class Landscape {
     this.roadside.night.update(dt, night, eye, dust);
   }
 
+  /** One of each tunnel and river that the stage has further along. The caller frees their geometry. */
+  samples(): Mesh[] {
+    const { stage } = this;
+    return stage ? oneOfEach(stage.route.features, (f) => this.featureMeshes(stage, f)) : [];
+  }
+
+  private featureMeshes(stage: Stage, f: Feature): Mesh[] {
+    const built = f.kind === 'tunnel' ? this.tunnels.build(stage, f) : [];
+    if (!f.river) return built;
+    const mesh = new Mesh(riverGeometry(f.river), this.water);
+    mesh.receiveShadow = true;
+    mesh.renderOrder = 1;
+    return [...built, mesh];
+  }
+
   private pools(): InstancePool[] {
     return [...Object.values(this.barriers), ...this.signs.values(), this.decks, ...(this.bridges ? [this.bridges] : [])];
   }
@@ -180,17 +196,12 @@ export class Landscape {
     const slabs = (this.bridges ? [] : s.decks).map((d) => at(d.x, d.y - 0.47, d.z, d.yaw, 0, new Vector3(d.width, 0.86, 2.05)));
     for (const f of route.features) {
       if (f.from < from || f.from >= from + SECTION) continue;
-      if (f.kind === 'tunnel') {
-        const built = this.tunnels.build(stage, f);
+      const built = this.featureMeshes(stage, f);
+      if (built.length > 0) {
         this.root.add(...built);
         this.meshes.set(s.key, [...(this.meshes.get(s.key) ?? []), ...built]);
       }
       if (!f.river) continue;
-      const mesh = new Mesh(riverGeometry(f.river), this.water);
-      mesh.receiveShadow = true;
-      mesh.renderOrder = 1;
-      this.root.add(mesh);
-      this.meshes.set(s.key, [...(this.meshes.get(s.key) ?? []), mesh]);
       if (f.kind !== 'bridge') continue;
       if (this.bridges) {
         const i = (f.from + f.to) / 2;

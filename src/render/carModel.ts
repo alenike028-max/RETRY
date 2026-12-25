@@ -15,7 +15,6 @@ import {
   Object3D,
   Quaternion,
   Raycaster,
-  SpotLight,
   type Texture,
   Vector3,
 } from 'three/webgpu';
@@ -28,9 +27,11 @@ import { buildCar, createRim } from './builtCar';
 import { Arms, Wheel } from './arms';
 import { DashDisplay, PART_AXIS, steeringTurn } from './cockpit';
 import { Person } from './crew';
+import { freeSkeletons } from './effects';
 import { ENV, setRgb } from './environment';
 import { GLOSS } from './smooth';
 import { buildEngine } from './engineBay';
+import type { Headlights } from './headlights';
 import { Lamps } from './lamps';
 import { Livery } from './livery';
 import { WiperRig } from './wipers';
@@ -107,7 +108,8 @@ export class CarModel {
   private readonly paint = uniform(new Vector3());
   private readonly painted = uniform(0);
   private readonly glass: MeshPhysicalNodeMaterial[] = [];
-  private readonly beams: SpotLight[] = [];
+  /** The renderer lends its beams to the car that is driving. */
+  beams: Headlights | null = null;
   private readonly livery = new Livery();
   private readonly lampPod = new Group();
   private readonly crew: { driver: Person; codriver: Person };
@@ -167,7 +169,6 @@ export class CarModel {
     }
     if (model && spec.bareBay) this.root.add(buildEngine());
     this.crew = this.seatCrew(person);
-    this.addBeams();
     this.addLamps();
   }
 
@@ -180,8 +181,6 @@ export class CarModel {
     });
     this.painted.value = setup.paint ? 1 : 0;
     this.lampPod.visible = setup.lamps;
-    // The extra lamps throw the same two beams farther, wider, and brighter.
-    for (const beam of this.beams) [beam.distance, beam.angle] = setup.lamps ? [260, 0.5] : [130, 0.42];
     if (setup.paint) setRgb(this.paint.value, setup.paint);
     this.hubs.forEach((_, i) => this.fitRim(i, setup.rims, setup.rimColor));
   }
@@ -231,10 +230,7 @@ export class CarModel {
     this.lamps.update(f.lights, f.braking, working, this.root);
     // The extra lamps sit on the bonnet and go with it.
     const extra = this.lampPod.visible && f.damage.parts.hood.state !== 'off';
-    this.beams.forEach((beam, i) => {
-      beam.intensity = (extra ? 760 : 260) * f.beam;
-      beam.visible = f.lights && (extra || working[i] !== false);
-    });
+    this.beams?.set(f.lights ? (extra ? 760 : 260) * f.beam : 0, extra ? [] : working, this.lampPod.visible);
     if (this.steering) {
       this.steering.quaternion.copy(this.steeringRest).multiply(steeringTurn(f.steer, this.turn));
     }
@@ -359,6 +355,7 @@ export class CarModel {
 
   dispose(): void {
     this.root.removeFromParent();
+    freeSkeletons(this.root);
     this.display?.dispose();
     this.livery.dispose();
     this.roadbook.dispose();
@@ -474,17 +471,6 @@ export class CarModel {
     const seated = person !== null && this.parts.has('interior');
     if (seated) this.root.add(driver.root, codriver.root, this.roadbook.root);
     return { driver, codriver };
-  }
-
-  private addBeams(): void {
-    for (const side of [1, -1]) {
-      const beam = new SpotLight('#eaf1ff', 260, 130, 0.42, 0.55, 1.5);
-      beam.position.set(side * 0.6, 0.25, 2.1);
-      beam.target.position.set(side * 0.9, -0.9, 22);
-      beam.visible = false;
-      this.root.add(beam, beam.target);
-      this.beams.push(beam);
-    }
   }
 
   /** Four round lamps on the nose, standing on the bonnet. */

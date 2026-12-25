@@ -26,6 +26,8 @@ export class InstancePool {
     const sizes = parts.map((p) => p.geometry.getAttribute('position').count);
     const least = Math.max(...sizes) * 0.12;
     this.casts = sizes.map((n) => shadows && n >= least);
+    // Ready from the start, so the graphics card can prepare them before the run.
+    this.grow(8);
   }
 
   set(key: string, matrices: readonly Matrix4[]): void {
@@ -67,6 +69,8 @@ export class InstancePool {
       mesh.castShadow = this.casts[i] ?? false;
       mesh.receiveShadow = true;
       if (this.detail) mesh.layers.set(DETAIL_LAYER);
+      mesh.count = 0;
+      mesh.visible = false;
       this.root.add(mesh);
       return mesh;
     });

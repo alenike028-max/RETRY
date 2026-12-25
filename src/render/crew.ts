@@ -9,8 +9,10 @@ import {
   MeshStandardNodeMaterial,
   type Object3D,
   SphereGeometry,
+  Vector3,
 } from 'three/webgpu';
 import type { Model } from './assets';
+import { reachFor, type Roadbook } from './roadbook';
 
 export type Pose = 'stand' | 'stop' | 'show' | 'hold' | 'rest' | 'raise' | 'go' | 'drive' | 'drive_left' | 'drive_right' | 'codrive';
 
@@ -26,6 +28,8 @@ export class Person {
   /** Right arm of the stand-in, used when the model is missing. */
   readonly arm: Object3D | null = null;
   private wanted: Partial<Record<Pose, number>> = { stand: 1 };
+  private readonly at = new Vector3();
+  private readonly pole = new Vector3();
 
   constructor(model: Model | null) {
     if (!model) {
@@ -78,6 +82,18 @@ export class Person {
     if (this.arm) {
       const lift = (this.wanted.raise ?? 0) * 3 + ((this.wanted.show ?? 0) + (this.wanted.hold ?? 0)) * 1.5 + (this.wanted.go ?? 0) * 1.4;
       this.arm.rotation.x += (-lift - this.arm.rotation.x) * rate;
+    }
+  }
+
+  /** Holds something by its sides with both hands. Call after `update`. */
+  hold(book: Roadbook): void {
+    if (!this.mixer) return;
+    for (const side of [1, -1] as const) {
+      const bone = (name: string): Object3D | undefined => this.root.getObjectByName(`${name}_${side > 0 ? 'L' : 'R'}`);
+      const [upper, fore, hand] = [bone('upper_arm'), bone('forearm'), bone('hand')];
+      if (!upper || !fore || !hand) return;
+      this.pole.set(side * 0.7, -1, -0.2).transformDirection(this.root.matrixWorld);
+      reachFor([upper, fore, hand], book.edge(side, this.at), this.pole);
     }
   }
 

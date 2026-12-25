@@ -34,6 +34,7 @@ import { buildEngine } from './engineBay';
 import { Lamps } from './lamps';
 import { Livery } from './livery';
 import { WiperRig } from './wipers';
+import { Roadbook } from './roadbook';
 
 const CORNERS = ['fl', 'fr', 'rl', 'rr'] as const;
 const AXLE_Y = -0.14;
@@ -73,6 +74,8 @@ export interface CarFrame {
   readonly speed: number;
   readonly gear: number;
   readonly rpm: number;
+  /** Position along the route, in metres. */
+  readonly index: number;
   readonly lights: boolean;
   /** Strength of the beams, from 0 to 1. */
   readonly beam: number;
@@ -108,6 +111,7 @@ export class CarModel {
   private readonly livery = new Livery();
   private readonly lampPod = new Group();
   private readonly crew: { driver: Person; codriver: Person };
+  readonly roadbook = new Roadbook();
   private arms: Arms | null = null;
   private readonly display: DashDisplay | null = null;
   private readonly turn = new Quaternion();
@@ -242,6 +246,8 @@ export class CarModel {
     this.crew.driver.pose({ drive: 1 - left - right, drive_left: left, drive_right: right });
     this.crew.driver.update(f.dt);
     this.crew.codriver.update(f.dt);
+    this.crew.codriver.hold(this.roadbook);
+    this.roadbook.update(f.dt, f.index);
     this.swing(f);
   }
 
@@ -277,6 +283,7 @@ export class CarModel {
     this.cabin.value = door;
     this.crew.driver.update(dt);
     this.crew.codriver.update(dt);
+    this.crew.codriver.hold(this.roadbook);
   }
 
   /** Crumples the bodywork around a hit. `push` is the velocity change in the vehicle frame. */
@@ -354,6 +361,7 @@ export class CarModel {
     this.root.removeFromParent();
     this.display?.dispose();
     this.livery.dispose();
+    this.roadbook.dispose();
     for (const { geometry } of this.dents) geometry.dispose();
   }
 
@@ -454,13 +462,17 @@ export class CarModel {
     const driver = new Person(person);
     const codriver = new Person(person);
     driver.root.position.set(x, y, z);
-    codriver.root.position.set(-x, y, z - 0.08);
+    const [mx, my, mz] = this.spec.mate ?? [-x, y, z];
+    codriver.root.position.set(mx, my, mz);
+    // On the knees, turned up to the face.
+    this.roadbook.root.position.set(mx, my + 0.33, mz + 0.37);
+    this.roadbook.root.rotation.set(-0.72, Math.PI, 0, 'YXZ');
     driver.snap({ drive: 1 });
     codriver.pose({ codrive: 1 });
     codriver.snap({ codrive: 1 });
     // The code-built cabin is opaque, and its stand-in crew cannot sit.
     const seated = person !== null && this.parts.has('interior');
-    if (seated) this.root.add(driver.root, codriver.root);
+    if (seated) this.root.add(driver.root, codriver.root, this.roadbook.root);
     return { driver, codriver };
   }
 

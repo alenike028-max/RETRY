@@ -724,6 +724,7 @@ export class Game {
     this.lessonOver = 0;
     this.applyProfile(profile);
     this.rig.eye.set(...car.spec.eye);
+    car.roadbook.open(this.session.stage);
     // Switched on before the start: doing it at the mouth of a tunnel would make the picture stop for a moment.
     this.lights = weather === 'night' || weather === 'fog' || weather === 'rain' || spec.features.includes('tunnel');
     this.wipersOn = weather === 'rain' || weather === 'snow';
@@ -999,6 +1000,7 @@ export class Game {
           speed: session.vehicle.speed,
           gear: session.vehicle.drivetrain.gear,
           rpm: session.vehicle.drivetrain.rpm,
+          index: session.index,
           lights: this.lights,
           // Parked nose to nose with the marshal, full beams would burn them out.
           beam: phase === 'menu' || phase === 'intro' ? 0.045 : 1,

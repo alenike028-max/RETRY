@@ -2,8 +2,8 @@ import type { PaceNote } from '../world/route';
 import type { Language } from './i18n';
 
 const FEATURES = {
-  it: { jump: 'attenzione, salto', crest: 'dosso', bridge: 'ponte', ford: 'attenzione, guado', narrow: 'strettoia', animals: 'pericolo, animali' },
-  en: { jump: 'caution, jump', crest: 'crest', bridge: 'bridge', ford: 'caution, water splash', narrow: 'narrows', animals: 'danger, animals' },
+  it: { jump: 'attenzione, salto', crest: 'dosso', bridge: 'ponte', ford: 'attenzione, guado', narrow: 'strettoia', animals: 'pericolo, animali', accident: 'pericolo, auto ferma' },
+  en: { jump: 'caution, jump', crest: 'crest', bridge: 'bridge', ford: 'caution, water splash', narrow: 'narrows', animals: 'danger, animals', accident: 'danger, car stopped' },
 } as const;
 
 /** What the co-driver says. */

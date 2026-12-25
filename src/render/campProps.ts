@@ -1,0 +1,200 @@
+import { attribute, color, max, min, mix, normalWorld, smoothstep, texture, uv, vec3 } from 'three/tsl';
+import {
+  BoxGeometry,
+  BufferAttribute,
+  type BufferGeometry,
+  CanvasTexture,
+  Color,
+  CylinderGeometry,
+  DoubleSide,
+  MeshStandardNodeMaterial,
+  PlaneGeometry,
+  SRGBColorSpace,
+  TorusGeometry,
+} from 'three/webgpu';
+import { BRANDS, type PropKind } from '../world/roadside';
+import { ENV } from './environment';
+import { merge, type PropPart } from './props';
+
+/** Background and lettering of each invented sponsor. */
+const COLOURS = [['#1b4b86', '#f2f0ea'], ['#d99a08', '#16181a'], ['#a8231c', '#f2f0ea'], ['#0e6b62', '#f2f0ea'], ['#1a1e22', '#ff5a2b']] as const;
+
+/** Gives a geometry one colour. Values above 1 glow. */
+function tint(g: BufferGeometry, css: string, glow = 0): BufferGeometry {
+  const c = new Color(css);
+  const n = g.getAttribute('position').count;
+  const data = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) data.set([c.r + glow * c.r, c.g + glow * c.g, c.b + glow * c.b], i * 3);
+  g.setAttribute('tint', new BufferAttribute(data, 3));
+  return g;
+}
+
+const box = (w: number, h: number, d: number, x: number, y: number, z: number): BufferGeometry => new BoxGeometry(w, h, d).translate(x, y, z);
+
+/** One material for everything that is a single colour, so each object is one draw call. */
+function painted(): MeshStandardNodeMaterial {
+  const m = new MeshStandardNodeMaterial({ roughness: 0.75, side: DoubleSide });
+  const own = attribute<'vec3'>('tint', 'vec3');
+  m.colorNode = mix(min(own, vec3(1)), color('#dfe6ee'), ENV.snow.mul(smoothstep(0.35, 0.8, normalWorld.y)).mul(0.85));
+  m.emissiveNode = max(own.sub(1), vec3(0)).add(min(own, vec3(1)).mul(ENV.night).mul(vec3(0.3, 0.26, 0.2)));
+  return m;
+}
+
+function lettering(text: string, background: string, ink: string): MeshStandardNodeMaterial {
+  const canvas = document.createElement('canvas');
+  canvas.width = 1024;
+  canvas.height = 192;
+  const c = canvas.getContext('2d');
+  if (c) {
+    c.fillStyle = background;
+    c.fillRect(0, 0, 1024, 192);
+    c.fillStyle = ink;
+    c.fillRect(0, 168, 1024, 8);
+    c.font = 'italic bold 138px Bahnschrift, "Segoe UI", sans-serif';
+    c.textAlign = 'center';
+    c.textBaseline = 'middle';
+    c.fillText(text, 512, 88, 960);
+  }
+  const map = new CanvasTexture(canvas);
+  map.colorSpace = SRGBColorSpace;
+  map.anisotropy = 8;
+  const m = new MeshStandardNodeMaterial({ map, roughness: 0.75, side: DoubleSide });
+  m.emissiveNode = texture(map, uv()).rgb.mul(ENV.night).mul(0.55);
+  return m;
+}
+
+const METAL = '#9aa1a6';
+const RUBBER = '#161617';
+
+/** Open team tent, 6 m wide and 5 m deep, facing +Z. */
+function tent(brand: string): [BufferGeometry[], BufferGeometry[]] {
+  const roof = new CylinderGeometry(0.1, Math.SQRT1_2, 1, 4, 1, true).rotateY(Math.PI / 4).scale(6.3, 1.15, 5.3).translate(0, 3.55, 0);
+  const plain = [
+    tint(roof, brand),
+    tint(box(6, 0.6, 5, 0, -0.26, 0), '#4c5053'),
+    tint(box(5.9, 2.7, 0.04, 0, 1.4, -2.48), brand),
+    tint(box(0.9, 1.05, 0.5, -2.3, 0.56, -2.1), '#9d1f18'),
+    tint(box(1.9, 0.06, 0.65, 1.7, 0.92, -2.05), '#c9ccce'),
+    tint(box(1.8, 0.85, 0.05, 1.7, 0.47, -2.3), '#33383c'),
+    tint(box(4.6, 0.05, 0.1, 0, 2.86, 0.8), '#fff4dc', 2.2),
+    tint(box(4.6, 0.05, 0.1, 0, 2.86, -1), '#fff4dc', 2.2),
+  ];
+  for (const x of [2.95, -2.95]) {
+    for (const z of [2.42, -2.42]) plain.push(tint(box(0.09, 3, 0.09, x, 1.5, z), METAL));
+    plain.push(tint(box(0.03, 1.1, 4.9, x, 0.62, 0), brand), tint(box(0.03, 0.42, 4.9, x * 1.02, 2.83, 0), brand));
+  }
+  return [plain, [
+    new PlaneGeometry(6.1, 0.62).translate(0, 2.8, 2.56),
+    new PlaneGeometry(4.6, 0.86).translate(0, 2, -2.43),
+  ]];
+}
+
+/** Team truck along Z, cab toward +Z. */
+function truck(brand: string): [BufferGeometry[], BufferGeometry[]] {
+  const plain = [
+    tint(box(2.5, 2.9, 8.6, 0, 2.55, -1.2), brand),
+    tint(box(2.2, 0.35, 11, 0, 0.92, 0), '#1c1f21'),
+    tint(box(2.4, 1.5, 2, 0, 1.75, 4.5), '#e2e3e1'),
+    tint(box(2.3, 1.05, 1.5, 0, 2.95, 4.25), '#e2e3e1'),
+    tint(box(2.14, 0.8, 0.05, 0, 2.95, 5.02), '#0b0f12'),
+    tint(box(2.32, 0.6, 0.8, 0, 2.95, 4.45), '#0b0f12'),
+    tint(box(2.42, 0.3, 0.06, 0, 1.2, 5.52), '#2a2e31'),
+  ];
+  for (const z of [4.4, -2.4, -3.6, -4.8]) {
+    for (const x of [1, -1]) plain.push(tint(new CylinderGeometry(0.5, 0.5, 0.34, 18).rotateZ(Math.PI / 2).translate(x, 0.5, z), RUBBER));
+  }
+  return [plain, [
+    new PlaneGeometry(7.6, 1.43).rotateY(Math.PI / 2).translate(1.27, 2.7, -1.2),
+    new PlaneGeometry(7.6, 1.43).rotateY(-Math.PI / 2).translate(-1.27, 2.7, -1.2),
+  ]];
+}
+
+/** Tall feather flag with lettering that reads upward. */
+function flag(): [BufferGeometry[], BufferGeometry[]] {
+  return [
+    [tint(new CylinderGeometry(0.02, 0.035, 4.6, 7).translate(0, 2.3, 0), METAL), tint(new CylinderGeometry(0.34, 0.38, 0.1, 14).translate(0, 0.05, 0), '#26292b')],
+    [new PlaneGeometry(3.5, 0.72, 8, 1).rotateZ(Math.PI / 2).translate(0.38, 2.75, 0)],
+  ];
+}
+
+function tape(): BufferGeometry[] {
+  const parts = [tint(new CylinderGeometry(0.025, 0.03, 1.15, 6).translate(-1, 0.55, 0), '#d8d5cc')];
+  for (let i = 0; i < 6; i++) parts.push(tint(box(1 / 3, 0.075, 0.008, -0.833 + i / 3, 1, 0), i % 2 ? '#e9e7e0' : '#c01f18'));
+  return parts;
+}
+
+function tyres(): BufferGeometry[] {
+  const parts: BufferGeometry[] = [];
+  for (const [x, z, n] of [[0, 0, 4], [0.7, 0.1, 3], [0.2, 0.68, 2]] as const) {
+    for (let i = 0; i < n; i++) parts.push(tint(new TorusGeometry(0.22, 0.105, 8, 18).rotateX(Math.PI / 2).translate(x, 0.11 + i * 0.215, z), RUBBER));
+  }
+  return parts;
+}
+
+function cone(): BufferGeometry[] {
+  return [
+    tint(new CylinderGeometry(0.03, 0.15, 0.62, 14).translate(0, 0.33, 0), '#e2521a'),
+    tint(new CylinderGeometry(0.078, 0.105, 0.14, 14).translate(0, 0.36, 0), '#ecebe6'),
+    tint(box(0.38, 0.04, 0.38, 0, 0.02, 0), '#e2521a'),
+  ];
+}
+
+/** Reflective triangle, facing +Z. */
+function triangle(): BufferGeometry[] {
+  const ring = new TorusGeometry(0.4, 0.05, 4, 3).rotateZ(Math.PI / 2).translate(0, 0.42, 0);
+  return [tint(ring, '#ff2a12', 0.9), tint(box(0.5, 0.03, 0.2, 0, 0.16, 0), '#26292b')];
+}
+
+/** Inflatable arch that marks a checkpoint. */
+function gate(): [BufferGeometry[], BufferGeometry[]] {
+  const yellow = '#e3a90c';
+  const plain: BufferGeometry[] = [tint(new CylinderGeometry(0.48, 0.48, 12.9, 16).rotateZ(Math.PI / 2).translate(0, 5.2, 0), yellow)];
+  for (const x of [6.2, -6.2]) {
+    plain.push(tint(new CylinderGeometry(0.46, 0.56, 5.7, 16).translate(x, 2.45, 0), yellow));
+    for (const y of [0.9, 2.2, 3.5]) plain.push(tint(new CylinderGeometry(0.535, 0.55, 0.3, 16).translate(x, y, 0), '#16191b'));
+  }
+  return [plain, [
+    new PlaneGeometry(5.2, 0.94).translate(0, 5.2, 0.5),
+    new PlaneGeometry(5.2, 0.94).rotateY(Math.PI).translate(0, 5.2, -0.5),
+  ]];
+}
+
+/** Winners' podium in front of a sponsor wall, facing +Z. */
+function podium(): [BufferGeometry[], BufferGeometry[]] {
+  const plain = [
+    tint(box(8.4, 1, 4, 0, -0.1, -0.6), '#2a2f33'),
+    tint(box(8.4, 3.6, 0.12, 0, 2.1, -2.5), '#1a1e22'),
+    tint(box(1.6, 0.75, 1.3, 0, 0.75, -1), '#d8a520'),
+    tint(box(1.6, 0.5, 1.3, 1.65, 0.62, -1), '#b9bec2'),
+    tint(box(1.6, 0.34, 1.3, -1.65, 0.55, -1), '#9a6336'),
+    tint(box(7.6, 0.08, 0.14, 0, 3.98, -2.3), '#fff4dc', 2.2),
+  ];
+  return [plain, [new PlaneGeometry(6.6, 1.24).translate(0, 2.7, -2.42), new PlaneGeometry(8.4, 0.4).translate(0, 0.18, 1.41)]];
+}
+
+/** Parts for each kind of object. Branded kinds have one entry per sponsor. */
+export function campParts(): Record<Exclude<PropKind, 'post'>, readonly PropPart[][]> {
+  const solid = painted();
+  const labels = BRANDS.map((name, i) => lettering(name, COLOURS[i]?.[0] ?? '#222222', COLOURS[i]?.[1] ?? '#ffffff'));
+  const checkpoint = lettering('CHECKPOINT', '#16191b', '#e3a90c');
+  const plain = (list: BufferGeometry[]): PropPart[] => [{ geometry: merge(list), material: solid }];
+  const lettered = ([list, faces]: [BufferGeometry[], BufferGeometry[]], label = labels[4]): PropPart[] => [
+    ...plain(list),
+    ...(label ? [{ geometry: merge(faces), material: label }] : []),
+  ];
+  const branded = (make: (brand: string) => [BufferGeometry[], BufferGeometry[]]): PropPart[][] =>
+    BRANDS.map((_, i) => lettered(make(COLOURS[i]?.[0] ?? '#222222'), labels[i]));
+  const straw = [tint(box(1.1, 0.75, 0.6, 0, 0.36, 0), '#b9974e'), tint(box(1.12, 0.76, 0.05, 0, 0.36, 0.14), '#8d7037'), tint(box(1.12, 0.76, 0.05, 0, 0.36, -0.14), '#8d7037')];
+  return {
+    tent: branded(tent),
+    truck: branded(truck),
+    flag: branded(flag),
+    tyres: [plain(tyres())],
+    bale: [plain(straw)],
+    tape: [plain(tape())],
+    cone: [plain(cone())],
+    triangle: [plain(triangle())],
+    gate: [lettered(gate(), checkpoint)],
+    podium: [lettered(podium())],
+  };
+}

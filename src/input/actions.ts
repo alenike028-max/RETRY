@@ -9,6 +9,7 @@ export type Action =
   | 'wipers'
   | 'lights'
   | 'voice'
+  | 'restart'
   | 'pause'
   | 'confirm';
 
@@ -23,4 +24,5 @@ export const PAD_ACTIONS: Readonly<Record<number, Action>> = {
   8: 'mode',
   9: 'pause',
   12: 'lights',
+  13: 'restart',
 };

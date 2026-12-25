@@ -19,3 +19,8 @@ export function formatTime(seconds: number): string {
   const pad = (n: number): string => String(n).padStart(2, '0');
   return `${Math.floor(cs / 6000)}:${pad(Math.floor(cs / 100) % 60)}.${pad(cs % 100)}`;
 }
+
+/** Signed difference in seconds, such as −1.24 or +0.30. */
+export function formatGap(seconds: number): string {
+  return `${seconds <= 0 ? '−' : '+'}${Math.abs(seconds).toFixed(2)}`;
+}

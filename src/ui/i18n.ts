@@ -11,6 +11,10 @@ const it = {
   modelChanges: 'Modelli modificati: divisi in parti, semplificati, ricolorati e convertiti. L’auto i20 modificata mantiene la stessa licenza.',
   trademarks: 'Progetto personale senza scopo di lucro, non affiliato ai marchi mostrati, che appartengono ai rispettivi proprietari.',
   resume: 'Riprendi',
+  restart: 'Riprova dal via',
+  checkpoint: 'Checkpoint',
+  toFinish: 'Traguardo',
+  sections: 'Tempi ai checkpoint',
   paused: 'Pausa',
   controls: 'Comandi',
   graphics: 'Grafica',
@@ -64,7 +68,7 @@ const it = {
   restore: 'Ripristina predefiniti',
   binding: {
     throttle: 'Acceleratore', brake: 'Freno e retromarcia', left: 'Sterza a sinistra', right: 'Sterza a destra', handbrake: 'Freno a mano',
-    shiftDown: 'Scala marcia', shiftUp: 'Sali di marcia', reset: 'Torna in strada (+5 s)', camera: 'Cambia telecamera', wipers: 'Tergicristalli',
+    shiftDown: 'Scala marcia', shiftUp: 'Sali di marcia', reset: 'Torna in strada (+5 s)', restart: 'Riprova dal via', camera: 'Cambia telecamera', wipers: 'Tergicristalli',
     lights: 'Fari', voice: 'Voce del copilota', gearbox: 'Automatico o manuale', mode: 'Arcade o Simcade',
   },
   pauseKey: 'Pausa',
@@ -82,6 +86,7 @@ const it = {
   engine: 'Motore',
   notice: {
     wheel: 'Hai perso una ruota', puncture: 'Gomma forata', engine: 'Motore danneggiato', penalty: 'Rimesso in strada: +5 s',
+    cut: 'Hai tagliato: +5 s', back: 'Tratto saltato: torni dove hai lasciato la strada, +5 s',
     record: 'Nuovo record', voiceOn: 'Voce del copilota attiva', voiceOff: 'Voce del copilota spenta',
   },
 };
@@ -102,6 +107,10 @@ const en: Strings = {
   modelChanges: 'Models were modified: split into parts, simplified, recoloured, and converted. The modified i20 keeps the same licence.',
   trademarks: 'Non-commercial personal project, not affiliated with the brands shown, which belong to their owners.',
   resume: 'Resume',
+  restart: 'Restart from the line',
+  checkpoint: 'Checkpoint',
+  toFinish: 'Finish',
+  sections: 'Checkpoint times',
   paused: 'Paused',
   controls: 'Controls',
   graphics: 'Graphics',
@@ -155,7 +164,7 @@ const en: Strings = {
   restore: 'Restore defaults',
   binding: {
     throttle: 'Throttle', brake: 'Brake and reverse', left: 'Steer left', right: 'Steer right', handbrake: 'Handbrake',
-    shiftDown: 'Shift down', shiftUp: 'Shift up', reset: 'Back to the road (+5 s)', camera: 'Change camera', wipers: 'Wipers',
+    shiftDown: 'Shift down', shiftUp: 'Shift up', reset: 'Back to the road (+5 s)', restart: 'Restart from the line', camera: 'Change camera', wipers: 'Wipers',
     lights: 'Headlights', voice: 'Co-driver voice', gearbox: 'Automatic or manual', mode: 'Arcade or Simcade',
   },
   pauseKey: 'Pause',
@@ -173,6 +182,7 @@ const en: Strings = {
   engine: 'Engine',
   notice: {
     wheel: 'You lost a wheel', puncture: 'Puncture', engine: 'Engine damaged', penalty: 'Back on the road: +5 s',
+    cut: 'You cut the course: +5 s', back: 'You skipped part of the road: back to where you left it, +5 s',
     record: 'New record', voiceOn: 'Co-driver voice on', voiceOff: 'Co-driver voice off',
   },
 };

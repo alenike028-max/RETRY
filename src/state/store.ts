@@ -30,7 +30,15 @@ export interface MiniMap {
   readonly marks: readonly { readonly x: number; readonly y: number; readonly kind: NoteKind }[];
 }
 
-export type Notice = 'wheel' | 'puncture' | 'engine' | 'penalty' | 'record' | 'voiceOn' | 'voiceOff';
+export type Notice = 'wheel' | 'puncture' | 'engine' | 'penalty' | 'cut' | 'back' | 'record' | 'voiceOn' | 'voiceOff';
+
+/** A checkpoint that was just reached. */
+export interface Split {
+  readonly number: number;
+  readonly time: number;
+  /** Seconds against the best run, or null when there is none. */
+  readonly gap: number | null;
+}
 
 export interface GameState {
   phase: Phase;
@@ -55,6 +63,14 @@ export interface GameState {
   /** Metres driven and stage length. Length is Infinity in the open world. */
   distance: number;
   length: number;
+  /** Checkpoints of this run, in order. */
+  splits: readonly Split[];
+  /** The latest one, while it is shown. */
+  split: Split | null;
+  /** Checkpoints on the stage. Infinity in the open world. */
+  gates: number;
+  /** Metres to the next checkpoint or the finish. */
+  toGate: number;
   health: CarHealth;
   notes: readonly NextNote[];
   map: MiniMap;
@@ -91,6 +107,10 @@ export const useGameStore = create<GameState>(() => ({
   time: 0,
   distance: 0,
   length: 0,
+  splits: [],
+  split: null,
+  gates: 0,
+  toGate: 0,
   health: NO_DAMAGE,
   notes: [],
   map: { path: '', marks: [] },

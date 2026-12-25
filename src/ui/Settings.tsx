@@ -7,7 +7,7 @@ import { Credits } from './Credits';
 
 const PAD: Readonly<Record<BindingId, string>> = {
   throttle: 'RT / R2', brake: 'LT / L2', left: '', right: '', handbrake: 'A / ✕', shiftDown: 'LB / L1', shiftUp: 'RB / R1', reset: 'B / ○',
-  camera: 'Y / △', wipers: 'X / □', lights: 'D-pad ↑', voice: '', gearbox: '', mode: 'View / Create',
+  camera: 'Y / △', wipers: 'X / □', lights: 'D-pad ↑', voice: '', gearbox: '', mode: 'View / Create', restart: 'D-pad ↓',
 };
 
 export function Choice<T extends string>({ label, options, value, onChange }: {

@@ -14,6 +14,10 @@ export const ENV = {
   clock: uniform(0),
   /** Radius around the viewer that stays dry, in metres. The size of the cabin when inside. */
   shelter: uniform(0.4),
+  /** 0 by day, 1 at night. Turns on the lights of the service parks. */
+  night: uniform(0),
+  /** Where the player's car is. */
+  car: uniform(new Vector3()),
   fog: uniform(new Vector3(0.6, 0.7, 0.8)),
   fogDensity: uniform(0.001),
   meadowA: uniform(new Vector3()),

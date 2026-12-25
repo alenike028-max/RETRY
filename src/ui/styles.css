@@ -232,3 +232,21 @@ kbd { padding: 0.05rem 0.35rem; border: 1px solid var(--rule); border-radius: 3p
 @media (prefers-reduced-motion: reduce) {
   *, ::before { animation-duration: 0.01s !important; animation-delay: 0s !important; transition-duration: 0.01s !important; }
 }
+
+/* Checkpoints */
+.cog.again { right: 4.7rem; }
+.next-gate { display: flex; justify-content: space-between; gap: 1rem; font-weight: 600; }
+.next-gate span { font-variant-numeric: tabular-nums; }
+.split { position: absolute; top: 33%; left: 50%; display: flex; align-items: baseline; gap: 0.9rem; padding: 0.5rem 1.1rem; border-radius: 6px; background: var(--panel); font-size: 1rem; text-shadow: none; translate: -50% 0; animation: split 0.35s cubic-bezier(0.16, 1, 0.3, 1); }
+.split strong { font-size: 1.7rem; font-variant-numeric: tabular-nums; }
+.split em, .splits td { font-style: normal; font-variant-numeric: tabular-nums; }
+.split em { font-size: 1.25rem; font-weight: 700; }
+.faster { color: #7ddc8a; }
+.slower { color: #ff9a76; }
+.splits { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
+.splits caption { padding-bottom: 0.3rem; text-align: left; opacity: 0.75; }
+.splits th { width: 2rem; font-weight: 600; text-align: left; }
+.splits td { padding: 0.15rem 0; }
+.splits td:last-child { text-align: right; }
+@keyframes split { from { opacity: 0; transform: translateY(-0.6rem); } }
+@media (prefers-reduced-motion: reduce) { .split { animation: none; } }

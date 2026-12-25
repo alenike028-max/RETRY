@@ -33,6 +33,8 @@ const HUD_INTERVAL = 1 / 30;
 /** Seconds on the roof or side before the car is put back on the road. */
 const ROLLOVER_DELAY = 2.5;
 const RESET_PENALTY = 5;
+/** Seconds a checkpoint time stays on screen. */
+const SPLIT_SHOWN = 4.5;
 const IDLE: DriveInput = { steer: 0, throttle: 0, brake: 0, handbrake: 0 };
 const SURFACE_MUD: Readonly<Record<string, number>> = { mud: 0.3, water: 0.35, gravel: 0.012, sand: 0.01, grass: 0.02 };
 
@@ -62,6 +64,7 @@ export class Game {
   private jolt = 0;
   private clock = 0;
   private noticeFor = 0;
+  private splitFor = 0;
   private lights = false;
   private wipersOn = false;
   private wiperPhase = 0;
@@ -115,7 +118,7 @@ export class Game {
     this.audio.unlock();
     if (this.stale || get().phase !== 'menu') await this.build();
     this.view.setQuality(get().profile.quality);
-    set({ phase: 'countdown', panel: null, inRun: true, count: null, time: 0, record: false, notice: null });
+    set({ phase: 'countdown', panel: null, inRun: true, count: null, time: 0, record: false, notice: null, splits: [], split: null });
     if (this.session) this.rig.snap(this.session.target);
   }
 
@@ -243,6 +246,9 @@ export class Game {
         this.changeSettings({ voice: !profile.voice });
         this.notify(profile.voice ? 'voiceOff' : 'voiceOn');
         break;
+      case 'restart':
+        void this.play();
+        break;
       case 'reset':
         if (phase === 'running') this.recover();
         break;
@@ -283,7 +289,7 @@ export class Game {
     const weather: WeatherId = profile.weather === 'random' ? random : profile.weather;
     const car = await this.createCar(profile);
     this.session?.dispose();
-    this.session = new Session(new Stage(spec, weather === 'snow'), car, profile.setups[profile.car], weather, this.view, {
+    this.session = new Session(new Stage(spec, weather === 'snow', 1 + Math.floor(Math.random() * 1e6)), car, profile.setups[profile.car], weather, this.view, {
       crash: (strength) => this.crashed(strength),
       damage: (events) => this.damaged(events),
     });
@@ -298,6 +304,7 @@ export class Game {
     this.building = false;
     set({
       weather, time: 0, distance: 0, length: open ? Infinity : spec.length, count: null, notice: null, record: false,
+      splits: [], split: null, toGate: 0, gates: this.session.stage.gates,
       health: healthOf(this.session.damage), notes: [], map: drawMap(this.session),
     });
   }
@@ -316,6 +323,8 @@ export class Game {
       const p = stage.poseAt(index);
       gate.root.position.set(p.x, stage.heightAt(p.x, p.z), p.z);
       gate.root.rotation.y = p.heading;
+      const { route } = stage;
+      gate.fit(route.half(index), -Math.atan2(route.y(index + 1) - route.y(index - 1), 2));
     };
     put(this.startGate, stage.start + 11);
     this.startGate.signal(0, false);
@@ -330,14 +339,30 @@ export class Game {
     set({ phase: 'paused' });
   }
 
-  private recover(): void {
+  private recover(at?: number, why: Notice = 'penalty'): void {
     const { session } = this;
     if (!session) return;
-    session.recover();
+    session.recover(at);
     session.time += RESET_PENALTY;
     this.rig.snap(session.target);
     this.overturnedFor = 0;
-    this.notify('penalty');
+    this.notify(why);
+  }
+
+  private judge(session: Session): void {
+    for (const event of session.followCourse()) {
+      if (event.kind === 'split') {
+        const { profile, weather, splits } = get();
+        const best = profile.bestSplits[bestKey(profile.stage, weather)]?.[event.number];
+        const split = { number: event.number, time: session.time, gap: best === undefined ? null : session.time - best };
+        this.splitFor = SPLIT_SHOWN;
+        this.audio.beep(true);
+        set({ split, splits: [...splits, split] });
+      } else if (event.kind === 'cut') {
+        session.time += RESET_PENALTY;
+        this.notify('cut');
+      } else if (event.kind === 'back') this.recover(event.index, 'back');
+    }
   }
 
   private notify(notice: Notice): void {
@@ -370,7 +395,10 @@ export class Game {
     const best = profile.bests[key];
     const score = open ? session.distance : session.time;
     const record = open ? score > (best ?? 0) : phase === 'finished' && score < (best ?? Infinity);
-    if (record) updateProfile({ bests: { ...profile.bests, [key]: score } });
+    if (record) {
+      const bestSplits = open ? profile.bestSplits : { ...profile.bestSplits, [key]: get().splits.map((s) => s.time) };
+      updateProfile({ bests: { ...profile.bests, [key]: score }, bestSplits });
+    }
     this.voice.stop();
     set({ phase, record, time: session.time, distance: session.distance, count: null });
   }
@@ -468,11 +496,13 @@ export class Game {
     const due = session.notesNow();
     if (due.length > 0) this.voice.say(due.map((n) => noteText(n, profile.language)).join('. '), profile.language);
     this.overturnedFor = session.vehicle.overturned ? this.overturnedFor + elapsed : 0;
+    this.judge(session);
     if (session.lost || this.overturnedFor > ROLLOVER_DELAY) this.recover();
     this.rumble(session);
     this.getDirty(session, elapsed);
     if (session.damage.engine > 0.45 && Math.random() < elapsed * 26 * session.damage.engine) this.smoke(session);
-    if (session.finished) this.end('finished');
+    this.smokeFromAccident(session, elapsed);
+    if (session.course.finished) this.end('finished');
     else if (session.damage.retired) this.end('retired');
   }
 
@@ -481,6 +511,16 @@ export class Game {
     this.look.copy(target.velocity).multiplyScalar(0.75);
     this.look.y += 1;
     this.view.dust.spawn(damage.engine > 0.75 ? 'smoke' : 'steam', this.eye, this.look);
+  }
+
+  /** Steam rises from a crashed car ahead, so it can be seen in time. */
+  private smokeFromAccident({ stage, index }: Session, elapsed: number): void {
+    const at = stage.roadside.accidentNear(index + 40, 110);
+    if (at === undefined || Math.random() > elapsed * 9) return;
+    const wreck = stage.roadside.between(at - 1, at + 2).cars.find((c) => c.wreck);
+    if (!wreck) return;
+    this.eye.set(wreck.x + (Math.random() - 0.5), wreck.y + 0.5, wreck.z + (Math.random() - 0.5));
+    this.view.dust.spawn('steam', this.eye, this.look.set((Math.random() - 0.5) * 0.5, 1.4, (Math.random() - 0.5) * 0.5));
   }
 
   private getDirty({ vehicle }: Session, dt: number): void {
@@ -620,6 +660,7 @@ export class Game {
 
   private updateHud(session: Session, elapsed: number): void {
     if (this.noticeFor > 0 && (this.noticeFor -= elapsed) <= 0) set({ notice: null });
+    if (this.splitFor > 0 && (this.splitFor -= elapsed) <= 0) set({ split: null });
     this.hudTimer += elapsed;
     if (this.hudTimer < HUD_INTERVAL) return;
     this.hudTimer %= HUD_INTERVAL;
@@ -633,6 +674,7 @@ export class Game {
       padConnected: this.input.padConnected,
       time: session.time,
       distance: session.distance,
+      toGate: Math.max(0, session.course.next - session.index),
       weather: session.weather.id,
       notes: session.pace.upcoming(session.index, 3).filter((n) => n.index < session.stage.finish).map((note) => ({ note, distance: note.index - session.index })),
       map: drawMap(session),

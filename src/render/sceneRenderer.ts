@@ -109,9 +109,10 @@ export class SceneRenderer {
 
   /** Starts the GPU backend and loads shared assets. Returns the backend in use. */
   async init(quality: Quality): Promise<'WebGPU' | 'WebGL 2'> {
+    const parked = Promise.all([loadModel('yaris_parked.glb'), loadModel('i20_parked.glb')]);
     const [, plants, atlas] = await Promise.all([this.renderer.init(), loadModel('plants.glb'), loadTreeAtlas()]);
     this.baker = new PMREMGenerator(this.renderer);
-    this.landscape = new Landscape(this.noise, createRoadTexture(), plants, atlas);
+    this.landscape = new Landscape(this.noise, createRoadTexture(), plants, atlas, [...(await parked), null]);
     this.studio = new Studio(this.renderer, this.noise);
     this.scene.add(this.sky.root, this.landscape.root, this.skids.root, this.dust.mesh, this.rain.rain.mesh, this.rain.snow.mesh, this.sun, this.sun.target);
     this.setQuality(quality);
@@ -179,6 +180,7 @@ export class SceneRenderer {
   applyWeather(w: Weather, lyingSnow: number, now: boolean): void {
     this.weather = w;
     const night = Math.min(1, Math.max(0, (0.32 - w.ambient) / 0.16));
+    ENV.night.value = night;
     ENV.wet.value = w.wet;
     ENV.snow.value = lyingSnow;
     ENV.fog.value.set(...w.fogColor);
@@ -221,6 +223,7 @@ export class SceneRenderer {
       this.camera.fov = fov;
       this.camera.updateProjectionMatrix();
     }
+    ENV.car.value.copy(target.position);
     ENV.shelter.value = rig.view === 'cockpit' ? 2.1 : 0.4;
     this.sky.follow(this.camera.position);
     this.landscape.update(this.camera.position);

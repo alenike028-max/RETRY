@@ -32,8 +32,9 @@ The full original brief is in `docs/BRIEF.md`.
   - `assists.ts` holds the only differences between Arcade and Simcade.
   - `damage.ts` turns collisions into broken panels, parts, wheels, and engine.
 - `src/world/`: `route.ts` lays out a road from a `StageSpec`, `stage.ts` answers ground queries (`Ground`), `tile.ts` builds terrain and road chunks, `streamer.ts` loads them around the car. No rendering imports.
+  - `roadside.ts` plans spectators, parked and crashed cars, checkpoints' arches, and service parks. Sponsor names there must stay invented.
 - `src/input/`: keyboard and gamepad, merged into one `DriveInput`. One-shot commands are `Action`s. Keys are in `bindings.ts`.
-- `src/game/`: `Game` owns the loop, the phases, and the commands from the interface. `Session` is one run, rebuilt at every restart. `cars.ts` lists cars and upgrades.
+- `src/game/`: `Game` owns the loop, the phases, and the commands from the interface. `Session` is one run, rebuilt at every restart. `course.ts` detects checkpoints and cutting. `cars.ts` lists cars and upgrades.
 - `src/render/`: Three.js scene through `three/webgpu` and TSL. `environment.ts` holds values shared by all shaders. `CameraRig` and `SkidTrail` have no GPU code, so they are unit tested.
   - Keep `smoothstep` edges in ascending order: WGSL leaves the reverse undefined.
   - Very distant objects must be transparent, or the ambient occlusion pass turns them black.

@@ -1,7 +1,7 @@
 import type { Action } from './actions';
 
 export type Control = 'left' | 'right' | 'throttle' | 'brake' | 'handbrake';
-export type BindingId = Control | Extract<Action, 'shiftUp' | 'shiftDown' | 'reset' | 'camera' | 'wipers' | 'lights' | 'voice' | 'gearbox' | 'mode'>;
+export type BindingId = Control | Extract<Action, 'shiftUp' | 'shiftDown' | 'reset' | 'camera' | 'wipers' | 'lights' | 'voice' | 'gearbox' | 'mode' | 'restart'>;
 
 /** Key codes (`KeyboardEvent.code`, so layouts do not matter) for each control. */
 export type Bindings = Readonly<Record<BindingId, readonly string[]>>;
@@ -17,6 +17,7 @@ export const DEFAULT_BINDINGS: Bindings = {
   shiftDown: ['KeyQ'],
   shiftUp: ['KeyE'],
   reset: ['KeyR'],
+  restart: ['Backspace'],
   camera: ['KeyC'],
   wipers: ['KeyT'],
   lights: ['KeyF'],
@@ -52,7 +53,7 @@ export function parseBindings(value: unknown): Bindings {
   ) as unknown as Bindings;
 }
 
-const NAMES: Readonly<Record<string, string>> = { ArrowUp: '↑', ArrowDown: '↓', ArrowLeft: '←', ArrowRight: '→', Space: '␣' };
+const NAMES: Readonly<Record<string, string>> = { ArrowUp: '↑', ArrowDown: '↓', ArrowLeft: '←', ArrowRight: '→', Space: '␣', Backspace: '⌫' };
 
 export function keyName(code: string): string {
   return NAMES[code] ?? code.replace(/^(Key|Digit)/, '');

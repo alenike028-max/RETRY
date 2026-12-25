@@ -1,6 +1,7 @@
 import type RAPIER_NS from '@dimforge/rapier3d-compat';
 import { Euler, Quaternion } from 'three';
 import { RAPIER } from './physicsWorld';
+import type { PropKind } from './roadside';
 import type { Section, Tile } from './tile';
 
 /** Collision groups: membership in the high half, what it touches in the low half. */
@@ -13,6 +14,17 @@ export const DEBRIS_GROUP = group(DEBRIS, WORLD);
 
 const TRUNK: Readonly<Record<string, number>> = { tree_a: 0.3, tree_b: 0.22, spruce: 0.2 };
 export const BARRIER_HEIGHT = 1;
+
+/** Boxes as half width, half height, half depth, and centre, for roadside objects that stop a car. */
+const SOLID: Readonly<Partial<Record<PropKind, readonly (readonly [number, number, number, number, number, number])[]>>> = {
+  tent: [[3, 1.5, 0.1, 0, 1.5, -2.45], [0.08, 1.5, 0.08, 2.95, 1.5, 2.42], [0.08, 1.5, 0.08, -2.95, 1.5, 2.42]],
+  truck: [[1.25, 2, 5.5, 0, 2, 0]],
+  tyres: [[0.55, 0.45, 0.5, 0.3, 0.45, 0.25]],
+  bale: [[0.55, 0.38, 0.3, 0, 0.38, 0]],
+  gate: [[0.45, 2.5, 0.45, 6.2, 2.5, 0], [0.45, 2.5, 0.45, -6.2, 2.5, 0]],
+  post: [[0.25, 2.7, 0.25, 0, 2.7, 0]],
+  podium: [[4.2, 0.5, 2, 0, -0.1, -0.6], [4.2, 1.8, 0.1, 0, 2.1, -2.5]],
+};
 
 export function addTileColliders(world: RAPIER_NS.World, tile: Tile): RAPIER_NS.Collider[] {
   if (tile.type === 'far') return [];
@@ -64,5 +76,27 @@ export function addSectionColliders(world: RAPIER_NS.World, section: Section): R
         .setRestitution(0.12),
     );
   });
-  return [...decks, ...barriers];
+  const props = section.props.flatMap((p) =>
+    (SOLID[p.kind] ?? []).map(([w, h, d, x, y, z]) => {
+      const [s, c] = [Math.sin(p.yaw), Math.cos(p.yaw)];
+      return world.createCollider(
+        RAPIER.ColliderDesc.cuboid(w, h, d)
+          .setTranslation(p.x + x * c + z * s, p.y + y, p.z + z * c - x * s)
+          .setRotation(turn.setFromEuler(euler.set(0, p.yaw, 0)))
+          .setCollisionGroups(WORLD_GROUP)
+          .setFriction(0.4),
+      );
+    }),
+  );
+  const cars = section.cars.map((car) =>
+    world.createCollider(
+      RAPIER.ColliderDesc.cuboid(0.86, 0.48, 1.95)
+        .setTranslation(car.x, car.y + 0.15, car.z)
+        .setRotation(turn.setFromEuler(euler.set(car.pitch, car.yaw, car.roll, 'YXZ')))
+        .setCollisionGroups(WORLD_GROUP)
+        .setFriction(0.35)
+        .setRestitution(0.1),
+    ),
+  );
+  return [...decks, ...barriers, ...props, ...cars];
 }

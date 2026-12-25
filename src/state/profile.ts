@@ -25,6 +25,8 @@ export interface Profile {
   readonly voice: boolean;
   /** Best times in seconds, by stage and weather. Longest distance in metres for the open world. */
   readonly bests: Readonly<Record<string, number>>;
+  /** Checkpoint times of each best run. */
+  readonly bestSplits: Readonly<Record<string, readonly number[]>>;
 }
 
 const KEY = 'retry.profile';
@@ -44,6 +46,7 @@ export function defaultProfile(browserLanguage: string): Profile {
     volume: 0.7,
     voice: true,
     bests: {},
+    bestSplits: {},
   };
 }
 
@@ -61,6 +64,7 @@ export function parseProfile(text: string | null, browserLanguage: string): Prof
   const pick = <T>(key: string, options: readonly T[], fallback: T): T => options.find((o) => o === saved[key]) ?? fallback;
   const setups = (saved.setups ?? {}) as Record<string, unknown>;
   const bests = (saved.bests ?? {}) as Record<string, unknown>;
+  const bestSplits = (saved.bestSplits ?? {}) as Record<string, unknown>;
   return {
     language: pick('language', ['it', 'en'] as const, base.language),
     car: pick('car', CARS.map((c) => c.id), base.car),
@@ -75,6 +79,9 @@ export function parseProfile(text: string | null, browserLanguage: string): Prof
     volume: typeof saved.volume === 'number' ? Math.min(1, Math.max(0, saved.volume)) : base.volume,
     voice: saved.voice !== false,
     bests: Object.fromEntries(Object.entries(bests).filter((e): e is [string, number] => typeof e[1] === 'number')),
+    bestSplits: Object.fromEntries(
+      Object.entries(bestSplits).filter((e): e is [string, number[]] => Array.isArray(e[1]) && e[1].every((t) => typeof t === 'number')),
+    ),
   };
 }
 

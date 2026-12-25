@@ -1,7 +1,7 @@
 import type { PartId } from '../physics/damage';
 import { useGameStore } from '../state/store';
 import { useText } from './context';
-import { formatTime, gearLabel, revFraction, speedKmh } from './format';
+import { formatGap, formatTime, gearLabel, revFraction, speedKmh } from './format';
 import { NoteIcon } from './NoteIcon';
 import { noteText } from './notes';
 
@@ -19,6 +19,7 @@ export function Hud() {
       <Instruments />
       <DamageDiagram />
       <Banner />
+      <SplitTime />
     </div>
   );
 }
@@ -39,9 +40,42 @@ function Progress() {
         {Number.isFinite(length) ? ` / ${km(length)}` : ''} km
       </p>
       {Number.isFinite(length) && <progress max={length} value={Math.min(metres, length)} aria-label={text.distance} />}
+      <NextGate />
       <p className="quiet">
         {text.surfaces[surface]}, {text.weather[weather].toLowerCase()}
       </p>
+    </div>
+  );
+}
+
+function NextGate() {
+  const text = useText();
+  const passed = useGameStore((s) => s.splits.length);
+  const gates = useGameStore((s) => s.gates);
+  const metres = useGameStore((s) => Math.ceil(s.toGate / 10) * 10);
+  const name = passed < gates ? `${text.checkpoint} ${passed + 1}${Number.isFinite(gates) ? `/${gates}` : ''}` : text.toFinish;
+  return (
+    <p className="next-gate">
+      {name} <span>{metres} m</span>
+    </p>
+  );
+}
+
+/** Time at the checkpoint just reached, against the best run. */
+function SplitTime() {
+  const text = useText();
+  const split = useGameStore((s) => s.split);
+  return (
+    <div role="status">
+      {split && (
+        <p key={split.number} className="split">
+          <span>
+            {text.checkpoint} {split.number + 1}
+          </span>
+          <strong>{formatTime(split.time)}</strong>
+          {split.gap !== null && <em className={split.gap <= 0 ? 'faster' : 'slower'}>{formatGap(split.gap)}</em>}
+        </p>
+      )}
     </div>
   );
 }
@@ -52,7 +86,7 @@ function PaceNotes() {
   return (
     <ol className="notes">
       {notes.map(({ note, distance }) => {
-        const danger = ['jump', 'ford', 'animals', 'narrow', 'hairpin'].includes(note.kind);
+        const danger = ['jump', 'ford', 'animals', 'narrow', 'hairpin', 'accident'].includes(note.kind);
         return (
           <li key={note.index} className={danger ? 'danger' : ''}>
             <NoteIcon note={note} />

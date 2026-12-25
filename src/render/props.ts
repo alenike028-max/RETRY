@@ -1,4 +1,4 @@
-import { color, mix, uniform } from 'three/tsl';
+import { color, mix, texture as sample, uniform, uv } from 'three/tsl';
 import {
   BoxGeometry,
   type BufferGeometry,
@@ -19,13 +19,15 @@ import {
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { BarrierKind } from '../world/route';
 import type { SignKind } from '../world/tile';
+import { ENV } from './environment';
 
 export interface PropPart {
   readonly geometry: BufferGeometry;
   readonly material: Material;
 }
 
-function merge(list: BufferGeometry[]): BufferGeometry {
+/** Joins geometries that share a material. */
+export function merge(list: BufferGeometry[]): BufferGeometry {
   const merged = mergeGeometries(list.map((g) => (g.index ? g.toNonIndexed() : g)));
   if (!merged) throw new Error('Geometries do not match');
   return merged;
@@ -168,7 +170,52 @@ export function rockPart(): PropPart {
   return { geometry, material: new MeshStandardNodeMaterial({ color: '#7a746a', roughness: 0.95 }) };
 }
 
-function banner(text: string, background: string, ink: string): MeshStandardNodeMaterial {
+/** Lattice of tubes: four chords and zigzag braces, along Y. */
+function lattice(length: number, size: number): BufferGeometry[] {
+  const out: BufferGeometry[] = [];
+  const r = size / 2;
+  for (const x of [r, -r]) for (const z of [r, -r]) out.push(new CylinderGeometry(0.03, 0.03, length, 6).translate(x, length / 2, z));
+  const steps = Math.round(length / size);
+  const rise = length / steps;
+  const brace = Math.hypot(size, rise);
+  for (let i = 0; i < steps; i++) {
+    const lean = (i % 2 ? 1 : -1) * Math.atan2(size, rise);
+    for (const s of [r, -r]) {
+      out.push(new CylinderGeometry(0.014, 0.014, brace, 5).rotateZ(lean).translate(0, (i + 0.5) * rise, s));
+      out.push(new CylinderGeometry(0.014, 0.014, brace, 5).rotateX(lean).translate(s, (i + 0.5) * rise, 0));
+    }
+  }
+  return out;
+}
+
+function trussLegs(x: number): BufferGeometry[] {
+  return [x, -x].flatMap((at) => lattice(6.2, 0.42).map((g) => g.translate(at, 0, 0)));
+}
+
+function trussBeam(width: number): BufferGeometry[] {
+  return lattice(width, 0.42).map((g) => g.translate(0, -width / 2, 0).rotateZ(Math.PI / 2).translate(0, 6.3, 0));
+}
+
+function chequers(): MeshStandardNodeMaterial {
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 32;
+  const c = canvas.getContext('2d');
+  if (c) {
+    for (let x = 0; x < 16; x++) {
+      for (let y = 0; y < 2; y++) {
+        c.fillStyle = (x + y) % 2 ? '#e8e6df' : '#17191b';
+        c.fillRect(x * 16, y * 16, 16, 16);
+      }
+    }
+  }
+  const map = new CanvasTexture(canvas);
+  map.colorSpace = SRGBColorSpace;
+  map.anisotropy = 8;
+  return new MeshStandardNodeMaterial({ map, roughness: 0.85, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
+}
+
+function banner(text: string, background: string, ink: string, squeeze = 1): MeshStandardNodeMaterial {
   const canvas = document.createElement('canvas');
   canvas.width = 1024;
   canvas.height = 112;
@@ -180,24 +227,49 @@ function banner(text: string, background: string, ink: string): MeshStandardNode
     c.font = 'bold 84px Bahnschrift, "Segoe UI", sans-serif';
     c.textAlign = 'center';
     c.textBaseline = 'middle';
+    // Taller faces squeeze the lettering less.
+    c.setTransform(squeeze, 0, 0, 1, 512 * (1 - squeeze), 0);
     c.fillText(text, 512, 62);
   }
   const texture = new CanvasTexture(canvas);
   texture.colorSpace = SRGBColorSpace;
   texture.anisotropy = 8;
-  return new MeshStandardNodeMaterial({ map: texture, roughness: 0.7 });
+  const m = new MeshStandardNodeMaterial({ map: texture, roughness: 0.7 });
+  m.emissiveNode = sample(texture, uv()).rgb.mul(ENV.night).mul(0.6);
+  return m;
 }
 
 /** Arch over the road. Drivers approach it along +Z and read the side facing -Z. */
 export class Gantry {
   readonly root = new Group();
   private readonly lamps: ReturnType<typeof uniform>[] = [];
+  /** Chequered line painted across the road. */
+  private readonly line: Mesh;
 
   constructor(text: string, withLights: boolean) {
     const dark = new MeshStandardNodeMaterial({ color: '#1b1f22', roughness: 0.55, metalness: 0.3 });
     const width = 12.4;
-    for (const x of [width / 2, -width / 2]) this.add(box(0.45, 5.4, 0.45, x, 2.7, 0), dark);
-    this.add(box(width + 0.45, 1.25, 0.4, 0, 5.4, 0), dark);
+    const steel = new MeshStandardNodeMaterial({ color: '#b4babf', roughness: 0.4, metalness: 0.6 });
+    this.add(merge(trussLegs(width / 2)), steel);
+    this.add(merge(trussBeam(width)), steel);
+    this.add(box(width + 0.1, 1.25, 0.3, 0, 5.4, 0), dark);
+    // Sponsor towers beside the legs.
+    const towers = [1, -1].map((s) => box(1.05, 4.1, 0.12, s * (width / 2 + 0.85), 2.05, 0));
+    const feet = [1, -1].map((s) => box(1, 0.12, 1.3, (s * width) / 2, 0.05, 0));
+    this.add(merge([...towers, ...feet]), dark);
+    const side = banner(text, '#ff5a2b', '#14181b', 0.62);
+    for (const s of [1, -1]) {
+      for (const z of [1, -1]) {
+        const panel = new PlaneGeometry(3.9, 0.95).rotateZ(Math.PI / 2);
+        if (z < 0) panel.rotateY(Math.PI);
+        this.add(panel.translate(s * (width / 2 + 0.85), 2.05, z * 0.07), side);
+      }
+    }
+    const strip = new MeshStandardNodeMaterial({ color: '#fff1d6', emissive: '#ffe2b0', emissiveIntensity: 1.6 });
+    this.add(merge([box(width - 0.7, 0.05, 0.06, 0, 4.74, -0.2), box(width - 0.7, 0.05, 0.06, 0, 6.06, -0.2)]), strip);
+    this.line = new Mesh(new PlaneGeometry(2, 0.9).rotateX(-Math.PI / 2).translate(0, 0.03, 0), chequers());
+    this.line.receiveShadow = true;
+    this.root.add(this.line);
     const face = new PlaneGeometry(width - 0.6, 1.02).rotateY(Math.PI).translate(0, 5.4, -0.21);
     this.add(face, banner(text, '#ff5a2b', '#14181b'));
     if (!withLights) return;
@@ -211,6 +283,12 @@ export class Gantry {
       this.add(new SphereGeometry(0.23, 24, 12).scale(1, 1, 0.4).translate(0.88 - i * 0.587, 4.35, -0.2), lamp);
       this.lamps.push(level);
     }
+  }
+
+  /** Stretches the painted line across a road, and tilts it with the slope. */
+  fit(halfWidth: number, pitch: number): void {
+    this.line.scale.x = halfWidth;
+    this.line.rotation.x = pitch;
   }
 
   /** Lights `red` red lamps, or the green one. */

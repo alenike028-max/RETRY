@@ -1,5 +1,6 @@
 import { seededRandom, valueNoise } from './noise';
 import type { Barrier, BarrierKind, PaceNote, Route } from './route';
+import type { RoadsideItems } from './roadside';
 import type { Stage } from './stage';
 import type { Biome } from './stages';
 
@@ -72,7 +73,7 @@ export interface DeckSlab {
 }
 
 /** Road surface and roadside objects for a stretch of route. */
-export interface Section {
+export interface Section extends RoadsideItems {
   readonly key: string;
   readonly number: number;
   readonly position: Float32Array;
@@ -167,6 +168,7 @@ function* grow(stage: Stage, ix: number, iz: number, type: 'near' | 'far', size:
     const near = route.nearest(x, z, 40);
     const gap = near.distance - route.half(near.index);
     if (type === 'far' ? near.distance < Infinity : gap < (kind === 'bush' ? 2.4 : 3.8)) continue;
+    if (type === 'near' && near.distance < Infinity && stage.roadside.occupied(near.index, near.across, gap)) continue;
     const river = stage.riverAt(x, z);
     const y = stage.terrainAt(x, z);
     if (river && y < river.level + 0.4) continue;
@@ -252,6 +254,7 @@ export function buildSection(stage: Stage, number: number): Section {
     barriers: route.barriers.flatMap((b) => barrierSegments(stage, b, from, from + SECTION)),
     signs: route.notes.flatMap((note) => signFor(stage, note, from, from + SECTION)),
     decks: deckSlabs(stage, from),
+    ...stage.roadside.between(from, from + SECTION),
   };
 }
 
@@ -326,7 +329,8 @@ function signFor(stage: Stage, note: PaceNote, from: number, to: number): Sign[]
   else if (note.kind === 'left' || note.kind === 'right') {
     if (note.grade > 3) return [];
     kind = note.kind;
-  } else kind = note.kind;
+  } else if (note.kind === 'accident') return [];
+  else kind = note.kind;
   const h = route.headingAt(at);
   // Signs stand on the right, facing oncoming traffic.
   const offset = -(route.half(at) + 2.1);

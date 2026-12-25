@@ -2,7 +2,7 @@ import type { SurfaceId } from '../physics/surfaces';
 import { fbm, seededRandom } from './noise';
 import type { FeatureKind, StageSpec } from './stages';
 
-export type NoteKind = 'left' | 'right' | 'hairpin' | FeatureKind;
+export type NoteKind = 'left' | 'right' | 'hairpin' | 'accident' | FeatureKind;
 
 export interface PaceNote {
   /** Route point where it starts. Points are one metre apart. */
@@ -101,8 +101,10 @@ export class Route {
     this.featureAt = spec.endless ? 320 : this.featureStart(0);
     this.straight(140);
     if (!spec.endless) {
-      const wanted = START_INDEX + spec.length + RUN_OUT;
-      while (this.count < wanted) this.addSection(this.count < wanted - 220);
+      const finish = START_INDEX + spec.length;
+      while (this.count < finish) this.addSection(this.count < finish - 70);
+      // The service park past the line stands beside a straight.
+      this.straight(RUN_OUT + 30);
     }
   }
 

@@ -78,7 +78,7 @@ export class Streamer {
     const { stage } = this;
     const { route } = stage;
     this.plannedAt = index;
-    if (stage.spec.endless) route.extend(index + HORIZON);
+    if (stage.spec.endless) stage.extend(index + HORIZON);
     const jobs = new Map<string, Job>();
     const add = (key: string, rank: number, make: Job['make']): void => {
       const old = jobs.get(key);

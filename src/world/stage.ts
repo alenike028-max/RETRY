@@ -2,12 +2,17 @@ import type { SurfaceId } from '../physics/surfaces';
 import type { Ground } from '../physics/vehicle';
 import { fbm } from './noise';
 import { landAt, type River, riverCentre, Route, START_INDEX } from './route';
+import { Roadside } from './roadside';
 import type { StageSpec } from './stages';
 
 /** Flat strip beside the road before the land starts to change. */
 const VERGE = 1.3;
 const SHOULDER = 22;
 const REACH = 32;
+/** Width of the level ground of a service park, on each side of the road. */
+const PARK = 21;
+/** Metres between checkpoints. */
+const CHECKPOINT_EVERY = 800;
 /** Rivers fade out of the game this far from the road. */
 export const RIVER_HALF_LENGTH = 260;
 
@@ -27,15 +32,52 @@ export class Stage implements Ground {
   readonly route: Route;
   readonly start = START_INDEX;
   readonly finish: number;
+  readonly roadside: Roadside;
+  private readonly checkpoints: number[] = [];
 
   constructor(
     readonly spec: StageSpec,
     /** Fresh snow lies on everything. */
     public snowy: boolean,
+    /** Seed for what changes between runs of the same stage. */
+    luck = 1,
   ) {
     this.route = new Route(spec);
     if (spec.endless) this.route.extend(2200);
     this.finish = spec.endless ? Infinity : START_INDEX + spec.length;
+    this.roadside = new Roadside(this, luck);
+    this.roadside.plan();
+  }
+
+  /** Grows an endless stage. */
+  extend(wanted: number): void {
+    this.route.extend(wanted);
+    this.roadside.plan();
+  }
+
+  /** Route point of the n-th checkpoint, or Infinity after the last one. */
+  checkpoint(n: number): number {
+    const { spec, checkpoints } = this;
+    const sections = Math.max(2, Math.round(spec.length / CHECKPOINT_EVERY));
+    if (!spec.endless && n >= sections - 1) return Infinity;
+    const every = spec.endless ? CHECKPOINT_EVERY : spec.length / sections;
+    while (checkpoints.length <= n) checkpoints.push(this.clearSpot(Math.round(START_INDEX + (checkpoints.length + 1) * every)));
+    return checkpoints[n] ?? Infinity;
+  }
+
+  /** How many checkpoints there are. */
+  get gates(): number {
+    if (this.spec.endless) return Infinity;
+    let n = 0;
+    while (this.checkpoint(n) < Infinity) n++;
+    return n;
+  }
+
+  /** Extra level ground beside the road, in metres. Not zero around a service park. */
+  flatAt(index: number): number {
+    const start = 1 - smooth(START_INDEX + 45, START_INDEX + 75, index);
+    const finish = this.finish < Infinity ? smooth(this.finish - 40, this.finish - 10, index) : 0;
+    return PARK * Math.max(start, finish);
   }
 
   /**
@@ -53,8 +95,8 @@ export class Stage implements Ground {
   /** Land height, ignoring bridges. */
   terrainAt(x: number, z: number): number {
     const { route } = this;
-    const near = route.nearest(x, z, REACH, true);
-    const d = near.distance - route.half(near.index);
+    const near = route.nearest(x, z, REACH + this.parkReach(z), true);
+    const d = near.distance - route.half(near.index) - this.flatAt(near.index);
     if (d <= VERGE) return near.height;
     const wild = this.wildAt(x, z);
     if (d >= SHOULDER) return wild;
@@ -108,7 +150,33 @@ export class Stage implements Ground {
   /** Where to put the car back. Avoids leaving it in the water. */
   recoverPose(index: number): Pose {
     const wet = this.route.features.find((f) => f.river && index > f.from - 4 && index < f.to + 4);
-    return this.poseAt(Math.max(START_INDEX, wet ? wet.from - 12 : index));
+    const dry = wet ? wet.from - 12 : index;
+    const accident = this.roadside.accidentNear(dry, 22);
+    return this.poseAt(Math.max(START_INDEX, accident === undefined ? dry : accident - 24));
+  }
+
+  /** Straightest point near `wanted`, away from bridges, water, and jumps. */
+  private clearSpot(wanted: number): number {
+    const { route } = this;
+    if (this.spec.endless) route.extend(wanted + 200);
+    let best = wanted;
+    let least = Infinity;
+    for (let k = 0; k <= 130; k += 5) {
+      for (const i of [wanted + k, wanted - k]) {
+        if (route.features.some((f) => i > f.from - 35 && i < f.to + 35)) continue;
+        let bend = k * 1e-5;
+        for (let s = -20; s <= 15; s += 5) bend += Math.abs(route.curvature(i + s));
+        if (bend < least) [best, least] = [i, bend];
+      }
+    }
+    return best;
+  }
+
+  /** How much further to look for the road, near a service park. */
+  private parkReach(z: number): number {
+    const { route } = this;
+    const nearStart = z < route.z(START_INDEX + 75) + REACH + PARK;
+    return nearStart || (this.finish < Infinity && z > route.z(this.finish - 40) - REACH - PARK) ? PARK : 0;
   }
 
   private onDeck(index: number, distance: number): boolean {

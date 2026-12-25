@@ -14,6 +14,7 @@ import { type Chunk, Streamer } from '../world/streamer';
 import { type Weather, WeatherBlend, type WeatherId } from '../world/weather';
 import { type CarSetup, tuneFor } from './cars';
 import { Countdown } from './countdown';
+import { Course, type CourseEvent } from './course';
 import { Debris } from './debris';
 import { PaceCaller } from './paceCaller';
 import { PoseBuffer } from './poseBuffer';
@@ -36,6 +37,7 @@ export class Session {
   readonly velocity = new Vector3();
   readonly target: CameraTarget;
   readonly pace: PaceCaller;
+  readonly course: Course;
   weather: WeatherBlend;
   /** Position along the route, in metres. */
   index: number;
@@ -64,6 +66,7 @@ export class Session {
     this.damage = new Damage();
     this.pace = new PaceCaller(stage.route.notes);
     this.index = stage.start;
+    this.course = new Course(stage);
     view.clearMarks();
     view.setStage(stage);
     this.streamer = new Streamer(stage, {
@@ -85,10 +88,6 @@ export class Session {
 
   get distance(): number {
     return Math.max(0, this.index - this.stage.start);
-  }
-
-  get finished(): boolean {
-    return this.index >= this.stage.finish;
   }
 
   dispose(): void {
@@ -143,9 +142,18 @@ export class Session {
     return this.pace.update(this.index, this.vehicle.speed);
   }
 
+  /** What the car did on the course since the last call. */
+  followCourse(): CourseEvent[] {
+    const { x, z } = this.vehicle.body.translation();
+    return this.course.update(x, z);
+  }
+
   /** Puts the car back on the road, keeping its damage. */
-  recover(): void {
-    this.place(this.stage.recoverPose(this.index));
+  recover(at = this.index): void {
+    const pose = this.stage.recoverPose(at);
+    this.place(pose);
+    this.index = this.stage.progressAt(pose.x, pose.z);
+    this.course.reset(this.index);
   }
 
   get lost(): boolean {

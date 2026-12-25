@@ -23,6 +23,7 @@ import { ENV } from './environment';
 import { createGroundMaterial } from './groundMaterial';
 import { InstancePool } from './instances';
 import { barrierParts, signParts } from './props';
+import { RoadsideView } from './roadsideView';
 import { Vegetation } from './vegetation';
 
 const SIGNS: readonly SignKind[] = ['left', 'right', 'hairpinLeft', 'hairpinRight', 'jump', 'crest', 'narrow', 'animals', 'ford', 'bridge'];
@@ -36,6 +37,7 @@ const OFF_ROAD = 99;
 export class Landscape {
   readonly root = new Group();
   readonly plants: Vegetation;
+  private readonly roadside: RoadsideView;
   private stage: Stage | null = null;
   private readonly ground: MeshStandardNodeMaterial;
   private readonly water: MeshPhysicalNodeMaterial;
@@ -45,10 +47,11 @@ export class Landscape {
   private readonly decks: InstancePool;
   private readonly indices = new Map<number, BufferAttribute>();
 
-  constructor(noise: DataTexture, detail: DataTexture, plants: Model | null, atlas: Texture) {
+  constructor(noise: DataTexture, detail: DataTexture, plants: Model | null, atlas: Texture, parked: readonly (Model | null)[]) {
     this.ground = createGroundMaterial(noise, detail);
     this.water = waterMaterial(noise);
     this.plants = new Vegetation(plants, atlas);
+    this.roadside = new RoadsideView(parked);
     const parts = barrierParts();
     this.barriers = {
       rail: new InstancePool(parts.rail),
@@ -59,7 +62,7 @@ export class Landscape {
     for (const kind of SIGNS) this.signs.set(kind, new InstancePool(signParts(kind)));
     const concrete = new MeshStandardNodeMaterial({ color: '#8d8a83', roughness: 0.9 });
     this.decks = new InstancePool([{ geometry: new BoxGeometry(1, 1, 1), material: concrete }]);
-    this.root.add(this.plants.root, this.decks.root, ...Object.values(this.barriers).map((p) => p.root), ...[...this.signs.values()].map((p) => p.root));
+    this.root.add(this.plants.root, this.roadside.root, this.decks.root, ...Object.values(this.barriers).map((p) => p.root), ...[...this.signs.values()].map((p) => p.root));
   }
 
   setStage(stage: Stage): void {
@@ -75,6 +78,7 @@ export class Landscape {
     }
     if (data.index.length > 0) this.show(key, sectionGeometry(data, this.stage.route), this.ground, true);
     this.addObjects(data, this.stage);
+    this.roadside.add(key, data);
   }
 
   remove({ key, type, data }: Chunk): void {
@@ -88,11 +92,13 @@ export class Landscape {
       return;
     }
     for (const pool of [...Object.values(this.barriers), ...this.signs.values(), this.decks]) pool.delete(key);
+    this.roadside.remove(key);
   }
 
   update(eye: Vector3): void {
     for (const pool of [...Object.values(this.barriers), ...this.signs.values(), this.decks]) pool.flush();
     this.plants.update(eye);
+    this.roadside.update(eye);
   }
 
   private show(key: string, geometry: BufferGeometry, material: MeshStandardNodeMaterial, shadows: boolean): void {

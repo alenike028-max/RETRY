@@ -38,6 +38,10 @@ Done:
 - Marshal in work clothes with a flag, start lights, 3-2-1 start, finish, results, best time per stage and weather.
 - Driver and co-driver in the car, pace notes on screen and spoken by the browser's voices.
 - Animals crossing, road signs, minimap.
+- Checkpoints about every 800 m with times against the best run. Cutting costs 5 s; skipping a stretch or a checkpoint also puts the car back where it left the road.
+- Service parks at the start and finish, spectators who jump clear of the car, parked rally cars. Sponsors are invented.
+- Accidents in different places on every run, with a pace note, a warning triangle, and somebody waving.
+- Restart from the line at any time (Backspace, on-screen button, pause menu).
 - Title screen with a random stage and weather at each visit, 3D garage (three cars, upgrades, paint, rims), stage selection, pause menu, settings behind a cog (rebindable keys, graphics, credits).
 - Rain, snow, mud, and water on the lens, with wipers in the cockpit view. The dashboard shows gear and speed.
 - Synthesised sound.

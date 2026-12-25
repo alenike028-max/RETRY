@@ -111,5 +111,6 @@ describe.each([['memory', () => memoryDatabase(() => clock)], ['Redis', () => re
     expect((await account(null, b.cookie)).status).toBe(401);
     clock += 3 * 3600_000;
     expect((await call(handleLobby, `lobby?code=${String(code)}`, null, a.cookie)).body).toEqual({ error: 'gone' });
-  });
+    // Password hashes are slow on purpose, and slower on a busy computer.
+  }, 30_000);
 });

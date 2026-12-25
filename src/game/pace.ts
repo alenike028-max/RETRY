@@ -14,7 +14,7 @@ export const parTime = (spec: StageSpec, weather: WeatherId, change: Change | nu
 
 /** Seconds a good driver needs to reach each metre: as fast as each bend allows, braking in time for the next. */
 export function timesAlong(spec: StageSpec, weather: WeatherId, change: Change | null = null): readonly number[] {
-  const key = `${spec.id}:${weather}${change ? `:${change.to}:${change.at.toFixed(3)}` : ''}`;
+  const key = `${spec.id}:${spec.seed}:${weather}${change ? `:${change.to}:${change.at.toFixed(3)}` : ''}`;
   const saved = known.get(key);
   if (saved !== undefined) return saved;
   const route = new Route(spec);

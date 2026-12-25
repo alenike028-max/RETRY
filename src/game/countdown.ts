@@ -10,6 +10,9 @@ export class Countdown {
   private time = 0;
   private next = 0;
 
+  /** `hold` keeps the last light red for so many seconds more. */
+  constructor(private readonly hold = 0) {}
+
   /** True once the car may move. */
   get released(): boolean {
     return this.next >= CALLS.length;
@@ -19,7 +22,7 @@ export class Countdown {
   update(dt: number): CountdownCall | null {
     this.time += dt;
     const due = CALLS[this.next];
-    if (!due || this.time < due[0]) return null;
+    if (!due || this.time < due[0] + (due[1] === 0 ? this.hold : 0)) return null;
     this.next++;
     return due[1];
   }

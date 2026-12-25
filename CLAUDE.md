@@ -42,6 +42,7 @@ The full original brief is in `docs/BRIEF.md`.
   - `style.ts` (drift and jump points), `awards.ts`, and `ghostGap.ts` are pure rules too.
   - `rivals.ts` drives the other cars of a championship. Their times come from `cup.ts`, so the road agrees with the standings. They follow the road, avoid the player and accidents, and touch only cars. Their mistakes (`mishapOf`) come from the cup's seed too: they run wide, puncture, or retire on the road and in the standings alike. The tape records them for the replay.
   - `knockout.ts` holds the arena, the bracket, and the heats of the knock-out. The heat goes to whoever crosses the line first, so the opponent's real arrival counts, not its planned time.
+  - `legs.ts` has the difficulty levels (`RULES`), and draws the stages, weather, and kind of start of each championship from its seed. The drawn stages are saved with the cup, so later changes to the draw do not touch one under way. In a `snap` or `grid` start the light stays red for an unknown time and the car is free: leaving early costs 5 s. The knock-out uses the same levels and picks its roads from `ARENAS`.
   - `lost.ts` splits a run into stretches and says how much time each cost against the ghost.
   - `school.ts` has the lessons and the `Trainer` that checks the driving. A lesson has no clock, records, or ghost. The texts are in `ui/lessons.ts`.
   - `tape.ts` records a run and `Session.stepReplay` plays it back without simulating the car. `director.ts` chooses the cameras. `ghost.ts` is the compact recording that is saved and sent online.

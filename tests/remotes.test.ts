@@ -2,9 +2,10 @@ import { Quaternion, Vector3 } from 'three';
 import { Group } from 'three/webgpu';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { planRun } from '../src/game/event';
-import { gridPose, packPose, Remotes, unpackPose } from '../src/game/remotes';
+import { packPose, Remotes, unpackPose } from '../src/game/remotes';
 import { defaultProfile } from '../src/state/profile';
 import { createWorld, initPhysics, PHYSICS_DT } from '../src/world/physicsWorld';
+import { gridPose } from '../src/game/rivals';
 import { Stage } from '../src/world/stage';
 import { STAGES } from '../src/world/stages';
 

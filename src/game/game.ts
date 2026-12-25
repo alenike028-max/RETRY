@@ -46,6 +46,7 @@ import { cupById, finishStage, isOver, mended, type JobId, newCup, prizeOf, repa
 import { Director } from './director';
 import { buyLamps, buyUpgrade, fitted, rewardFor } from './economy';
 import { COUNTDOWN } from './countdown';
+import type { LevelId } from './legs';
 import { FREE, type GameEvent, type OnlineRace, planRun, type RunPlan } from './event';
 import { OPEN_WORLD } from '../world/stages';
 import { ARENA_DAMAGE, finishHeat, newKnockout, outcome, startHeat } from './knockout';
@@ -420,7 +421,8 @@ export class Game {
       const code = stage.slice(CUSTOM.length);
       updateProfile({ myStages: [code, ...myStages.filter((c) => c !== code)].slice(0, 8) });
     }
-    set({ phase: 'countdown', panel: null, inRun: true, count: null, time: 0, record: false, notice: null, splits: [], split: null, event, payout: null, lost: null, canReplay: false, style: 0, trick: null, near: null, pass: null, place: null, lesson: this.trainer?.view ?? null, lessonNews: null, levelUp: null });
+    this.mayJump = this.plan?.start !== undefined;
+    set({ phase: 'countdown', panel: null, inRun: true, count: null, time: 0, record: false, notice: null, splits: [], split: null, event, payout: null, lost: null, canReplay: false, style: 0, trick: null, near: null, pass: null, place: null, holding: this.mayJump, lesson: this.trainer?.view ?? null, lessonNews: null, levelUp: null });
     if (this.session) this.rig.snap(this.session.target);
     this.chatter = new Chatter();
     this.heard = { drifts: 0, air: 0, spinning: false };
@@ -433,12 +435,12 @@ export class Game {
     void this.showGarageCar();
   }
 
-  startCup(id: string): void {
-    updateProfile({ cup: newCup(id, get().profile.car, 1 + Math.floor(Math.random() * 1e6)) });
+  startCup(id: string, seed: number, level: LevelId): void {
+    updateProfile({ cup: newCup(id, get().profile.car, seed, level) });
   }
 
-  startKnockout(): void {
-    updateProfile({ knockout: newKnockout(get().profile.car, 1 + Math.floor(Math.random() * 1e6)) });
+  startKnockout(level: LevelId): void {
+    updateProfile({ knockout: newKnockout(get().profile.car, 1 + Math.floor(Math.random() * 1e6), level) });
   }
 
   leaveKnockout(): void {
@@ -546,7 +548,7 @@ export class Game {
     const rules = cup && cupById(cup.id);
     if (!cup || !rules) return null;
     const place = standings(cup).findIndex((r) => r.me) + 1;
-    const prize = prizeOf(rules, place);
+    const prize = prizeOf(rules, place, cup.level);
     updateProfile({ credits: credits + prize, trophies: { ...trophies, [cup.id]: Math.min(place, trophies[cup.id] ?? Infinity) } });
     return { prize, place };
   }
@@ -931,7 +933,7 @@ export class Game {
     this.session = new Session(new Stage(spec, weather === 'snow', plan.luck), car, setup, weather, this.view, {
       crash: (strength) => this.crashed(strength),
       damage: (events) => this.damaged(events),
-    }, herd, { damage: plan.damage, replay: again?.tape, rivals, online, change: plan.change, compound: plan.compound, fragility: plan.event.kind === 'school' ? SCHOOL_DAMAGE : spec.arena || plan.online?.solid ? ARENA_DAMAGE : 1 });
+    }, herd, { damage: plan.damage, replay: again?.tape, rivals, online, change: plan.change, compound: plan.compound, start: again ? undefined : plan.start, fragility: plan.event.kind === 'school' ? SCHOOL_DAMAGE : spec.arena || plan.online?.solid ? ARENA_DAMAGE : 1 });
     const lesson = again ? undefined : LESSONS.find((l) => plan.event.kind === 'school' && l.id === plan.event.lesson);
     this.trainer = lesson ? new Trainer(lesson, this.session.stage.route.notes) : null;
     this.lessonOver = 0;
@@ -1266,9 +1268,15 @@ export class Game {
     const wanted = this.input.step(PHYSICS_DT, vehicle.mode, vehicle.speed);
     if (phase === 'running') this.drive = wanted;
     // On the line the driver can rev, but the handbrake holds the car.
-    else if (phase === 'countdown') this.drive = { steer: wanted.steer, throttle: wanted.throttle, brake: 0, handbrake: 1 };
+    else if (phase === 'countdown') this.drive = { steer: wanted.steer, throttle: wanted.throttle, brake: 0, handbrake: this.mayJump && wanted.throttle > 0.1 && !wanted.handbrake ? 0 : 1 };
     else this.drive = { steer: 0, throttle: 0, brake: Math.abs(vehicle.speed) > 1 ? 0.7 : 0, handbrake: Math.abs(vehicle.speed) > 1 ? 0 : 1 };
     session.step(this.drive, phase === 'running', phase === 'countdown');
+    if (phase === 'countdown' && this.mayJump && session.falseStart()) {
+      this.mayJump = false;
+      session.time += RESET_PENALTY;
+      this.notify('falseStart');
+      this.audio.beep(false);
+    }
     if (phase === 'running') this.teach(session);
   }
 
@@ -1359,6 +1367,9 @@ export class Game {
       this.view.dust.spawn(wet && surface !== 'mud' && surface !== 'snow' ? 'water' : surface, this.eye, this.look);
     }
   }
+
+  /** The car is free before the go signal, so it can leave too early. */
+  private mayJump = false;
 
   private count(session: Session, elapsed: number): void {
     let step = elapsed;

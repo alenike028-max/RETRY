@@ -3,7 +3,7 @@ import { Quaternion, Vector3 } from 'three';
 import type { Object3D } from 'three/webgpu';
 import { RIVAL_GROUP } from '../world/colliders';
 import { RAPIER } from '../world/physicsWorld';
-import type { Stage } from '../world/stage';
+import type { Pose, Stage } from '../world/stage';
 import { PoseBuffer } from './poseBuffer';
 
 /** Something that goes wrong for a driver. */
@@ -29,6 +29,10 @@ export interface RivalPlan {
   readonly head: number;
   /** Set when the car has a lane to itself: metres left of the middle of the road. */
   readonly lane?: number;
+  /** Place on the starting grid, from 0. */
+  readonly grid?: number;
+  /** Does not slow down to let the player through. */
+  readonly firm?: boolean;
 }
 
 /** Where the player is: metres along the road, metres left of its middle, and m/s. */
@@ -42,6 +46,19 @@ export interface Pass {
   readonly name: string;
   /** True when the rival is now in front. */
   readonly ahead: boolean;
+}
+
+/** The player's place on the grid of a championship: behind four rivals. */
+export const GRID_PLAYER = 4;
+/** Metres between the rows of a starting grid, and from the middle of the road to its cars. */
+export const ROW = 7;
+const ASIDE = 1.45;
+
+/** Place on the starting grid: two cars in each row, behind the line. */
+export function gridPose(stage: Stage, place: number): Pose {
+  const { x, z, heading } = stage.poseAt(stage.start - Math.floor(place / 2) * ROW);
+  const across = place % 2 === 0 ? ASIDE : -ASIDE;
+  return { x: x + Math.cos(heading) * across, z: z - Math.sin(heading) * across, heading };
 }
 
 const UP = new Vector3(0, 1, 0);
@@ -69,6 +86,9 @@ class RivalCar {
   speed = 0;
   /** Set once it has been passed or has passed. */
   inFront = false;
+  /** Highest speed that keeps it clear of the car ahead on a grid, and whether another is beside it. */
+  limit = Infinity;
+  flanked = false;
   /** The mishap planned for this car has begun. */
   inTrouble = false;
   /** Seconds that the mishap has still to cost. */
@@ -100,7 +120,7 @@ class RivalCar {
   ) {
     this.owed = plan.mishap?.lost ?? 0;
     this.index = this.startIndex();
-    this.line = this.across = plan.lane ?? (plan.head > 0 ? 0 : 1.6);
+    this.line = this.across = plan.lane ?? (plan.grid !== undefined ? (plan.grid % 2 === 0 ? ASIDE : -ASIDE) : plan.head > 0 ? 0 : 1.6);
     const { x, z, heading } = stage.poseAt(this.index);
     const at = { x: x + Math.cos(heading) * this.across, z: z - Math.sin(heading) * this.across };
     this.body = world.createRigidBody(
@@ -194,6 +214,7 @@ class RivalCar {
   private startIndex(): number {
     const { plan, stage, times } = this;
     if (plan.lane !== undefined) return stage.start;
+    if (plan.grid !== undefined) return stage.start - Math.floor(plan.grid / 2) * ROW;
     if (plan.head <= 0) return stage.start - 13;
     const scale = plan.time / (times.at(-1) ?? 1);
     const metres = times.findIndex((t) => t * scale >= plan.head - this.lead);
@@ -244,12 +265,16 @@ class RivalCar {
       if (this.side === 0) this.side = player.across > (chased ? this.across : 0) ? -1 : 1;
       line = this.side * free;
       const beside = Math.abs(this.across - player.across) > ABREAST - 0.25;
-      if (chased && gap > 3) speed *= gap < 16 ? 0.68 : 0.85;
+      if (chased && gap > 3 && !this.plan.firm) speed *= gap < 16 ? 0.68 : 0.85;
       // Stays back until there is room to go past.
       else if (chasing && !beside) speed = Math.min(speed, Math.max(player.speed + (-gap - 8) * 0.8, gap > -6 ? 0 : 1.5));
       // Room can always be made by going onto the verge.
       if (Math.abs(line - player.across) < ABREAST) line = player.across + this.side * ABREAST;
     } else this.side = 0;
+
+    // Leaves the grid straight ahead, and does not cut across a car beside it.
+    if (this.plan.grid !== undefined && (this.flanked || index < stage.start + 60)) line = clamp(this.across < 0 ? -ASIDE : ASIDE, -free, free);
+    speed = Math.min(speed, this.limit);
 
     const accident = stage.roadside.accidentNear(index + 14, 36);
     if (accident !== undefined) {
@@ -330,7 +355,7 @@ export class Rivals {
     this.clock = -lead;
     this.cars = plans.map((plan, i) => new RivalCar(plan, viewOf(i), stage, world, times, i, lead));
     for (const car of this.cars) {
-      car.inFront = car.plan.head > 0;
+      car.inFront = car.plan.head > 0 || car.plan.grid !== undefined;
       scene.add(car.view);
     }
   }
@@ -338,6 +363,7 @@ export class Rivals {
   /** Call before each physics step of a run. */
   step(dt: number, player: PlayerPlace): void {
     this.clock += dt;
+    this.keepApart();
     for (const car of this.cars) {
       const fine = !car.inTrouble;
       car.step(dt, this.clock, player);
@@ -347,6 +373,21 @@ export class Rivals {
       if (Math.abs(gap) < 40 && (car.inFront ? gap < -3 : gap > 3)) {
         car.inFront = !car.inFront;
         this.news.push({ name: car.plan.name, ahead: car.inFront });
+      }
+    }
+  }
+
+  /** Cars that left a grid together do not run into each other. */
+  private keepApart(): void {
+    for (const car of this.cars) {
+      car.limit = Infinity;
+      car.flanked = false;
+      if (car.plan.grid === undefined) continue;
+      for (const other of this.cars) {
+        if (other === car || other.inTrouble) continue;
+        const gap = other.index - car.index;
+        if (Math.abs(gap) < 7) car.flanked = true;
+        if (gap > 0 && gap < 25 && Math.abs(other.across - car.across) < 1.9) car.limit = Math.min(car.limit, Math.max(0, other.speed + (gap - 7) * 0.9));
       }
     }
   }

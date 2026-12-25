@@ -68,7 +68,7 @@ export interface MiniMap {
   readonly marks: readonly { readonly x: number; readonly y: number; readonly kind: NoteKind }[];
 }
 
-export type Notice = 'wheel' | 'puncture' | 'engine' | 'boiled' | 'radiator' | 'lights' | 'penalty' | 'cut' | 'back' | 'record' | 'voiceOn' | 'voiceOff' | 'weather';
+export type Notice = 'wheel' | 'puncture' | 'engine' | 'boiled' | 'radiator' | 'lights' | 'penalty' | 'falseStart' | 'cut' | 'back' | 'record' | 'voiceOn' | 'voiceOff' | 'weather';
 
 /** A checkpoint that was just reached. */
 export interface Split {
@@ -95,6 +95,8 @@ export interface GameState {
   lobby: Lobby | null;
   /** In a live race: waiting for others to load, and the place on the road. */
   waiting: boolean;
+  /** During the countdown: the car is free, and must not leave before the green light. */
+  holding: boolean;
   place: { readonly at: number; readonly of: number } | null;
   /** Level reached with the last run, or null. */
   levelUp: number | null;
@@ -182,6 +184,7 @@ export const useGameStore = create<GameState>(() => ({
   social: null,
   lobby: null,
   waiting: false,
+  holding: false,
   place: null,
   levelUp: null,
   weather: 'sun',

@@ -4,6 +4,7 @@ import type { StageSpec } from '../world/stages';
 import type { WeatherId } from '../world/weather';
 import { CARS, type CarId } from './cars';
 import { RIVALS } from './cup';
+import { isLevel, type LevelId, RULES } from './legs';
 import { parTime } from './pace';
 import type { RivalPlan } from './rivals';
 
@@ -13,6 +14,16 @@ export const ARENA: StageSpec = {
   surfaces: [[0, 'asphalt'], [0.4, 'gravel'], [0.75, 'asphalt']], features: ['narrow', 'jump', 'narrow', 'crest'], twist: 0.6, hills: 0.12, halfWidth: 7,
   weather: 'night', calm: true, arena: true,
 };
+
+/** Every road that the arena can be laid out as. */
+export const ARENAS: readonly StageSpec[] = [
+  ARENA,
+  { ...ARENA, seed: 3, surfaces: [[0, 'gravel'], [0.5, 'asphalt']] },
+  { ...ARENA, seed: 7, surfaces: [[0, 'asphalt'], [0.5, 'mud'], [0.8, 'asphalt']] },
+  { ...ARENA, seed: 29, surfaces: [[0, 'mud'], [0.35, 'gravel']] },
+  { ...ARENA, seed: 41, surfaces: [[0, 'gravel'], [0.3, 'asphalt'], [0.65, 'gravel']] },
+  { ...ARENA, seed: 64, surfaces: [[0, 'asphalt'], [0.6, 'gravel']] },
+];
 
 /** What the arena keeps of the usual damage: its walls are always a metre away. */
 export const ARENA_DAMAGE = 0.35;
@@ -46,6 +57,8 @@ export interface KnockoutState {
   readonly against: readonly number[];
   readonly started: boolean;
   readonly retries: number;
+  /** Missing in events begun before there were levels: easy, and always in the first arena. */
+  readonly level?: LevelId;
 }
 
 /** A driver's name, or the player. */
@@ -60,12 +73,21 @@ export interface Heat {
   readonly winner: Entrant | null;
 }
 
-export const newKnockout = (car: CarId, seed: number): KnockoutState => ({ car, seed, next: 0, out: false, times: [], against: [], started: false, retries: 1 });
+export const newKnockout = (car: CarId, seed: number, level?: LevelId): KnockoutState => ({ car, seed, next: 0, out: false, times: [], against: [], started: false, retries: level ? Math.min(1, RULES[level].retries) : 1, ...(level && { level }) });
+
+type Entry = Pick<KnockoutState, 'seed' | 'level'>;
+
+const arenaIn = ({ seed, level }: Entry, round: number): StageSpec => (level ? ARENAS[(seed + round) % ARENAS.length] : undefined) ?? ARENA;
+
+/** The arena of the next heat. */
+export const arenaOf = (state: KnockoutState): StageSpec => arenaIn(state, state.next);
+
+export const knockoutPrize = (won: number, level: LevelId = 'rookie'): number => Math.round((PRIZES[won] ?? 0) * RULES[level].prize);
 
 /** Place and prize once the event is over for the player, or null. */
-export function outcome({ next, out }: KnockoutState): { readonly place: number; readonly prize: number } | null {
+export function outcome({ next, out, level }: KnockoutState): { readonly place: number; readonly prize: number } | null {
   if (!out && next < ROUNDS.length) return null;
-  return { place: out ? (PLACES[next] ?? 1) : 1, prize: PRIZES[next] ?? 0 };
+  return { place: out ? (PLACES[next] ?? 1) : 1, prize: knockoutPrize(next, level) };
 }
 
 /** Call when a heat begins. Starting it again uses the only retry; after that it counts as lost. */
@@ -94,13 +116,14 @@ function draw(seed: number): Entrant[] {
   return [ME, first, ...others];
 }
 
-function rivalTime(seed: number, round: number, name: Entrant): number {
+function rivalTime(entry: Entry, round: number, name: Entrant): number {
+  const { seed, level = 'rookie' } = entry;
   const rules = ROUNDS[round];
   const rival = RIVALS.indexOf(name);
   if (!rules) return 0;
   const random = seededRandom(seed * 7919 + rival * 131 + round * 17);
   random();
-  return parTime(ARENA, rules.weather) * (rules.pace + rival * STEP + random() * LUCK);
+  return parTime(arenaIn(entry, round), rules.weather) * (rules.pace + RULES[level].pace + rival * STEP + random() * LUCK);
 }
 
 /** Every heat of the three rounds, as far as they have been driven. */
@@ -113,7 +136,7 @@ export function bracket(state: KnockoutState): Heat[][] {
     for (let i = 0; i < left.length; i += 2) {
       const drivers = [left[i] ?? null, left[i + 1] ?? null] as const;
       const mine = drivers.includes(ME);
-      const [a, b] = drivers.map((d) => (!driven || d === null ? null : d === ME ? (state.times[round] ?? null) : mine ? (state.against[round] ?? null) : rivalTime(state.seed, round, d)));
+      const [a, b] = drivers.map((d) => (!driven || d === null ? null : d === ME ? (state.times[round] ?? null) : mine ? (state.against[round] ?? null) : rivalTime(state, round, d)));
       heats.push({ drivers, times: [a ?? null, b ?? null], winner: driven ? ((a ?? Infinity) < (b ?? Infinity) ? drivers[0] : drivers[1]) : null });
     }
     left = heats.map((h) => h.winner);
@@ -132,17 +155,18 @@ export function finalists(state: KnockoutState): Entrant[] {
 /** Who drives against the player in the next heat, or in the one that put them out. */
 export const opponentOf = (state: KnockoutState): string => bracket(state)[Math.min(state.next, ROUNDS.length - 1)]?.[0]?.drivers[1] ?? '';
 
-export const opponentTime = (state: KnockoutState): number => rivalTime(state.seed, state.next, opponentOf(state));
+export const opponentTime = (state: KnockoutState): number => rivalTime(state, state.next, opponentOf(state));
 
 export const heatRival = (state: KnockoutState): RivalPlan => ({ name: opponentOf(state), time: opponentTime(state), head: 0, lane: LANE });
 
 export function parseKnockout(value: unknown): KnockoutState | null {
   const isNumber = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
   try {
-    const { car, seed, next, out, times, against, started, retries } = value as KnockoutState;
+    const { car, seed, next, out, times, against, started, retries, level } = value as KnockoutState;
+    if (level !== undefined && !isLevel(level)) return null;
     if (!CARS.some((c) => c.id === car) || ![seed, next, retries].every(isNumber) || typeof out !== 'boolean') return null;
     if (!times.every((t) => t === null || isNumber(t)) || !against.every(isNumber) || against.length !== times.length || times.length !== next + (out ? 1 : 0) || next > ROUNDS.length) return null;
-    return { car, seed, next, out, times, against, started: started === true, retries };
+    return { car, seed, next, out, times, against, started: started === true, retries, ...(level && { level }) };
   } catch {
     return null;
   }

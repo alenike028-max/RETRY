@@ -26,8 +26,9 @@ import { GhostRecorder, GhostTrack } from './ghost';
 import { timesAlong } from './pace';
 import { PaceCaller } from './paceCaller';
 import { PoseBuffer } from './poseBuffer';
-import { type RivalPlan, Rivals } from './rivals';
-import { gridPose, Remotes, type Runner } from './remotes';
+import type { RunPlan } from './event';
+import { gridPose, type RivalPlan, Rivals } from './rivals';
+import { Remotes, type Runner } from './remotes';
 import { StyleJudge } from './style';
 import { Tape } from './tape';
 import { type Herd, Wildlife } from './wildlife';
@@ -44,6 +45,7 @@ export interface SessionOptions {
   readonly replay?: Tape | undefined;
   readonly change?: Change | null;
   readonly compound?: Compound;
+  readonly start?: RunPlan['start'];
   /** Multiplier for all damage. */
   readonly fragility?: number;
   readonly rivals?: { readonly plans: readonly RivalPlan[]; readonly views: readonly RivalCarView[] } | undefined;
@@ -59,7 +61,7 @@ export class Session {
   readonly vehicle: Vehicle;
   readonly damage: Damage;
   readonly heat = new EngineHeat();
-  readonly countdown = new Countdown();
+  readonly countdown: Countdown;
   readonly pose = new PoseBuffer();
   readonly velocity = new Vector3();
   readonly target: CameraTarget;
@@ -78,6 +80,8 @@ export class Session {
   private readonly wildlife: Wildlife;
   private readonly away = new Vector3();
   private nextWeather = 45 + Math.random() * 40;
+  /** Where the car waits for the start. */
+  private readonly line: Pose;
   private gust = 0;
   private strainIn = 0;
   /** What this run looked like, for the replay and the ghost. */
@@ -105,7 +109,7 @@ export class Session {
     private readonly view: SceneRenderer,
     private readonly events: SessionEvents,
     herd: Herd,
-    { damage, replay, rivals, online, fragility = 1, change = null, compound = 'mixed' }: SessionOptions = {},
+    { damage, replay, rivals, online, start, fragility = 1, change = null, compound = 'mixed' }: SessionOptions = {},
   ) {
     this.replay = replay;
     this.rivalViews = rivals?.views ?? online?.views ?? [];
@@ -130,7 +134,9 @@ export class Session {
     view.setCar(car);
     view.applyWeather(this.weather.now, stage.snowy ? 1 : 0, true);
     this.applyConditions(this.weather.now);
-    this.place(online?.solid ? gridPose(stage, online.place) : stage.startPose());
+    this.countdown = new Countdown(start?.hold);
+    this.line = online?.solid ? gridPose(stage, online.place) : start?.place != null ? gridPose(stage, start.place) : stage.startPose();
+    this.place(this.line);
     // Let the suspension settle before anyone looks.
     for (let i = 0; i < 240; i++) this.simulate(PHYSICS_DT, HOLD, false);
     if (damage) this.showOldDamage();
@@ -142,7 +148,7 @@ export class Session {
         this.taped.push({ view: model, track: new GhostTrack(recorder.frames) });
       });
     } else if (online) this.rivals = new Remotes(stage, this.world, view, online.others, (i) => online.views[i] ?? new Group(), online.solid, online.clock, () => this.vehicle.body.translation());
-    else if (rivals) this.rivals = new Rivals(stage, this.world, view, rivals.plans, timesAlong(stage.spec, weather, change), (i) => rivals.views[i] ?? new Group(), COUNTDOWN);
+    else if (rivals) this.rivals = new Rivals(stage, this.world, view, rivals.plans, timesAlong(stage.spec, weather, change), (i) => rivals.views[i] ?? new Group(), COUNTDOWN + (start?.hold ?? 0));
   }
 
   get distance(): number {
@@ -280,6 +286,14 @@ export class Session {
   followCourse(): CourseEvent[] {
     const { x, z } = this.vehicle.body.translation();
     return this.course.update(x, z);
+  }
+
+  /** Before the go signal: true when the car has left its place, where it is then put back. */
+  falseStart(): boolean {
+    const { x, z } = this.vehicle.body.translation();
+    if (Math.hypot(x - this.line.x, z - this.line.z) < 0.6) return false;
+    this.place(this.line);
+    return true;
   }
 
   /** Puts the car back on the road, keeping its damage. */

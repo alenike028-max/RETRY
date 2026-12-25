@@ -278,6 +278,7 @@ function DamageDiagram() {
 function Banner() {
   const text = useText();
   const count = useGameStore((s) => s.count);
+  const holding = useGameStore((s) => s.holding && s.phase === 'countdown');
   const notice = useGameStore((s) => s.notice);
   const pass = useGameStore((s) => s.pass);
   const language = useGameStore((s) => s.profile.language);
@@ -291,6 +292,7 @@ function Banner() {
           </p>
         )}
       </div>
+      {holding && <p className="wait-green">{text.waitGreen}</p>}
       <p className={notice || pass ? 'notice shown' : 'notice'} role="status">
         {notice ? (notice === 'weather' ? turning : text.notice[notice]) : pass && ('kind' in pass ? troubleText(pass, language) : `${pass.ahead ? text.passedBy : text.passed} ${pass.name}`)}
       </p>

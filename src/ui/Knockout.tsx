@@ -1,7 +1,9 @@
 import { useState } from 'react';
 import { carById } from '../game/cars';
-import { bracket, opponentOf, outcome, PRIZES, ROUNDS } from '../game/knockout';
+import { bracket, knockoutPrize, opponentOf, outcome, ROUNDS } from '../game/knockout';
+import type { LevelId } from '../game/legs';
 import { useGameStore } from '../state/store';
+import { Difficulty } from './Career';
 import { useGame, useText } from './context';
 import { formatTime } from './format';
 
@@ -12,6 +14,7 @@ export function Knockout() {
   const state = useGameStore((s) => s.profile.knockout);
   const car = useGameStore((s) => carById(s.profile.car).name);
   const best = useGameStore((s) => s.profile.trophies.arena);
+  const [level, setLevel] = useState<LevelId>(state?.level ?? 'pro');
   const [leaving, setLeaving] = useState(false);
   const end = state && outcome(state);
   const round = state && !end ? ROUNDS[state.next] : undefined;
@@ -21,12 +24,13 @@ export function Knockout() {
       <p className="quiet">{text.knockoutNote}</p>
       {!state && (
         <>
+          <Difficulty value={level} onChange={setLevel} />
           <p>
-            {text.firstPrize}: {PRIZES[3]} {text.creditsUnit}. {text.cupCar}: {car}
+            {text.firstPrize}: {knockoutPrize(3, level)} {text.creditsUnit}. {text.cupCar}: {car}
             {best !== undefined && `. ${text.bestPlace}: ${best}°`}
           </p>
           <div className="knockout-actions">
-            <button type="button" className="primary" onClick={() => game?.startKnockout()}>
+            <button type="button" className="primary" onClick={() => game?.startKnockout(level)}>
               {text.enter}
             </button>
           </div>
@@ -42,7 +46,7 @@ export function Knockout() {
           )}
           <div className="knockout-actions">
             {end ? (
-              <button type="button" className="primary" onClick={() => game?.startKnockout()}>
+              <button type="button" className="primary" onClick={() => game?.startKnockout(level)}>
                 {text.newKnockout}
               </button>
             ) : (
@@ -52,14 +56,14 @@ export function Knockout() {
             )}
             {round && (
               <span>
-                {text.against} {opponentOf(state)}, {text.weather[round.weather].toLowerCase()}. {carById(state.car).name}
+                {text.against} {opponentOf(state)}, {text.weather[round.weather].toLowerCase()}. {carById(state.car).name}{state.level && `, ${text.difficultyName[state.level]}`}
               </span>
             )}
             <button type="button" className="leave" onClick={() => (end || leaving ? game?.leaveKnockout() : setLeaving(true))} onBlur={() => setLeaving(false)}>
               {end ? text.otherCups : leaving ? text.confirmDelete : text.leaveCup}
             </button>
           </div>
-          {!end && <p className="quiet">{text.knockoutRetries}</p>}
+          {!end && state.retries > 0 && <p className="quiet">{text.knockoutRetries}</p>}
         </>
       )}
     </section>

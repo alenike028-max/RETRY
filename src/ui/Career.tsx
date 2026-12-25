@@ -2,8 +2,9 @@ import { type CSSProperties, useEffect, useState } from 'react';
 import { dayOf, untilNext } from '../../server/daily';
 import { type AwardId, AWARDS, prizeFor } from '../game/awards';
 import { carById } from '../game/cars';
-import { bestJobs, type Cup, cupById, type CupState, CUPS, isOver, type JobId, jobsFor, lateness, outlookOf, prizeOf, SERVICE_MINUTES, standings } from '../game/cup';
+import { bestJobs, cupById, type CupState, CUPS, isOver, type JobId, jobsFor, lateness, legsOf, newCup, outlookOf, prizeOf, SERVICE_MINUTES, standings } from '../game/cup';
 import { challengeOf } from '../game/event';
+import { type Leg, LEVELS, type LevelId } from '../game/legs';
 import { useGameStore } from '../state/store';
 import { stageById } from '../world/customStage';
 import { NeedsAccount } from './Account';
@@ -12,10 +13,9 @@ import { formatGap, formatTime } from './format';
 import { StageRanking } from './Leaderboard';
 import { Knockout } from './Knockout';
 import { School } from './School';
+import { Choice } from './Settings';
 import { StageMap } from './StageMap';
 import { Tyres } from './Tyres';
-
-const nameOf = (stage: string): string => stageById(stage).name;
 
 export function Career() {
   const cup = useGameStore((s) => s.profile.cup);
@@ -128,8 +128,34 @@ function DailyCard() {
   );
 }
 
+/** Choosing how hard an event is. */
+export function Difficulty({ value, onChange }: { value: LevelId; onChange: (level: LevelId) => void }) {
+  const text = useText();
+  return (
+    <>
+      <Choice label={text.difficulty} value={value} options={LEVELS.map((l) => [l, text.difficultyName[l]] as const)} onChange={onChange} />
+      <p className="quiet">{text.difficultyNote[value]}</p>
+    </>
+  );
+}
+
+const newSeed = (): number => 1 + Math.floor(Math.random() * 1e6);
+
+function LegText({ leg }: { leg: Leg }) {
+  const text = useText();
+  const { name, length } = stageById(leg.stage);
+  return (
+    <>
+      {name}, {length / 1000} km, {text.weather[leg.weather].toLowerCase()}
+      {leg.start && leg.start !== 'classic' && <em>, {text.startKind[leg.start]}</em>}
+    </>
+  );
+}
+
 function CupList() {
   const text = useText();
+  const [level, setLevel] = useState<LevelId>('pro');
+  const [seed, setSeed] = useState(newSeed);
   const game = useGame();
   const trophies = useGameStore((s) => s.profile.trophies);
   const car = useGameStore((s) => carById(s.profile.car).name);
@@ -137,20 +163,28 @@ function CupList() {
     <section className="card">
       <h1>{text.cups}</h1>
       <p className="quiet">{text.cupsNote}</p>
+      <Difficulty value={level} onChange={setLevel} />
+      <button type="button" className="reroll" onClick={() => setSeed(newSeed())}>
+        {text.otherStages}
+      </button>
       <ul className="cup-list">
         {CUPS.map((cup) => (
           <li key={cup.id}>
             <div>
               <strong>{cup.name}</strong>
-              <span className="quiet">
-                {cup.stages.map((s) => `${nameOf(s.stage)} (${text.weather[s.weather].toLowerCase()})`).join(', ')}
-              </span>
+              <ol className="cup-route quiet">
+                {legsOf(newCup(cup.id, 'yfour', seed, level)).map((leg) => (
+                  <li key={leg.stage}>
+                    <LegText leg={leg} />
+                  </li>
+                ))}
+              </ol>
               <span>
-                {text.firstPrize}: {prizeOf(cup, 1)} {text.creditsUnit}
+                {text.firstPrize}: {prizeOf(cup, 1, level)} {text.creditsUnit}
                 {trophies[cup.id] ? `. ${text.bestPlace}: ${String(trophies[cup.id])}°` : ''}
               </span>
             </div>
-            <button type="button" onClick={() => game?.startCup(cup.id)}>
+            <button type="button" onClick={() => game?.startCup(cup.id, seed, level)}>
               {text.enter}
             </button>
           </li>
@@ -170,14 +204,17 @@ function CupProgress({ state }: { state: CupState }) {
   const cup = cupById(state.id);
   if (!cup) return null;
   const over = isOver(state);
-  const leg = cup.stages[state.next];
+  const leg = legsOf(state)[state.next];
   const table = standings(state);
   const place = table.findIndex((r) => r.me) + 1;
   return (
     <section className="card">
       <h1>{cup.name}</h1>
-      <p className="quiet">{carById(state.car).name}</p>
-      <CupStages cup={cup} state={state} />
+      <p className="quiet">
+        {carById(state.car).name}
+        {state.level && `, ${text.difficultyName[state.level]}`}
+      </p>
+      <CupStages state={state} />
       {state.next > 0 && (
         <ol className="standings">
           {table.map((r) => (
@@ -193,7 +230,7 @@ function CupProgress({ state }: { state: CupState }) {
       )}
       {over && (
         <p className="record">
-          {text.finalPlace}: {place}°, +{prizeOf(cup, place)} {text.creditsUnit}
+          {text.finalPlace}: {place}°, +{prizeOf(cup, place, state.level)} {text.creditsUnit}
         </p>
       )}
       {!over && !state.serviced && <Service state={state} />}
@@ -215,16 +252,15 @@ function CupProgress({ state }: { state: CupState }) {
   );
 }
 
-function CupStages({ cup, state }: { cup: Cup; state: CupState }) {
-  const text = useText();
+function CupStages({ state }: { state: CupState }) {
   return (
     <ol className="cup-stages">
-      {cup.stages.map((s, i) => {
+      {legsOf(state).map((leg, i) => {
         const time = state.times[i];
         return (
           <li key={i} aria-current={i === state.next ? 'step' : undefined}>
             <span>
-              {i + 1}. {nameOf(s.stage)}, {text.weather[s.weather].toLowerCase()}
+              {i + 1}. <LegText leg={leg} />
             </span>
             <span>{time === undefined ? '' : formatTime(time)}</span>
           </li>

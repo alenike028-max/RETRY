@@ -3,9 +3,9 @@ import { Quaternion, Vector3 } from 'three';
 import type { Object3D } from 'three/webgpu';
 import { RIVAL_GROUP } from '../world/colliders';
 import { RAPIER } from '../world/physicsWorld';
-import type { Pose, Stage } from '../world/stage';
+import type { Stage } from '../world/stage';
 import { PoseBuffer } from './poseBuffer';
-import type { Pass, PlayerPlace, Trouble } from './rivals';
+import { gridPose, type Pass, type PlayerPlace, ROW, type Trouble } from './rivals';
 
 type Vec = Readonly<{ x: number; y: number; z: number }>;
 type Quat = Readonly<{ x: number; y: number; z: number; w: number }>;
@@ -34,16 +34,6 @@ export function unpackPose(data: unknown): RemotePose | null {
   if (!n.every((v) => Number.isFinite(v) && Math.abs(v) < 1e6)) return null;
   const [clock = 0, index = 0, x = 0, y = 0, z = 0, qx = 0, qy = 0, qz = 0, qw = 1, vx = 0, vy = 0, vz = 0, spin = 0] = n;
   return { clock, index, position: { x, y, z }, rotation: { x: qx, y: qy, z: qz, w: qw }, velocity: { x: vx, y: vy, z: vz }, spin };
-}
-
-const ROW = 7;
-const ASIDE = 1.45;
-
-/** Place on the starting grid: two cars in each row, behind the line. */
-export function gridPose(stage: Stage, place: number): Pose {
-  const { x, z, heading } = stage.poseAt(stage.start - Math.floor(place / 2) * ROW);
-  const across = place % 2 === 0 ? ASIDE : -ASIDE;
-  return { x: x + Math.cos(heading) * across, z: z - Math.sin(heading) * across, heading };
 }
 
 /** Another player in the race. */

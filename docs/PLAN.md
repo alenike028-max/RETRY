@@ -89,6 +89,7 @@ To do:
 - [ ] In-game benchmark comparing WebGPU and WebGL2
 - [x] Accounts with online progress, levels, and unlocks
 - [x] Friends, lobbies, and live races for up to six players
+- [x] Drawn championship stages, four difficulty levels, surprise lights, and grid starts
 - [ ] Password recovery and email verification (needs an email service)
 - [ ] A relay for players whose networks block direct connections
 - [ ] Licence: ask the user (MIT is the suggestion for code)

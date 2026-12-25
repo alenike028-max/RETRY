@@ -8,12 +8,13 @@ import { WEATHER_IDS, type WeatherId } from '../world/weather';
 import type { Duel } from '../online/duel';
 import { bestKey } from './bestKey';
 import { type CarId, type CarSetup, STOCK_SETUP } from './cars';
-import { cupById, outlookOf, rivalsOf } from './cup';
+import { legsOf, outlookOf, rivalsOf } from './cup';
 import { type Change, forecastFor } from './forecast';
-import { ARENA, heatRival, outcome, ROUNDS } from './knockout';
+import { arenaOf, ARENAS, heatRival, outcome, ROUNDS } from './knockout';
 import type { RaceSetup } from '../online/party';
 import type { Runner } from './remotes';
-import type { RivalPlan } from './rivals';
+import { holdOf } from './legs';
+import { GRID_PLAYER, type RivalPlan } from './rivals';
 import { type LessonId, LESSONS } from './school';
 import type { Compound } from './tyres';
 
@@ -48,6 +49,8 @@ export interface RunPlan {
   readonly compound: Compound;
   /** Other cars on the road. */
   readonly rivals?: readonly RivalPlan[];
+  /** Set when the start is not the usual one: extra seconds of red light, and the place on a grid. */
+  readonly start?: { readonly hold: number; readonly place: number | null };
   /** Other players on the road. */
   readonly online?: { readonly solid: boolean; readonly place: number; readonly others: readonly (Runner & { readonly car: string })[] };
   /** Where records, checkpoint times, and ghosts are kept. */
@@ -97,18 +100,21 @@ export function planRun(event: GameEvent, profile: Profile, random: () => number
   const { cup, knockout } = profile;
   const round = knockout && !outcome(knockout) ? ROUNDS[knockout.next] : undefined;
   if (event.kind === 'knockout' && knockout && round) {
+    const spec = arenaOf(knockout);
     return {
-      event, spec: ARENA, weather: round.weather, car: knockout.car, setup: profile.setups[knockout.car], mode: null, luck: knockout.seed + knockout.next, damage: undefined,
-      rivals: [heatRival(knockout)], change: null, compound: 'mixed', key: bestKey(ARENA.id, round.weather),
+      event, spec, weather: round.weather, car: knockout.car, setup: profile.setups[knockout.car], mode: null, luck: knockout.seed + knockout.next, damage: undefined,
+      rivals: [heatRival(knockout)], change: null, compound: 'mixed', key: bestKey(spec === ARENAS[0] ? spec.id : `${spec.id}-${spec.seed}`, round.weather),
+      ...(knockout.level && knockout.level !== 'rookie' && { start: { hold: holdOf(knockout.seed + knockout.next), place: null } }),
     };
   }
-  const leg = event.kind === 'cup' && cup ? cupById(cup.id)?.stages[cup.next] : undefined;
+  const leg = event.kind === 'cup' && cup ? legsOf(cup)[cup.next] : undefined;
   if (cup && leg) {
     const spec = stageById(leg.stage);
     return {
       event, spec, weather: leg.weather, car: cup.car, setup: profile.setups[cup.car], mode: null, luck: cup.seed + cup.next * 31, damage: cup.damage, rivals: rivalsOf(cup),
       change: outlookOf(cup)?.change ?? null, compound: profile.compound,
       key: bestKey(spec.id, leg.weather, cup.changing),
+      ...(leg.start && { start: { hold: holdOf(cup.seed + cup.next), place: leg.start === 'grid' ? GRID_PLAYER : null } }),
     };
   }
   const open = profile.stage === OPEN_WORLD.id;

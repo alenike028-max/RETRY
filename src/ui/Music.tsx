@@ -1,5 +1,6 @@
 import { type DragEvent, useRef, useState } from 'react';
-import { addToPlaylist, createPlaylist, deletePlaylist, moveTrack, removeFromPlaylist, renamePlaylist, type Track, tracksOf } from '../music/library';
+import { addToPlaylist, createPlaylist, deletePlaylist, moveTrack, removeFromPlaylist, renamePlaylist, type Track } from '../music/library';
+import { listTracks, stationOf, STATIONS } from '../music/stations';
 import { useMusicStore } from '../state/music';
 import { useGameStore } from '../state/store';
 import { useGame, useText } from './context';
@@ -13,6 +14,7 @@ const ICONS = {
   up: 'M12 7L19 16H5Z',
   down: 'M12 17L5 8H19Z',
   remove: 'M6.4 5L12 10.6 17.6 5 19 6.4 13.4 12 19 17.6 17.6 19 12 13.4 6.4 19 5 17.6 10.6 12 5 6.4Z',
+  radio: 'M18.5 3L8.2 7H20V20H4V7.2L17.8 1.6ZM8.5 10.5A3.5 3.5 0 1 0 8.5 17.5A3.5 3.5 0 1 0 8.5 10.5ZM14 11V12.8H18V11ZM14 15V16.8H18V15Z',
   note: 'M9 4.5L19 2.5V15.6A3 3 0 1 1 17 12.8V7L11 8.2V18.6A3 3 0 1 1 9 15.8Z',
 } as const;
 
@@ -25,11 +27,20 @@ function Icon({ name }: { name: keyof typeof ICONS }) {
 }
 
 function useCurrent(): Track | undefined {
-  return useMusicStore((s) => s.library.tracks.find((t) => t.id === s.current));
+  const list = useGameStore((s) => s.profile.playlist);
+  return useMusicStore((s) => listTracks(s.library, list).find((t) => t.id === s.current));
 }
 
 function Cover({ track }: { track: Track | undefined }) {
   const url = useMusicStore((s) => (track ? s.covers[track.id] : undefined));
+  const station = stationOf(useGameStore((s) => s.profile.playlist));
+  if (track?.stream) {
+    return (
+      <div className={`cover-art station ${station?.name ?? ''}`}>
+        <Icon name="radio" />
+      </div>
+    );
+  }
   return <div className="cover-art">{url ? <img src={url} alt="" /> : <Icon name="note" />}</div>;
 }
 
@@ -82,9 +93,11 @@ export function MusicPage() {
   const [sure, setSure] = useState(false);
   const [over, setOver] = useState(false);
   const playlist = library.playlists.find((p) => p.id === shown);
+  const station = stationOf(shown);
+  /** Where new files go. Stations cannot be changed. */
   const list = playlist?.id ?? null;
   const picking = choosing && playlist !== undefined;
-  const rows = picking ? library.tracks : tracksOf(library, list);
+  const rows = picking ? library.tracks : listTracks(library, station?.id ?? list);
 
   const show = (id: string | null): void => {
     setShown(id);
@@ -94,6 +107,7 @@ export function MusicPage() {
   const drop = (e: DragEvent): void => {
     e.preventDefault();
     setOver(false);
+    if (station) show(null);
     void music?.import([...e.dataTransfer.files], list);
   };
 
@@ -109,7 +123,14 @@ export function MusicPage() {
     >
       <Player />
       <nav className="playlists" aria-label={text.playlists}>
-        <button type="button" aria-pressed={list === null} onClick={() => show(null)}>
+        <h3>{text.radio}</h3>
+        {STATIONS.map((s) => (
+          <button key={s.id} type="button" aria-pressed={station === s} onClick={() => show(s.id)}>
+            {text.station[s.name]} <span>{s.tracks.length}</span>
+          </button>
+        ))}
+        <h3>{text.playlists}</h3>
+        <button type="button" aria-pressed={!station && list === null} onClick={() => show(null)}>
           {text.allTracks} <span>{library.tracks.length}</span>
         </button>
         {library.playlists.map((p) => (
@@ -148,7 +169,7 @@ export function MusicPage() {
               }}
             />
           ) : (
-            <h3>{text.allTracks}</h3>
+            <h3>{station ? `${text.radio} ${text.station[station.name]}` : text.allTracks}</h3>
           )}
           {playlist && (
             <>
@@ -168,9 +189,15 @@ export function MusicPage() {
               </button>
             </>
           )}
-          <button type="button" className="primary" disabled={importing !== null} onClick={() => picker.current?.click()}>
-            {importing ? `${importing.done} / ${importing.total}` : text.addFiles}
-          </button>
+          {station ? (
+            <button type="button" className="primary" onClick={() => music?.playFrom(station.id)}>
+              {text.listen}
+            </button>
+          ) : (
+            <button type="button" className="primary" disabled={importing !== null} onClick={() => picker.current?.click()}>
+              {importing ? `${importing.done} / ${importing.total}` : text.addFiles}
+            </button>
+          )}
           <input
             ref={picker}
             type="file"
@@ -194,7 +221,7 @@ export function MusicPage() {
           {rows.map((t, i) => {
             const included = playlist?.tracks.includes(t.id) ?? false;
             const pick = (): void => {
-              if (!picking) return music?.playFrom(list, t.id);
+              if (!picking) return music?.playFrom(station?.id ?? list, t.id);
               music?.edit((l) => (included ? removeFromPlaylist : addToPlaylist)(l, playlist.id, t.id));
             };
             return (
@@ -205,7 +232,12 @@ export function MusicPage() {
                   <span>{t.artist}</span>
                   <span>{formatLength(t.duration)}</span>
                 </button>
-                {!picking && (
+                {t.stream && (
+                  <a href={t.stream.page} target="_blank" rel="noreferrer">
+                    {t.stream.licence}
+                  </a>
+                )}
+                {!picking && !station && (
                   <>
                     <button type="button" disabled={i === 0} aria-label={`${text.moveUp}: ${t.title}`} onClick={() => music?.edit((l) => moveTrack(l, list, t.id, -1))}>
                       <Icon name="up" />
@@ -228,7 +260,7 @@ export function MusicPage() {
           })}
         </ol>
       </section>
-      <p className="quiet privacy">{text.musicPrivacy}</p>
+      <p className="quiet privacy">{station ? text.radioFrom : text.musicPrivacy}</p>
     </div>
   );
 }

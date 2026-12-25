@@ -1,3 +1,4 @@
+import { STATIONS } from '../music/stations';
 import { useText } from './context';
 
 const AUTHOR = 'Alessandro Fina';
@@ -32,6 +33,9 @@ function Out({ href, children }: { href: string; children: string }) {
   );
 }
 
+/** Albums on the radio, one entry per artist and licence. */
+const MUSIC = [...new Map(STATIONS.flatMap((s) => s.tracks).map((t) => [`${t.artist} ${t.stream?.licence}`, t])).values()];
+
 export function Credits() {
   const text = useText();
   return (
@@ -52,6 +56,17 @@ export function Credits() {
         ))}
       </ul>
       <p className="quiet">{text.modelChanges}</p>
+      <h2>{text.radioMusic}</h2>
+      <ul className="credits">
+        {MUSIC.map(({ artist, stream }) => (
+          <li key={artist + stream?.licence}>
+            <Out href={stream?.page ?? ''}>{artist}</Out>
+            <span className="quiet">
+              <Out href={stream?.terms ?? ''}>{stream?.licence ?? ''}</Out>, Internet Archive
+            </span>
+          </li>
+        ))}
+      </ul>
       <p className="quiet">{text.trademarks}</p>
     </>
   );

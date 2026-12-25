@@ -1,6 +1,7 @@
 import { useMusicStore } from '../state/music';
 import { updateProfile, useGameStore } from '../state/store';
-import { addToPlaylist, addTracks, duck, type Library, makeQueue, neighbour, removeTrack, type Track, tracksOf } from './library';
+import { addToPlaylist, addTracks, duck, type Library, makeQueue, neighbour, removeTrack, type Track } from './library';
+import { listTracks, startList, stationOf } from './stations';
 import { MusicStorage } from './storage';
 import { readTags } from './tags';
 
@@ -12,7 +13,10 @@ const get = useMusicStore.getState;
 const set = useMusicStore.setState;
 const profile = () => useGameStore.getState().profile;
 
-/** Plays the player's own files, from copies kept in this browser. */
+/** Tracks that may fail in a row before a station is considered unreachable. */
+const RADIO_TRIES = 3;
+
+/** Plays the radio, and the player's own files from copies kept in this browser. */
 export class MusicPlayer {
   private readonly audio = new Audio();
   private readonly storage: Promise<MusicStorage>;
@@ -45,11 +49,13 @@ export class MusicPlayer {
     try {
       const library = await (await this.storage).load();
       set({ library, covers: Object.fromEntries(library.tracks.flatMap((t) => (t.cover ? [[t.id, URL.createObjectURL(t.cover)]] : []))) });
-      if (!library.playlists.some((p) => p.id === profile().playlist)) updateProfile({ playlist: null });
-      this.cue(tracksOf(library, profile().playlist)[0]?.id ?? null);
     } catch {
       set({ problem: 'storage' });
     }
+    // The radio works even where nothing can be saved. Leave alone what was started meanwhile.
+    if (get().current) return;
+    updateProfile({ playlist: startList(get().library, profile().playlist) });
+    this.cue(this.opening(profile().playlist));
   }
 
   // --- Playback ---
@@ -62,8 +68,7 @@ export class MusicPlayer {
   /** Plays a track, and goes on with the rest of the list it was picked from. */
   playFrom(list: string | null, id?: string): void {
     updateProfile({ playlist: list });
-    const ids = tracksOf(get().library, list).map((t) => t.id);
-    const first = id ?? (profile().shuffle ? ids[Math.floor(Math.random() * ids.length)] : ids[0]);
+    const first = id ?? this.opening(list);
     if (!first) return;
     this.failures = 0;
     this.cue(first);
@@ -104,6 +109,13 @@ export class MusicPlayer {
     this.applyVolume();
   }
 
+  /** A station starts anywhere, like a real one. */
+  private opening(list: string | null): string | null {
+    const tracks = listTracks(get().library, list);
+    const at = profile().shuffle || stationOf(list) ? Math.floor(Math.random() * tracks.length) : 0;
+    return tracks[at]?.id ?? null;
+  }
+
   private cue(id: string | null): void {
     set({ current: id, position: 0 });
     this.refreshQueue();
@@ -111,32 +123,44 @@ export class MusicPlayer {
 
   private refreshQueue(): void {
     const { library, current } = get();
-    this.queue = makeQueue(tracksOf(library, profile().playlist).map((t) => t.id), current, profile().shuffle);
+    const { playlist, shuffle } = profile();
+    this.queue = makeQueue(listTracks(library, playlist).map((t) => t.id), current, shuffle || !!stationOf(playlist));
   }
 
   private async play(): Promise<void> {
     const { current, position } = get();
     if (!current) return;
+    const track = this.track(current);
     if (this.loaded !== current) {
       this.audio.pause();
-      const file = await (await this.storage).file(current).catch(() => undefined);
+      const url = track?.stream?.url ?? (await this.copyOf(current));
       // Another track may have been picked while this one was being read.
       if (get().current !== current || this.loaded === current) return;
       this.unload();
       this.loaded = current;
-      if (!file) return this.failed();
-      this.audio.src = URL.createObjectURL(file);
+      if (!url) return this.failed();
+      this.audio.src = url;
       this.audio.currentTime = position;
     }
-    this.describe(get().library.tracks.find((t) => t.id === current));
+    this.describe(track);
     // Rejected when another call interrupts this one. Real errors reach the listener.
     await this.audio.play().catch(() => undefined);
   }
 
+  private track(id: string): Track | undefined {
+    return listTracks(get().library, profile().playlist).find((t) => t.id === id);
+  }
+
+  private async copyOf(id: string): Promise<string | null> {
+    const file = await this.storage.then((s) => s.file(id)).catch(() => undefined);
+    return file ? URL.createObjectURL(file) : null;
+  }
+
   private failed(): void {
     this.failures++;
-    set({ playing: false, problem: 'playback' });
-    if (this.failures < this.queue.length) void this.skip(1);
+    const radio = !!stationOf(profile().playlist);
+    set({ playing: false, problem: radio ? 'offline' : 'playback' });
+    if (this.failures < (radio ? RADIO_TRIES : this.queue.length)) void this.skip(1);
   }
 
   private unload(): void {
@@ -170,7 +194,8 @@ export class MusicPlayer {
   edit(change: (library: Library) => Library): void {
     const library = change(get().library);
     set({ library });
-    if (!library.playlists.some((p) => p.id === profile().playlist)) updateProfile({ playlist: null });
+    const { playlist } = profile();
+    if (!stationOf(playlist) && !library.playlists.some((p) => p.id === playlist)) updateProfile({ playlist: null });
     this.refreshQueue();
     void this.storage.then((s) => s.saveOrder(library)).catch(() => set({ problem: 'storage' }));
   }

@@ -8,6 +8,8 @@ export interface Track {
   readonly file: string;
   readonly size: number;
   readonly cover: Blob | null;
+  /** Set for radio tracks, which are played from the web. */
+  readonly stream?: { readonly url: string; readonly page: string; readonly licence: string; readonly terms: string };
 }
 
 export interface Playlist {

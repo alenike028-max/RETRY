@@ -128,6 +128,11 @@ kbd { padding: 0.05rem 0.35rem; border: 1px solid var(--rule); border-radius: 3p
 .cover-art { display: grid; aspect-ratio: 1; place-items: center; border-radius: 4px; background: rgb(228 226 220 / 8%); color: var(--quiet); overflow: hidden; }
 .cover-art img { width: 100%; height: 100%; object-fit: cover; }
 .cover-art .icon { width: 38%; height: 38%; }
+.cover-art.station { color: rgb(255 255 255 / 88%); }
+.station.rock { background: linear-gradient(150deg, #a94a28, #3a1410); }
+.station.electronic { background: linear-gradient(150deg, #2f6f8f, #17203f); }
+.station.songs { background: linear-gradient(150deg, #a88438, #3b2712); }
+.station.groove { background: linear-gradient(150deg, #7d3f7a, #271535); }
 .transport { display: flex; gap: 0.3rem; align-items: center; justify-content: center; }
 .transport button { padding: 0.35rem; border-color: transparent; background: none; }
 .transport button:hover { background: var(--lift); }
@@ -158,6 +163,9 @@ kbd { padding: 0.05rem 0.35rem; border: 1px solid var(--rule); border-radius: 3p
 .playlists { display: grid; grid-area: lists; gap: 0.3rem; align-content: start; overflow: auto; }
 .playlists > button { display: flex; justify-content: space-between; gap: 0.5rem; overflow-wrap: anywhere; }
 .playlists > button span { color: var(--quiet); }
+.playlists h3 { margin-top: 0.4rem; color: var(--quiet); font-size: 0.95rem; font-weight: 400; }
+.playlists h3:first-child { margin-top: 0; }
+.tracks li a { padding: 0.35rem; color: var(--quiet); font-size: 0.85rem; text-decoration-color: var(--rule); text-underline-offset: 0.2em; pointer-events: auto; }
 .playlists form { display: grid; grid-template-columns: 1fr auto; gap: 0.3rem; }
 .tracks { display: grid; grid-area: tracks; grid-template-rows: auto; grid-auto-rows: auto; align-content: start; min-height: 0; overflow: auto; }
 .tracks header { position: sticky; z-index: 1; top: 0; display: flex; gap: 0.35rem; align-items: center; padding-bottom: 0.6rem; background: #101315; }

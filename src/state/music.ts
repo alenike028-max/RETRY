@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import { EMPTY_LIBRARY, type Library } from '../music/library';
 
-export type MusicProblem = 'storage' | 'space' | 'format' | 'playback';
+export type MusicProblem = 'storage' | 'space' | 'format' | 'playback' | 'offline';
 
 export interface MusicState {
   library: Library;

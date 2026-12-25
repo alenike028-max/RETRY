@@ -220,14 +220,34 @@ function parseChassis(value: unknown): Chassis {
 const setupLevels = (setups: Record<string, unknown>): Record<string, unknown> =>
   Object.fromEntries(Object.entries(setups).map(([car, setup]) => [car, (Object(setup) as Partial<CarSetup>).levels]));
 
-export function loadProfile(): Profile {
-  return parseProfile(localStorage.getItem(KEY), navigator.language);
+/** Text of a save, for this browser and for the account. */
+export const writeSave = (profile: Profile, savedAt = Date.now()): string => JSON.stringify({ ...profile, savedAt });
+
+export function readSave(text: string | null, browserLanguage: string): { readonly profile: Profile; readonly savedAt: number } {
+  const profile = parseProfile(text, browserLanguage);
+  let savedAt: unknown;
+  try {
+    ({ savedAt } = Object(JSON.parse(text ?? '{}')) as { savedAt?: unknown });
+  } catch {
+    // An unreadable save has given the default profile.
+  }
+  return { profile, savedAt: typeof savedAt === 'number' ? savedAt : 0 };
 }
 
-export function saveProfile(profile: Profile): void {
+/** Each account has a save of its own in this browser, beside the one of whoever plays without. */
+const keyOf = (owner: string | null): string => (owner ? `${KEY}.${owner}` : KEY);
+
+export const loadSave = (owner: string | null): ReturnType<typeof readSave> => readSave(localStorage.getItem(keyOf(owner)), navigator.language);
+export const loadProfile = (): Profile => loadSave(null).profile;
+
+export function saveProfile(profile: Profile, owner: string | null): void {
   try {
-    localStorage.setItem(KEY, JSON.stringify(profile));
+    localStorage.setItem(keyOf(owner), writeSave(profile));
   } catch {
     // Private windows may refuse storage. The game still works for this visit.
   }
+}
+
+export function forgetSave(owner: string): void {
+  localStorage.removeItem(keyOf(owner));
 }

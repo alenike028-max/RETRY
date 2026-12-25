@@ -36,6 +36,7 @@ export function RunRanking({ run }: { run: FinishedRun }) {
   const text = useText();
   const name = useGameStore((s) => s.profile.driverName);
   const id = useGameStore((s) => s.profile.driverId);
+  const guest = useGameStore((s) => s.player === null);
   const [renaming, setRenaming] = useState(false);
   const [answer, setAnswer] = useState<Answer | null>(null);
   const key = `${name}:${String(run.time)}`;
@@ -64,9 +65,11 @@ export function RunRanking({ run }: { run: FinishedRun }) {
   return (
     <div>
       <Table board={run} ranking={answer?.to === key ? answer.ranking : undefined} />
-      <button type="button" className="rename" onClick={() => setRenaming(true)}>
-        {text.changeName}
-      </button>
+      {guest && (
+        <button type="button" className="rename" onClick={() => setRenaming(true)}>
+          {text.changeName}
+        </button>
+      )}
     </div>
   );
 }

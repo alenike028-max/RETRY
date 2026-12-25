@@ -4,6 +4,7 @@ import { FREE } from '../game/event';
 import type { Game } from '../game/game';
 import { useGameStore } from '../state/store';
 import { stageById } from '../world/customStage';
+import { Gate, LevelUp, PlayerCard } from './Account';
 import { GameContext, useGame, useText } from './context';
 import { formatGap, formatTime } from './format';
 import { HeatResult } from './Knockout';
@@ -25,6 +26,7 @@ export function App({ game }: { game: Game | null }) {
   const panel = useGameStore((s) => s.panel);
   const ready = useGameStore((s) => !['loading', 'error', 'intro', 'replay'].includes(s.phase));
   const driving = useGameStore((s) => s.phase === 'running' || s.phase === 'countdown');
+  const atHome = useGameStore((s) => s.phase === 'menu' && !s.gate);
   useEffect(() => {
     document.documentElement.lang = language;
   }, [language]);
@@ -32,6 +34,7 @@ export function App({ game }: { game: Game | null }) {
     <GameContext value={game}>
       <Screen />
       {ready && !panel && <SettingsButton />}
+      {atHome && !panel && <PlayerCard />}
       {driving && !panel && <RestartButton />}
       {panel && <Settings page={panel} />}
     </GameContext>
@@ -99,6 +102,7 @@ function Title() {
   const text = useText();
   const game = useGame();
   const intro = useGameStore((s) => s.phase === 'intro');
+  const gate = useGameStore((s) => s.gate);
   const profile = useGameStore((s) => s.profile);
   const stage = stageById(profile.stage);
   return (
@@ -110,7 +114,8 @@ function Title() {
           </span>
         ))}
       </h1>
-      {!intro && (
+      {!intro && gate && <Gate />}
+      {!intro && !gate && (
         <>
           <Invitation />
           <nav className="title-actions">
@@ -215,6 +220,7 @@ function Results() {
         {inArena && <HeatResult />}
         <Verdict time={phase === 'finished' ? time : null} />
         {record && <p className="record">{text.record}</p>}
+        <LevelUp />
         {payout && payout.credits > 0 && (
           <p>
             +{payout.credits} {text.creditsUnit}

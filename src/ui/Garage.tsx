@@ -1,5 +1,6 @@
 import type { CSSProperties } from 'react';
 import { carById, CARS, CHASSIS, CHASSIS_RANGE, GRAPHICS, LONGEST_NAME, MAX_LEVEL, OPENINGS, PAINTS, type PresetId, presetOf, PRESETS, RIM_COLORS, RIM_STYLES, statsFor, UPGRADES } from '../game/cars';
+import { lockOnCar, lockOnStage } from '../game/access';
 import { isOpen, PRIZES } from '../game/awards';
 import { bestKey } from '../game/bestKey';
 import { LAMPS_PRICE, priceOf } from '../game/economy';
@@ -13,6 +14,7 @@ import { useGame, useText } from './context';
 import { formatTime } from './format';
 import { StageRanking } from './Leaderboard';
 import { codeOf } from '../../server/stageCode';
+import { LockNote } from './Account';
 import { Career } from './Career';
 import { StageBuilder } from './StageBuilder';
 import { Choice } from './Settings';
@@ -254,19 +256,25 @@ function ChassisSetup() {
 function Picker() {
   const text = useText();
   const game = useGame();
-  const id = useGameStore((s) => s.profile.car);
+  const profile = useGameStore((s) => s.profile);
+  const guest = useGameStore((s) => s.player === null);
+  const id = profile.car;
+  const open = CARS.filter((c) => lockOnCar(profile, guest, c.id) === null);
   const go = (step: number): void => {
-    const next = CARS[(CARS.findIndex((c) => c.id === id) + step + CARS.length) % CARS.length];
+    const next = open[(open.findIndex((c) => c.id === id) + step + open.length) % open.length];
     if (next) game?.chooseCar(next.id);
   };
   return (
     <nav className="picker" aria-label={text.cars}>
       <button type="button" aria-label={text.previous} onClick={() => go(-1)}>←</button>
-      {CARS.map((c) => (
-        <button key={c.id} type="button" aria-pressed={c.id === id} onClick={() => game?.chooseCar(c.id)}>
-          {c.name}
-        </button>
-      ))}
+      {CARS.map((c) => {
+        const lock = lockOnCar(profile, guest, c.id);
+        return (
+          <button key={c.id} type="button" aria-pressed={c.id === id} disabled={lock !== null} onClick={() => game?.chooseCar(c.id)}>
+            {c.name} <LockNote lock={lock} />
+          </button>
+        );
+      })}
       <button type="button" aria-label={text.next} onClick={() => go(1)}>→</button>
     </nav>
   );
@@ -280,6 +288,7 @@ function Stages() {
   const text = useText();
   const game = useGame();
   const profile = useGameStore((s) => s.profile);
+  const guest = useGameStore((s) => s.player === null);
   const inRun = useGameStore((s) => s.inRun);
   const stage = stageById(profile.stage);
   const open = stage.endless === true;
@@ -290,16 +299,17 @@ function Stages() {
   return (
     <div className="stages-page">
       <ul className="stage-list">
-        {ALL_STAGES.map((s) => (
+        {ALL_STAGES.map((s) => [s, lockOnStage(profile, guest, s.id)] as const).map(([s, lock]) => (
           <li key={s.id}>
             <button
               type="button"
+              disabled={lock !== null}
               aria-pressed={s.id === stage.id}
               onClick={() => game?.chooseStage(s.id, s.endless ? 'random' : s.weather)}
             >
               <strong>{s.name}</strong>
               <span>{s.location}</span>
-              <em>{s.endless ? '∞' : `${(s.length / 1000).toLocaleString(profile.language, { minimumFractionDigits: 1 })} km`}</em>
+              <em>{lock !== null ? <LockNote lock={lock} /> : s.endless ? '∞' : `${(s.length / 1000).toLocaleString(profile.language, { minimumFractionDigits: 1 })} km`}</em>
             </button>
           </li>
         ))}
@@ -307,11 +317,12 @@ function Stages() {
           <button
             type="button"
             aria-pressed={custom}
+            disabled={guest}
             onClick={() => custom || game?.editStage(profile.myStages[0] ?? codeOf(newPlan(Math.random)))}
           >
             <strong>{text.myStage}</strong>
             <span>{text.myStageNote}</span>
-            <em>+</em>
+            <em>{guest ? <LockNote lock="account" /> : '+'}</em>
           </button>
         </li>
       </ul>

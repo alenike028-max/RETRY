@@ -14,10 +14,13 @@ import type { SurfaceId } from '../physics/surfaces';
 import type { NoteKind, PaceNote } from '../world/route';
 import type { StageSpec } from '../world/stages';
 import type { WeatherId } from '../world/weather';
-import { loadProfile, type Profile, saveProfile } from './profile';
+import { progressOf } from '../game/access';
+import { type Player, upload } from '../online/account';
+import { loadProfile, type Profile, saveProfile, writeSave } from './profile';
+import { Sync } from './sync';
 
 export type Phase = 'loading' | 'intro' | 'menu' | 'garage' | 'countdown' | 'running' | 'paused' | 'finished' | 'retired' | 'podium' | 'replay' | 'error';
-export type Panel = 'controls' | 'graphics' | 'music' | 'credits' | null;
+export type Panel = 'controls' | 'graphics' | 'music' | 'account' | 'credits' | null;
 export type GarageTab = 'cars' | 'stages' | 'career';
 export type ReplayCamera = 'auto' | ShotKind | 'free';
 
@@ -82,6 +85,12 @@ export interface GameState {
   /** True when a run is waiting behind the pause menu or garage. */
   inRun: boolean;
   profile: Profile;
+  /** Who is signed in, or null. */
+  player: Player | null;
+  /** The first screen, where the player chooses how to enter. */
+  gate: boolean;
+  /** Level reached with the last run, or null. */
+  levelUp: number | null;
   weather: WeatherId;
   /** The duel that came with the link. */
   duel: Duel | 'gone' | null;
@@ -161,6 +170,9 @@ export const useGameStore = create<GameState>(() => ({
   tab: 'cars',
   inRun: false,
   profile: loadProfile(),
+  player: null,
+  gate: false,
+  levelUp: null,
   weather: 'sun',
   duel: null,
   outlook: 1 + Math.floor(Math.random() * 1e6),
@@ -204,7 +216,13 @@ export const useGameStore = create<GameState>(() => ({
 }));
 
 export function updateProfile(change: Partial<Profile>): void {
-  const profile = { ...useGameStore.getState().profile, ...change };
-  useGameStore.setState({ profile });
-  saveProfile(profile);
+  const { profile: before, player, levelUp } = useGameStore.getState();
+  const profile = { ...before, ...change };
+  const { level } = progressOf(profile);
+  useGameStore.setState({ profile, levelUp: player && level > progressOf(before).level ? level : levelUp });
+  saveProfile(profile, player?.id ?? null);
+  if (player) sync.touch();
 }
+
+/** Sends the progress of an account a few seconds after the last change. */
+export const sync = new Sync(() => writeSave(useGameStore.getState().profile), upload);

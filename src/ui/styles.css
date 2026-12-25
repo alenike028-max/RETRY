@@ -491,3 +491,32 @@ kbd { padding: 0.05rem 0.35rem; border: 1px solid var(--rule); border-radius: 3p
 .challenge { display: grid; gap: 0.4rem; }
 .challenge p { margin: 0; line-height: 1.35; }
 .challenge input { width: 100%; box-sizing: border-box; font: inherit; font-size: 0.9rem; }
+
+/* First screen and accounts */
+.gate { position: absolute; bottom: 3rem; left: 3rem; display: grid; grid-template-columns: repeat(3, 15rem); gap: 0.7rem; animation: rise 0.6s 0.2s backwards; }
+.gate button { display: grid; gap: 0.35rem; align-content: start; min-height: 7.2rem; padding: 0.9rem 1.1rem; border-radius: 6px; background: var(--panel); backdrop-filter: blur(8px); }
+.gate button:hover { background: rgb(40 45 48 / 85%); }
+.gate .primary { background: #a94a28; }
+.gate .primary:hover { background: #bd5631; }
+.gate strong { font-size: 1.3rem; font-weight: 600; }
+.gate span { font-weight: 400; opacity: 0.8; }
+@media (max-width: 760px) { .gate { right: 3rem; grid-template-columns: 1fr; } .gate button { min-height: 0; } }
+.account-form { display: grid; gap: 0.6rem; }
+.title .account-form { position: absolute; bottom: 3rem; left: 3rem; width: min(24rem, calc(100% - 6rem)); padding: 1.2rem 1.4rem; border: 1px solid var(--rule); border-radius: 8px; background: rgb(13 16 18 / 88%); backdrop-filter: blur(8px); animation: rise 0.35s; }
+.account-form h2 { margin: 0; color: var(--paper); font-size: 1.4rem; font-weight: 600; }
+.account-form label { display: grid; gap: 0.2rem; }
+.account-form input { width: 100%; min-width: 0; padding: 0.5rem 0.7rem; border: 1px solid var(--rule); border-radius: 4px; color: inherit; background: rgb(255 255 255 / 7%); font: inherit; pointer-events: auto; }
+.account-form input[aria-invalid='true'] { border-color: #ff7a5c; }
+.account-form .wrong { color: #ff9a80; }
+.account-form [type='submit'] { padding: 0.55rem 0.9rem; font-size: 1.1rem; text-align: center; }
+.secret, .other-way { display: flex; gap: 0.35rem; }
+.other-way { justify-content: space-between; }
+.player-card { position: absolute; z-index: 2; top: 1.4rem; right: 4.7rem; display: flex; gap: 0.7rem; align-items: center; height: 2.5rem; padding: 0 0.9rem; background: var(--panel); overflow: hidden; }
+.player-card span { color: #e58a66; }
+.player-card i { position: absolute; bottom: 0; left: 0; width: 100%; height: 2px; background: var(--signal); transform-origin: left; }
+button:disabled { cursor: default; }
+:is(.stage-list, .picker) button:disabled { opacity: 0.5; }
+.lock { color: #e58a66; }
+.account-page { display: grid; gap: 0.6rem; justify-items: start; }
+.account-page progress { width: 16rem; height: 0.4rem; accent-color: var(--signal); }
+.account-page .account-form { width: min(24rem, 100%); }

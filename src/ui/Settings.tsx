@@ -3,6 +3,7 @@ import { BINDING_IDS, type BindingId, keyName } from '../input/bindings';
 import type { Quality } from '../state/profile';
 import { useGameStore } from '../state/store';
 import { useGame, useText } from './context';
+import { AccountPage } from './Account';
 import { Credits } from './Credits';
 import { SETTINGS_PAGES } from './hints';
 import { MusicPage } from './Music';
@@ -33,7 +34,7 @@ export function Choice<T extends string>({ label, options, value, onChange }: {
   );
 }
 
-const PAGES = { controls: Controls, graphics: Graphics, music: MusicPage, credits: Credits } as const;
+const PAGES = { controls: Controls, graphics: Graphics, music: MusicPage, account: AccountPage, credits: Credits } as const;
 
 /** Everything behind the cog, one tab at a time. */
 export function Settings({ page }: { page: keyof typeof PAGES }) {

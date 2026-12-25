@@ -26,8 +26,8 @@ import { Gantry } from '../render/props';
 import { RivalCarView } from '../render/rivalCar';
 import { PodiumParty } from '../render/podium';
 import { SceneRenderer } from '../render/sceneRenderer';
-import type { Profile } from '../state/profile';
-import { type GarageTab, type Notice, type Panel, type ReplayCamera, updateProfile, useGameStore } from '../state/store';
+import { forgetSave, loadSave, type Profile, readSave } from '../state/profile';
+import { type GarageTab, type Notice, type Panel, type ReplayCamera, sync, updateProfile, useGameStore } from '../state/store';
 import { handbrakeKey, taskText } from '../ui/lessons';
 import { countLine, noteLines, remarkLines, slowCarLine } from '../ui/crewLines';
 import { troubleText, weatherText } from '../ui/notes';
@@ -58,6 +58,8 @@ import { BAD_NEWS, type Lesson, LESSONS, SCHOOL_DAMAGE, Trainer } from './school
 import { Session } from './session';
 import { styleCredits } from './style';
 import type { Tape } from './tape';
+import { lockOnCar, lockOnStage, playable } from './access';
+import { logout, type Player, whoAmI } from '../online/account';
 import { Watchdog } from './watchdog';
 import { Windscreen } from './windscreen';
 import type { Compound } from './tyres';
@@ -75,6 +77,36 @@ const SURFACE_MUD: Readonly<Record<string, number>> = { mud: 0.3, water: 0.35, g
 
 const get = useGameStore.getState;
 const set = useGameStore.setState;
+
+const LAST_PLAYER = 'retry.player';
+
+/** The player signed in at the last visit, or null. */
+function recallPlayer(): Player | null {
+  try {
+    const { id, name } = Object(JSON.parse(localStorage.getItem(LAST_PLAYER) ?? 'null')) as Partial<Player>;
+    return typeof id === 'string' && typeof name === 'string' ? { id, name } : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Makes somebody the player, with the newer of the online progress and the copy in this browser. */
+function adopt(player: Player | null, save: string | null): void {
+  sync.drop();
+  const local = loadSave(player?.id ?? null);
+  const online = save === null ? null : readSave(save, navigator.language);
+  const newer = online && online.savedAt >= local.savedAt ? online : local;
+  const signed = player ? { driverName: player.name, driverId: newer.profile.driverId || crypto.randomUUID() } : {};
+  const profile = playable({ ...newer.profile, ...signed }, player === null);
+  set({ player, profile, levelUp: null });
+  try {
+    if (player) localStorage.setItem(LAST_PLAYER, JSON.stringify(player));
+    else localStorage.removeItem(LAST_PLAYER);
+  } catch {
+    // Private windows may refuse storage.
+  }
+  updateProfile({});
+}
 
 /** Starts loading the chosen car and the animals of the chosen stage. */
 function preload(profile: Profile): void {
@@ -188,15 +220,30 @@ export class Game {
     // `?renderer=webgl` forces the fallback, for checking it on a WebGPU machine.
     const forceWebGL = new URLSearchParams(window.location.search).get('renderer') === 'webgl';
     const view = new SceneRenderer(container, forceWebGL);
-    updateProfile(openingScene(get().profile, Math.random));
-    const { profile } = get();
     // Ask for everything at once: each of these would otherwise wait for the one before.
     void loadModel('marshal.glb');
+    const known = whoAmI();
+    const booting = Promise.all([view.init(get().profile.quality), initPhysics(), loadModel('driver.glb')]);
+    // Without a connection, the player who was here last goes on with the copy in this browser.
+    const found = await known;
+    const last = found === null ? recallPlayer() : null;
+    if (found && found !== 'nobody') adopt(found.player, found.save);
+    else if (last) adopt(last, null);
+    else set({ gate: true });
+    // Without an account, the first screen shows one of the stages that can be driven.
+    const { player } = get();
+    updateProfile(openingScene(get().profile, Math.random, (s) => lockOnStage(get().profile, player === null, s) === null));
+    const { profile } = get();
     preload(profile);
-    const [backend] = await Promise.all([view.init(profile.quality), initPhysics(), loadModel('driver.glb')]);
+    const [backend] = await booting;
     const game = new Game(view);
     set({ backend });
+    view.setQuality(profile.quality);
     game.applyProfile(profile);
+    // What has not been sent yet goes out when the page is left.
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) void sync.flush(true);
+    });
     game.marshal = new Marshal(await loadModel('marshal.glb'));
     view.add(game.marshal.root);
     view.add(game.startGate.root);
@@ -217,11 +264,45 @@ export class Game {
     return game;
   }
 
+  // --- Accounts ---
+
+  /** Goes past the first screen: with an account and its online progress, or without. */
+  async enter(player: Player | null, save: string | null): Promise<void> {
+    if (this.building) return;
+    this.unlockSound();
+    const { phase, profile: { stage, weather, car } } = get();
+    adopt(player, save);
+    const { profile } = get();
+    this.applyProfile(profile);
+    this.view.setQuality(profile.quality);
+    this.event = FREE;
+    // The garage would show the car of the player before.
+    this.garageFor = '';
+    set({ gate: false, panel: null, inRun: false });
+    if (phase !== 'menu' || profile.stage !== stage || profile.weather !== weather || profile.car !== car) await this.build();
+    this.stale = true;
+    set({ phase: 'menu' });
+  }
+
+  /** Back to the first screen. The progress stays in the account. */
+  async signOut(deleted = false): Promise<void> {
+    const { player } = get();
+    if (deleted) {
+      sync.drop();
+      if (player) forgetSave(player.id);
+    } else {
+      await sync.flush();
+      await logout();
+    }
+    await this.enter(null, null);
+    set({ gate: true });
+  }
+
   // --- Commands from the interface ---
 
   /** Starts a run from the start line, or resumes nothing: always a fresh countdown. */
   async play(event: GameEvent = this.event): Promise<void> {
-    if (this.building) return;
+    if (this.building || get().gate) return;
     this.unlockSound();
     if (event !== this.event) this.stale = true;
     this.event = event;
@@ -236,7 +317,7 @@ export class Game {
       const code = stage.slice(CUSTOM.length);
       updateProfile({ myStages: [code, ...myStages.filter((c) => c !== code)].slice(0, 8) });
     }
-    set({ phase: 'countdown', panel: null, inRun: true, count: null, time: 0, record: false, notice: null, splits: [], split: null, event, payout: null, lost: null, canReplay: false, style: 0, trick: null, near: null, pass: null, lesson: this.trainer?.view ?? null, lessonNews: null });
+    set({ phase: 'countdown', panel: null, inRun: true, count: null, time: 0, record: false, notice: null, splits: [], split: null, event, payout: null, lost: null, canReplay: false, style: 0, trick: null, near: null, pass: null, lesson: this.trainer?.view ?? null, lessonNews: null, levelUp: null });
     if (this.session) this.rig.snap(this.session.target);
     this.chatter = new Chatter();
     this.heard = { drifts: 0, air: 0, spinning: false };
@@ -520,7 +601,8 @@ export class Game {
   }
 
   chooseCar(car: CarId): void {
-    if (car === get().profile.car) return;
+    const { profile, player } = get();
+    if (car === profile.car || lockOnCar(profile, player === null, car) !== null) return;
     updateProfile({ car });
     this.stale = true;
     void this.showGarageCar();
@@ -536,8 +618,8 @@ export class Game {
 
   /** Changing track or conditions during a run starts again from the line. */
   chooseStage(stage: string, weather: Profile['weather']): void {
-    const { profile, inRun } = get();
-    if (stage === profile.stage && weather === profile.weather) return;
+    const { profile, inRun, player } = get();
+    if ((stage === profile.stage && weather === profile.weather) || lockOnStage(profile, player === null, stage) !== null) return;
     updateProfile({ stage, weather });
     this.stale = true;
     if (inRun) void this.play(FREE);

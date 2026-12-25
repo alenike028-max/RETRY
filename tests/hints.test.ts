@@ -20,6 +20,6 @@ describe('key hints', () => {
 
 describe('settings', () => {
   it('open on graphics, with music next and the controls later', () => {
-    expect(SETTINGS_PAGES).toEqual(['graphics', 'music', 'controls', 'credits']);
+    expect(SETTINGS_PAGES).toEqual(['graphics', 'music', 'controls', 'account', 'credits']);
   });
 });

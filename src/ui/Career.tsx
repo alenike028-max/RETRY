@@ -6,6 +6,7 @@ import { bestJobs, type Cup, cupById, type CupState, CUPS, isOver, type JobId, j
 import { challengeOf } from '../game/event';
 import { useGameStore } from '../state/store';
 import { stageById } from '../world/customStage';
+import { NeedsAccount } from './Account';
 import { useGame, useText } from './context';
 import { formatGap, formatTime } from './format';
 import { StageRanking } from './Leaderboard';
@@ -18,6 +19,16 @@ const nameOf = (stage: string): string => stageById(stage).name;
 
 export function Career() {
   const cup = useGameStore((s) => s.profile.cup);
+  const guest = useGameStore((s) => s.player === null);
+  if (guest) {
+    return (
+      <div className="career-page">
+        <NeedsAccount />
+        <School />
+        <Awards />
+      </div>
+    );
+  }
   // While the car is in the service park it takes the place of the first card.
   const serving = cup && !isOver(cup) && !cup.serviced;
   return (

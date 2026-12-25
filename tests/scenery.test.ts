@@ -17,7 +17,27 @@ describe.each(stages)('scenery of %s', (_id, stage) => {
   };
 
   it('has mechanics at work in the service park', () => {
-    expect(people.filter((p) => p.mood === 'work' && p.at < 110).length).toBeGreaterThan(8);
+    const crew = people.filter((p) => p.at < 110 && p.team !== undefined);
+    expect(crew.filter((p) => p.mood === 'work').length).toBeGreaterThan(8);
+    // Some lean over a car, some fetch tyres.
+    const cars = stage.roadside.between(0, 110).cars.filter((c) => !c.wreck);
+    const menders = crew.filter((p) => p.mood === 'mend');
+    expect(menders.length).toBeGreaterThan(5);
+    for (const m of menders) {
+      const near = Math.min(...cars.map((c) => Math.hypot(c.x - m.x, c.z - m.z)));
+      expect(near).toBeGreaterThan(1);
+      expect(near).toBeLessThan(3);
+      const car = cars.find((c) => Math.hypot(c.x - m.x, c.z - m.z) === near);
+      // They face it.
+      if (car) expect(Math.sin(m.yaw) * (car.x - m.x) + Math.cos(m.yaw) * (car.z - m.z)).toBeGreaterThan(0.5);
+    }
+    expect(crew.filter((p) => p.mood === 'carry').length).toBeGreaterThan(3);
+    // Everyone wears the colours of the nearest tent.
+    const tents = props.filter((p) => p.kind === 'tent' && p.at < 110);
+    for (const p of crew) {
+      const [own] = tents.sort((a, b) => Math.hypot(a.x - p.x, a.z - p.z) - Math.hypot(b.x - p.x, b.z - p.z));
+      expect(own?.brand).toBe(p.team);
+    }
   });
 
   it('keeps houses and hay clear of the road, on fairly level ground', () => {

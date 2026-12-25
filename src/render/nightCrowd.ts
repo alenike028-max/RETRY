@@ -21,8 +21,8 @@ const PHONE = new Color('#dfe9ff').multiplyScalar(2.2);
 
 /** Which fans hold a flare up, and which film with the light of their phone. */
 export function chooseLights(people: readonly Spectator[]): HandLight[] {
-  return people.flatMap(({ x, y, z, yaw, look, mood }) => {
-    if (mood === 'warn' || mood === 'work') return [];
+  return people.flatMap(({ x, y, z, yaw, look, mood, team }) => {
+    if (mood === 'warn' || mood === 'work' || team !== undefined) return [];
     const pick = (look * 37) % 1;
     const flare = pick < 0.24;
     if (!flare && pick > 0.55) return [];

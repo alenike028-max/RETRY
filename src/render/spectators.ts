@@ -4,6 +4,7 @@ import {
   BufferAttribute,
   type BufferGeometry,
   CapsuleGeometry,
+  Color,
   CylinderGeometry,
   DynamicDrawUsage,
   Group,
@@ -17,10 +18,12 @@ import {
   MeshStandardMaterial,
   SphereGeometry,
   type Texture,
+  TorusGeometry,
   Vector3,
 } from 'three/webgpu';
 import type { Mood, Spectator } from '../world/roadside';
 import type { Model } from './assets';
+import { COLOURS } from './campProps';
 import { ENV } from './environment';
 import { DETAIL_LAYER } from './instances';
 import { merge } from './props';
@@ -66,7 +69,15 @@ const ARMS: Readonly<Record<Mood, readonly [left: readonly [Point, Point], right
   wave: [[[0.27, 1.12, 0.02], [0.24, 0.9, 0.12]], [[-0.34, 1.56, 0.06], [-0.32, 1.86, 0.1]]],
   warn: [[[0.42, 1.44, 0.08], [0.6, 1.68, 0.12]], [[-0.42, 1.44, 0.08], [-0.6, 1.68, 0.12]]],
   work: [[[0.27, 1.12, 0.02], [0.24, 0.9, 0.12]], [[-0.27, 1.12, 0.02], [-0.24, 0.9, 0.12]]],
+  mend: [[[0.27, 1.14, 0.08], [0.16, 1.12, 0.38]], [[-0.27, 1.14, 0.08], [-0.16, 1.12, 0.38]]],
+  carry: [[[0.27, 1.14, 0.08], [0.16, 1.12, 0.38]], [[-0.27, 1.14, 0.08], [-0.16, 1.12, 0.38]]],
 };
+
+/** Metres that a mechanic walks each way with a tyre, and seconds for there and back. */
+const WALK = 2;
+const ROUND = 9;
+/** Where the mechanics' clothes are in the shared texture: left of the first number, below the second. */
+const CLOTHES = [0.25, 0.875] as const;
 
 /** A flag on a stick, held in a fist. */
 function banner([x, y, z]: Point, swing: number): BufferGeometry[] {
@@ -75,6 +86,9 @@ function banner([x, y, z]: Point, swing: number): BufferGeometry[] {
     mark(new BoxGeometry(0.62, 0.4, 0.008, 5, 1, 1).translate(x - 0.36, y + 0.42, z + 0.02), FLAG, swing),
   ];
 }
+
+/** A tyre held upright in front of the chest. */
+const tyre = (): BufferGeometry => mark(new TorusGeometry(0.235, 0.095, 8, 20).scale(1, 1, 1.15).rotateY(Math.PI / 2).translate(0, 1.13, 0.52), DARK);
 
 /** Stand-in for the downloaded people. */
 function figure(mood: Mood): BufferGeometry {
@@ -94,7 +108,7 @@ function figure(mood: Mood): BufferGeometry {
       mark(new SphereGeometry(0.075, 8, 6).translate(s * 0.19, 1.4, 0), top),
     );
   }
-  const swings = mood === 'watch' || mood === 'work' ? [0, 0] : mood === 'wave' ? [0, 1] : [1, 1];
+  const swings = mood === 'watch' || mood === 'work' || mood === 'mend' || mood === 'carry' ? [0, 0] : mood === 'wave' ? [0, 1] : [1, 1];
   ARMS[mood].forEach(([elbow, hand], i) => {
     const swing = swings[i] ?? 0;
     parts.push(
@@ -104,12 +118,55 @@ function figure(mood: Mood): BufferGeometry {
     );
   });
   if (mood === 'watch') parts.push(mark(new BoxGeometry(0.15, 0.08, 0.012).translate(-0.06, 1.47, 0.32), DARK));
+  if (mood === 'carry') parts.push(tyre());
   if (mood === 'wave') parts.push(...banner([-0.32, 1.86, 0.1], 1));
   return merge(parts);
 }
 
+/** The movements of someone at work, as a change to a point or a direction of the body. */
+function atWork(mood: Mood, look: Node<'float'>, v: Node<'vec3'>, isPoint: boolean): Node<'vec3'> {
+  const { x, y } = positionGeometry;
+  const clock = ENV.clock.add(look.mul(57));
+  const pivot = (height: number): Node<'vec3'> => vec3(0, isPoint ? height : 0, 0);
+  const pitch = (p: Node<'vec3'>, angle: Node<'float'>, height: number): Node<'vec3'> => {
+    const q = p.sub(pivot(height));
+    return vec3(q.x, q.y.mul(cos(angle)).sub(q.z.mul(sin(angle))), q.y.mul(sin(angle)).add(q.z.mul(cos(angle)))).add(pivot(height));
+  };
+  const turn = (p: Node<'vec3'>, angle: Node<'float'>): Node<'vec3'> => vec3(p.x.mul(cos(angle)).add(p.z.mul(sin(angle))), p.y, p.z.mul(cos(angle)).sub(p.x.mul(sin(angle))));
+  if (mood === 'mend') {
+    // Leans over the car, with quick hands and slow looks around.
+    const hands = smoothstep(0.2, 0.42, positionGeometry.z).mul(smoothstep(1, 1.1, y));
+    const busy = sin(clock.mul(6.5)).mul(sin(clock.mul(1.1)).mul(0.5).add(0.5)).mul(hands).mul(0.09);
+    const lean = smoothstep(0.86, 1.14, y).mul(sin(clock.mul(0.6)).mul(0.14).add(0.55));
+    return pitch(isPoint ? v.add(vec3(busy.mul(0.6), busy, 0)) : v, lean, 0.95);
+  }
+  if (mood === 'carry') {
+    const phase = fract(clock.div(ROUND));
+    const side = x.mul(14).clamp(-1, 1);
+    const stride = smoothstep(0.62, 0.95, y).oneMinus().mul(sin(clock.mul(5.2))).mul(side).mul(0.42);
+    const about = smoothstep(0.46, 0.54, phase).add(smoothstep(0.94, 1, phase)).mul(Math.PI);
+    const there = phase.sub(0.5).abs().mul(-4).add(1).mul(WALK);
+    const walking = turn(pitch(v, stride, 0.95), about);
+    return isPoint ? walking.add(vec3(0, sin(clock.mul(10.4)).mul(0.012), there)) : walking;
+  }
+  return turn(v, smoothstep(1.46, 1.6, y).mul(sin(clock.mul(0.8)).mul(0.5)).add(smoothstep(0.95, 1.4, y).mul(sin(clock.mul(0.37)).mul(0.12))));
+}
+
+/** Clothes in the colours of the team: its own for the cloth, its second one for the trim. */
+function uniformOf(texel: Node<'vec3'>, team: Node<'float'>): Node<'vec3'> {
+  const pick = (which: 0 | 1): Node<'vec3'> =>
+    COLOURS.reduce<Node<'vec3'>>((sum, pair, i) => {
+      const { r, g, b } = new Color(pair[which]);
+      return sum.add(vec3(r, g, b).mul(step(team.sub(i).abs(), 0.5)));
+    }, vec3(0));
+  // The cloth is dark blue. Trim, badges, and lettering are red or white, and all become plain trim.
+  const trim = smoothstep(0.1, 0.22, texel.r.sub(texel.b.mul(0.35)));
+  const folds = texel.b.div(0.1).clamp(0.35, 1.5);
+  return mix(pick(0).mul(folds).mul(0.8), pick(1).mul(0.75), trim);
+}
+
 /** Colours, movement, and a leap out of the way when the car comes close. */
-function crowdMaterial(map: Texture | null): MeshStandardNodeMaterial {
+function crowdMaterial(map: Texture | null, crew: Mood | null = null): MeshStandardNodeMaterial {
   const m = new MeshStandardNodeMaterial({ roughness: 0.9, metalness: 0 });
   const place = attribute<'vec4'>('place', 'vec4');
   const look = attribute<'vec2'>('look', 'vec2').x;
@@ -121,7 +178,7 @@ function crowdMaterial(map: Texture | null): MeshStandardNodeMaterial {
   const beat = ENV.clock.mul(varied(17).mul(2).add(5)).add(look.mul(40));
   const height = varied(23).mul(0.16).add(0.92);
   const swing = body.y;
-  const local = positionGeometry
+  const local = (crew ? atWork(crew, look, positionGeometry, true) : positionGeometry)
     .add(vec3(sin(beat).mul(swing).mul(0.09), max(sin(beat.mul(1.0)), 0).mul(swing.mul(0.05)), 0))
     // People shift their weight.
     .add(vec3(sin(ENV.clock.mul(0.7).add(look.mul(30))).mul(0.018).mul(positionGeometry.y), 0, 0))
@@ -133,7 +190,7 @@ function crowdMaterial(map: Texture | null): MeshStandardNodeMaterial {
   const shove = away.div(gap).mul(leap.mul(4));
   const hop = leap.mul(leap.oneMinus()).mul(1.6);
   m.positionNode = place.xyz.add(turned(local)).add(vec3(shove.x, hop, shove.y));
-  m.normalNode = cameraViewMatrix.mul(vec4(turned(normalGeometry), 0)).xyz;
+  m.normalNode = cameraViewMatrix.mul(vec4(turned(crew ? atWork(crew, look, normalGeometry, false) : normalGeometry), 0)).xyz;
 
   const hue = (k: number) => vec3(0, 0.33, 0.67).add(varied(k)).mul(Math.PI * 2);
   const jacket = mix(vec3(varied(11).mul(0.22).add(0.03)), mix(vec3(0.2), cos(hue(7)).mul(0.17).add(0.19), 0.62).mul(varied(43).mul(0.7).add(0.45)), step(0.45, varied(19)));
@@ -149,11 +206,14 @@ function crowdMaterial(map: Texture | null): MeshStandardNodeMaterial {
     .add(vec3(0.018).mul(is(DARK)))
     .add(flag.mul(is(FLAG)))
     .add(mix(color('#e8691c'), vec3(0.8), step(positionGeometry.y.sub(1.2).abs(), 0.035)).mul(is(VEST)));
+  if (crew) own = mix(own, uniformOf(vec3(0, 0, 0.1), place.w), is(TOP));
   if (map) {
     const texel = texture(map, uv()).rgb;
     const dye = mix(vec3(0.75), cos(hue(7)).mul(0.4).add(0.8), 0.7).mul(varied(43).mul(0.5).add(0.6));
     const flesh = smoothstep(1.06, 1.22, texel.r.div(texel.g.max(0.004)));
-    own = own.add(texel.mul(mix(dye, vec3(1), flesh)).mul(is(CROWD))).add(texel.mul(is(STAFF)));
+    const cloth = step(uv().x, CLOTHES[0]).mul(step(CLOTHES[1], uv().y));
+    const worn = crew ? mix(texel, uniformOf(texel, place.w), cloth) : texel;
+    own = own.add(texel.mul(mix(dye, vec3(1), flesh)).mul(is(CROWD))).add(worn.mul(is(STAFF)));
   }
   // Snow settles on heads and shoulders.
   own = mix(own, color('#dfe6ee'), ENV.snow.mul(smoothstep(0.6, 0.95, normalGeometry.y)).mul(0.7));
@@ -162,7 +222,10 @@ function crowdMaterial(map: Texture | null): MeshStandardNodeMaterial {
   return m;
 }
 
-const MOODS: readonly Mood[] = ['watch', 'cheer', 'wave', 'warn', 'work'];
+const MOODS: readonly Mood[] = ['watch', 'cheer', 'wave', 'warn', 'work', 'mend', 'carry'];
+const CREW: readonly Mood[] = ['work', 'mend', 'carry'];
+/** The mechanic whose hands are in front of him. */
+const HANDY = 1;
 const CAPACITY = 420;
 /** Metres within which people are drawn in full detail. */
 const NEAR = 20;
@@ -200,7 +263,7 @@ class Troop {
     for (let i = 0; i < count; i++) {
       const p = people[i];
       if (!p) break;
-      this.place.setXYZW(i, p.x, p.y, p.z, 1);
+      this.place.setXYZW(i, p.x, p.y, p.z, p.team ?? 0);
       this.look.setXY(i, p.look, p.yaw);
     }
     for (const g of this.geometries) g.instanceCount = count;
@@ -244,19 +307,22 @@ export class Spectators {
     });
     const [first] = meshes.values();
     const map = first?.material instanceof MeshStandardMaterial ? first.material.map : null;
-    const material = crowdMaterial(map);
+    const crowd = crowdMaterial(map);
     for (const mood of MOODS) {
-      const role = mood === 'wave' ? 'cheer' : mood;
+      const crew = CREW.includes(mood);
+      const material = crew ? crowdMaterial(map, mood) : crowd;
+      const role = mood === 'wave' ? 'cheer' : crew ? 'work' : mood;
       const cast: [Troop, Troop][] = [];
       for (let i = 0; ; i++) {
         const [near, far] = [meshes.get(`${role}_${i}_near`), meshes.get(`${role}_${i}_far`)];
         if (!near || !far) break;
+        if (crew && mood !== 'work' && i !== HANDY) continue;
         const part = role === 'cheer' || role === 'watch' ? CROWD : STAFF;
         const [close, distant] = [near, far].map((mesh) => prepare(mesh.geometry, part, role === 'cheer'));
         if (!close || !distant) break;
         // Flags go to those with a hand above their head.
-        const flag = mood === 'wave' ? merge(banner(close.top, close.swing)) : null;
-        if (flag && (close.top[1] < 1.9 || close.swing < 0.5)) continue;
+        const flag = mood === 'wave' ? merge(banner(close.top, close.swing)) : mood === 'carry' ? tyre() : null;
+        if (mood === 'wave' && (close.top[1] < 1.9 || close.swing < 0.5)) continue;
         cast.push([new Troop([close.geometry, ...(flag ? [flag] : [])], material), new Troop([distant.geometry, ...(flag ? [flag] : [])], material, false)]);
       }
       if (cast.length === 0) {

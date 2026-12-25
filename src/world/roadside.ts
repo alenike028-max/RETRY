@@ -15,12 +15,14 @@ interface Item {
 }
 
 /** What a spectator does. */
-export type Mood = 'watch' | 'cheer' | 'wave' | 'warn' | 'work';
+export type Mood = 'watch' | 'cheer' | 'wave' | 'warn' | 'work' | 'mend' | 'carry';
 
 export interface Spectator extends Item {
   readonly mood: Mood;
   /** 0..1, decides clothes and timing. */
   readonly look: number;
+  /** Team of a mechanic, as an index into `BRANDS`. */
+  readonly team?: number;
 }
 
 /** Which car it is. Rally cars come first, then the ordinary cars of the public. */
@@ -167,8 +169,8 @@ export class Roadside {
     return Math.hypot(stage.terrainAt(x + 1, z) - y, stage.terrainAt(x, z + 1) - y) < steep;
   }
 
-  private person(spot: Item, mood: Mood, look: number): Spectator {
-    return { ...spot, mood, look };
+  private person(spot: Item, mood: Mood, look: number, team?: number): Spectator {
+    return { ...spot, mood, look, ...(team !== undefined && { team }) };
   }
 
   /** A car resting on the ground, tilted with it. */
@@ -353,9 +355,20 @@ export class Roadside {
       for (const [along, gap, turn] of [[3.9, 9.2, 0.3], [4.3, 8.3, 1.1]] as const) items.props.push({ ...this.spot(at + along, side, gap, turn), kind: 'crate', brand });
       items.props.push({ ...this.spot(at + 4.4, side, 6.2), kind: 'flag', brand });
       items.props.push({ ...this.spot(at - 2.4, side, 11.6), kind: 'tyres', brand });
-      if (random() < 0.75) items.cars.push(this.car(this.spot(at, side, 9.6, (random() - 0.5) * 0.2), rallyCar(random)));
+      if (random() < 0.75) {
+        const car = this.car(this.spot(at, side, 9.6, (random() - 0.5) * 0.2), rallyCar(random));
+        items.cars.push(car);
+        // One at the nose, one at the door.
+        for (const [ahead, left] of [[2.45, 0.35], [0.5, first ? 1.42 : -1.42]] as const) {
+          const [s, c] = [Math.sin(car.yaw), Math.cos(car.yaw)];
+          const [x, z] = [car.x + s * ahead + c * left, car.z + c * ahead - s * left];
+          const yaw = left > 1 ? car.yaw - Math.PI / 2 : left < -1 ? car.yaw + Math.PI / 2 : car.yaw + Math.PI;
+          items.people.push({ at: car.at, x, y: stage.terrainAt(x, z), z, yaw, mood: 'mend', look: (at * 0.137 + ahead) % 1, team: brand });
+        }
+      }
+      if (first) items.people.push({ ...this.spot(at, side, 6.5, Math.PI / 2), mood: 'carry', look: (at * 0.071) % 1, team: brand });
       for (let m = 0; m < 2; m++) {
-        items.people.push(this.person(this.spot(at - 2 + random() * 5, side, 5.2 + random() * 1.4, (random() - 0.5) * 2.4), 'work', random()));
+        items.people.push(this.person(this.spot(at - 2 + random() * 5, side, 4.9 + random() * 0.9, (random() - 0.5) * 2.4), 'work', random(), brand));
       }
     };
     const crowd = (from: number, to: number, side: 1 | -1): void => {

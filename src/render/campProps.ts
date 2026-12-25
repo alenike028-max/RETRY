@@ -22,7 +22,8 @@ import { merge, type PropPart } from './props';
 import { snowCovered, whitened } from './snow';
 
 /** Background and lettering of each invented sponsor. */
-const COLOURS = [['#1b4b86', '#f2f0ea'], ['#d99a08', '#16181a'], ['#a8231c', '#f2f0ea'], ['#0e6b62', '#f2f0ea'], ['#1a1e22', '#ff5a2b']] as const;
+/** Main and second colour of each team in `BRANDS`. */
+export const COLOURS = [['#1b4b86', '#f2f0ea'], ['#d99a08', '#16181a'], ['#a8231c', '#f2f0ea'], ['#0e6b62', '#f2f0ea'], ['#1a1e22', '#ff5a2b']] as const;
 
 /** Gives a geometry one colour. Values above 1 glow. */
 function tint(g: BufferGeometry, css: string, glow = 0): BufferGeometry {

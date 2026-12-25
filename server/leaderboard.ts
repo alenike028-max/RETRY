@@ -1,4 +1,6 @@
 /** The online leaderboard: checks runs, keeps each driver's best, and lists the fastest. Runs on the server, so it imports nothing from the game. */
+// The server runs this file as it is, so the ending is needed.
+import { dailyFor, dayOf } from './daily.js';
 
 export const LENGTHS: Readonly<Record<string, number>> = { mulini: 3000, lupo: 5000, bianco: 4000, dune: 3400, nero: 3200, foresta: 6200 };
 export const WEATHERS: readonly string[] = ['sun', 'sunset', 'rain', 'snow', 'fog', 'wind', 'night'];
@@ -9,6 +11,13 @@ const SHOWN = 10;
 /** No car averages this many metres per second from a standing start. */
 const TOO_FAST = 55;
 const SLOWEST = 3600;
+/** Poses each second in a recording, and characters for each pose. */
+const GHOST_RATE = 7.5;
+const POSE_CHARS = (17 * 4) / 3;
+/** Longest request, with room for the recording of a 15-minute run. */
+const LONGEST_REQUEST = 200_000;
+/** Seconds that the tables of past challenges are kept. */
+const WEEK = 8 * 86_400;
 /** Runs accepted from one address each minute. */
 const PER_MINUTE = 20;
 const NAME = /^[\p{L}\p{N}][\p{L}\p{N} ._'-]{1,15}$/u;
@@ -28,10 +37,19 @@ export interface Standings {
   readonly total: number;
 }
 
+/** Recording of a leading run. */
+export interface Ghost {
+  readonly driver: string;
+  readonly time: number;
+  readonly data: string;
+}
+
 export interface Store {
   /** Keeps the run if it is this driver's best. The name always changes. */
   save(board: string, driver: string, run: Saved): Promise<void>;
   read(board: string, driver: string, count: number): Promise<Standings>;
+  setGhost(board: string, ghost: Ghost): Promise<void>;
+  ghost(board: string): Promise<Ghost | null>;
   /** Counts a request, and returns how many this address has made in the last minute. */
   count(address: string): Promise<number>;
 }
@@ -39,7 +57,10 @@ export interface Store {
 interface Run extends Saved {
   readonly board: string;
   readonly driver: string;
+  readonly ghost: string | null;
 }
+
+const isDay = (day: unknown): day is string => typeof day === 'string' && /^\d{4}-\d\d-\d\d$/.test(day) && !Number.isNaN(Date.parse(day));
 
 /** Name of a table of times, or null if there is no such table. */
 function boardOf(stage: unknown, weather: unknown, mode: unknown): string | null {
@@ -47,14 +68,29 @@ function boardOf(stage: unknown, weather: unknown, mode: unknown): string | null
   return known ? `${stage}:${String(weather)}:${String(mode)}` : null;
 }
 
-function parseRun(text: string): Run | null {
+/** Table of the challenge a run belongs to, or null when it does not keep to that challenge. */
+function dailyBoard(r: Record<string, unknown>, now: number): string | null {
+  const { daily } = r;
+  // Yesterday's still counts: the run may have started before midnight.
+  if (!isDay(daily) || (daily !== dayOf(now) && daily !== dayOf(now - 86_400_000))) return null;
+  const { stage, weather, car } = dailyFor(daily);
+  return r.stage === stage && r.weather === weather && r.car === car && r.mode === 'arcade' ? `daily:${daily}` : null;
+}
+
+/** Whether a recording is well formed and as long as the run. */
+function isRecording(ghost: unknown, time: number): ghost is string {
+  if (typeof ghost !== 'string' || ghost.length % 4 !== 0 || !/^[A-Za-z0-9+/]+={0,2}$/.test(ghost)) return false;
+  return Math.abs(ghost.length / POSE_CHARS / GHOST_RATE - Math.min(time, 900)) < 2;
+}
+
+function parseRun(text: string, now: number): Run | null {
   let r: Record<string, unknown>;
   try {
     r = Object(JSON.parse(text)) as Record<string, unknown>;
   } catch {
     return null;
   }
-  const board = boardOf(r.stage, r.weather, r.mode);
+  const board = r.daily === undefined ? boardOf(r.stage, r.weather, r.mode) : dailyBoard(r, now);
   const name = typeof r.name === 'string' ? r.name.normalize('NFKC').trim().replace(/\s+/g, ' ') : '';
   const { time, car, driver, splits } = r;
   if (!board || !NAME.test(name) || typeof driver !== 'string' || !DRIVER.test(driver)) return null;
@@ -63,7 +99,8 @@ function parseRun(text: string): Run | null {
   if (typeof time !== 'number' || !(time >= least && time <= SLOWEST)) return null;
   if (!Array.isArray(splits) || splits.length > 40) return null;
   const inOrder = splits.every((t, i) => typeof t === 'number' && t > (i === 0 ? 0 : Number(splits[i - 1])) && t <= time);
-  return inOrder ? { board, name, driver, car, time } : null;
+  if (!inOrder || (r.ghost !== undefined && !isRecording(r.ghost, time))) return null;
+  return { board, name, driver, car, time, ghost: r.ghost ?? null };
 }
 
 /** The driver's code works like a password, so only its fingerprint is stored. */
@@ -72,30 +109,47 @@ async function fingerprint(text: string): Promise<string> {
   return Array.from(bytes.subarray(0, 12), (b) => b.toString(16).padStart(2, '0')).join('');
 }
 
+/** Times are kept in whole milliseconds. */
+const sameTime = (a: number, b: number): boolean => Math.round(a * 1000) === Math.round(b * 1000);
+
 const reply = (body: object, status = 200): Response => Response.json(body, { status, headers: { 'Cache-Control': 'no-store' } });
 
-export async function handle(request: Request, store: Store | null): Promise<Response> {
+export async function handle(request: Request, store: Store | null, now = Date.now()): Promise<Response> {
   if (request.method !== 'GET' && request.method !== 'POST') return reply({ error: 'method' }, 405);
   if (!store) return reply({ error: 'unavailable' }, 503);
   try {
     let board: string | null;
+    let withGhost = false;
     let code = request.headers.get('x-driver') ?? '';
     if (request.method === 'POST') {
       const text = await request.text();
-      const run = text.length < 4000 ? parseRun(text) : null;
+      const run = text.length < LONGEST_REQUEST ? parseRun(text, now) : null;
       if (!run) return reply({ error: 'invalid' }, 400);
       const address = request.headers.get('x-forwarded-for')?.split(',')[0] ?? '';
       if ((await store.count(await fingerprint(address))) > PER_MINUTE) return reply({ error: 'busy' }, 429);
       ({ board, driver: code } = run);
-      await store.save(board, await fingerprint(code), { name: run.name, car: run.car, time: run.time });
+      const driver = await fingerprint(code);
+      await store.save(board, driver, { name: run.name, car: run.car, time: run.time });
+      if (run.ghost) {
+        const [first] = (await store.read(board, driver, 1)).rows;
+        if (first && first.driver === driver && sameTime(first.time, run.time)) await store.setGhost(board, { driver, time: run.time, data: run.ghost });
+      }
     } else {
       const query = new URL(request.url).searchParams;
-      board = boardOf(query.get('stage'), query.get('weather'), query.get('mode'));
+      const day = query.get('daily');
+      board = day === null ? boardOf(query.get('stage'), query.get('weather'), query.get('mode')) : isDay(day) ? `daily:${day}` : null;
+      withGhost = query.has('ghost');
       if (!board) return reply({ error: 'invalid' }, 400);
     }
     const me = await fingerprint(code);
     const { rows, rank, total } = await store.read(board, me, SHOWN);
-    return reply({ entries: rows.map(({ driver, name, car, time }) => ({ name, time, car, me: driver === me })), rank, total });
+    const answer = { entries: rows.map(({ driver, name, car, time }) => ({ name, time, car, me: driver === me })), rank, total };
+    if (!withGhost) return reply(answer);
+    const [first] = rows;
+    const saved = first ? await store.ghost(board) : null;
+    // A leader who sent no recording must not be shown with the one of somebody else.
+    const fits = first && saved && saved.driver === first.driver && sameTime(saved.time, first.time);
+    return reply({ ...answer, ghost: fits ? { name: first.name, time: first.time, car: first.car, data: saved.data } : null });
   } catch (error) {
     console.error('Leaderboard storage failed', error);
     return reply({ error: 'unavailable' }, 503);
@@ -117,6 +171,14 @@ export function redisStore(url: string, token: string, send: (url: string, init?
       // Whole milliseconds. LT keeps the lower of the two times, and CH tells whether it changed.
       const [changed] = await ask([['ZADD', `times:${board}`, 'LT', 'CH', Math.round(time * 1000), driver], ['HSET', 'names', driver, name]]);
       if (changed) await ask([['HSET', `cars:${board}`, driver, car]]);
+      if (board.startsWith('daily:')) await ask([['EXPIRE', `times:${board}`, WEEK], ['EXPIRE', `cars:${board}`, WEEK]]);
+    },
+    async setGhost(board, ghost) {
+      await ask([['SET', `ghost:${board}`, JSON.stringify(ghost), ...(board.startsWith('daily:') ? ['EX', WEEK] : [])]]);
+    },
+    async ghost(board) {
+      const [text] = await ask([['GET', `ghost:${board}`]]);
+      return typeof text === 'string' ? (JSON.parse(text) as Ghost) : null;
     },
     async read(board, driver, count) {
       const [list, rank, total] = await ask([
@@ -141,6 +203,7 @@ export function memoryStore(): Store {
   const boards = new Map<string, Map<string, { car: string; time: number }>>();
   const names = new Map<string, string>();
   const counts = new Map<string, number>();
+  const ghosts = new Map<string, Ghost>();
   return {
     save(board, driver, { name, car, time }) {
       const times = boards.get(board) ?? new Map<string, { car: string; time: number }>();
@@ -154,6 +217,11 @@ export function memoryStore(): Store {
       const place = all.findIndex((r) => r.driver === driver);
       return Promise.resolve({ rows: all.slice(0, count), rank: place < 0 ? null : place + 1, total: all.length });
     },
+    setGhost(board, ghost) {
+      ghosts.set(board, ghost);
+      return Promise.resolve();
+    },
+    ghost: (board) => Promise.resolve(ghosts.get(board) ?? null),
     count(address) {
       const made = (counts.get(address) ?? 0) + 1;
       counts.set(address, made);

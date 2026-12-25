@@ -7,6 +7,8 @@ export interface Board {
   readonly stage: string;
   readonly weather: WeatherId;
   readonly mode: DrivingMode;
+  /** Day of the challenge, when it is one. */
+  readonly daily?: string | undefined;
 }
 
 /** A run that reached the finish. */
@@ -14,6 +16,8 @@ export interface FinishedRun extends Board {
   readonly car: CarId;
   readonly time: number;
   readonly splits: readonly number[];
+  /** Recording, which others race against if this is the fastest run. */
+  readonly ghost?: string | undefined;
 }
 
 export interface Driver {
@@ -26,6 +30,7 @@ export interface Ranking {
   readonly entries: readonly { readonly name: string; readonly time: number; readonly car: string; readonly me: boolean }[];
   readonly rank: number | null;
   readonly total: number;
+  readonly ghost?: { readonly name: string; readonly time: number; readonly car: string; readonly data: string } | null;
 }
 
 const ADDRESS = '/api/times';
@@ -34,8 +39,13 @@ const ADDRESS = '/api/times';
 export const isDriverName = (name: string): boolean => /^[\p{L}\p{N}][\p{L}\p{N} ._'-]{1,15}$/u.test(name.trim());
 
 /** The table, or null when the leaderboard cannot be reached. */
-export const fetchRanking = ({ stage, weather, mode }: Board, id: string): Promise<Ranking | null> =>
-  ask(`${ADDRESS}?${new URLSearchParams({ stage, weather, mode }).toString()}`, { headers: { 'x-driver': id } });
+export const fetchRanking = (board: Board, id: string): Promise<Ranking | null> => ask(addressOf(board), { headers: { 'x-driver': id } });
+
+/** Recording of the fastest run, or null when there is none. */
+export const fetchLeader = async (board: Board): Promise<Ranking['ghost']> => (await ask(`${addressOf(board)}&ghost=1`, {}))?.ghost ?? null;
+
+const addressOf = ({ stage, weather, mode, daily }: Board): string =>
+  `${ADDRESS}?${new URLSearchParams(daily ? { daily } : { stage, weather, mode }).toString()}`;
 
 export const publishRun = (run: FinishedRun, { name, id }: Driver): Promise<Ranking | null> =>
   ask(ADDRESS, { method: 'POST', body: JSON.stringify({ ...run, name: name.trim(), driver: id }) });

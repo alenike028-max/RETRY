@@ -166,7 +166,7 @@ function PaceNotes() {
       {notes.map(({ note, distance }) => {
         const danger = ['jump', 'leap', 'ford', 'torrent', 'village', 'animals', 'narrow', 'hairpin', 'accident'].includes(note.kind);
         return (
-          <li key={note.index} className={danger ? 'danger' : ''}>
+          <li key={`${note.index} ${note.kind}`} className={danger ? 'danger' : ''}>
             <NoteIcon note={note} />
             <strong>{noteText(note, language)}</strong>
             <span>{Math.max(0, Math.round(distance / 10) * 10)} m</span>

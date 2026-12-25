@@ -1,6 +1,7 @@
 /** The online leaderboard: checks runs, keeps each driver's best, and lists the fastest. Runs on the server, so it imports nothing from the game. */
 // The server runs this file as it is, so the ending is needed.
 import { dailyFor, dayOf } from './daily.js';
+import { CUSTOM, planOfId } from './stageCode.js';
 
 export const LENGTHS: Readonly<Record<string, number>> = { mulini: 3000, lupo: 5000, bianco: 4000, dune: 3400, nero: 3200, foresta: 6200 };
 export const WEATHERS: readonly string[] = ['sun', 'sunset', 'rain', 'snow', 'fog', 'wind', 'night'];
@@ -18,6 +19,8 @@ const POSE_CHARS = (17 * 4) / 3;
 const LONGEST_REQUEST = 200_000;
 /** Seconds that the tables of past challenges are kept. */
 const WEEK = 8 * 86_400;
+/** The same, for stages made by players. */
+const SEASON = 90 * 86_400;
 /** Runs accepted from one address each minute. */
 const PER_MINUTE = 20;
 const NAME = /^[\p{L}\p{N}][\p{L}\p{N} ._'-]{1,15}$/u;
@@ -60,12 +63,21 @@ interface Run extends Saved {
   readonly ghost: string | null;
 }
 
+/** Metres, or null when there is no such stage. */
+const lengthOf = (stage: unknown): number | null => {
+  if (typeof stage !== 'string') return null;
+  return Object.hasOwn(LENGTHS, stage) ? (LENGTHS[stage] ?? null) : ((planOfId(stage)?.km ?? 0) * 1000 || null);
+};
+
+/** Seconds that a table is kept after the last run, or null for ever. */
+const lifeOf = (board: string): number | null => (board.startsWith('daily:') ? WEEK : board.startsWith(CUSTOM) ? SEASON : null);
+
 const isDay = (day: unknown): day is string => typeof day === 'string' && /^\d{4}-\d\d-\d\d$/.test(day) && !Number.isNaN(Date.parse(day));
 
 /** Name of a table of times, or null if there is no such table. */
 function boardOf(stage: unknown, weather: unknown, mode: unknown): string | null {
-  const known = typeof stage === 'string' && Object.hasOwn(LENGTHS, stage) && WEATHERS.includes(String(weather)) && MODES.includes(String(mode));
-  return known ? `${stage}:${String(weather)}:${String(mode)}` : null;
+  const known = lengthOf(stage) !== null && WEATHERS.includes(String(weather)) && MODES.includes(String(mode));
+  return known ? `${String(stage)}:${String(weather)}:${String(mode)}` : null;
 }
 
 /** Table of the challenge a run belongs to, or null when it does not keep to that challenge. */
@@ -95,7 +107,7 @@ function parseRun(text: string, now: number): Run | null {
   const { time, car, driver, splits } = r;
   if (!board || !NAME.test(name) || typeof driver !== 'string' || !DRIVER.test(driver)) return null;
   if (typeof car !== 'string' || !CARS.includes(car)) return null;
-  const least = (LENGTHS[String(r.stage)] ?? Infinity) / TOO_FAST;
+  const least = (lengthOf(r.stage) ?? Infinity) / TOO_FAST;
   if (typeof time !== 'number' || !(time >= least && time <= SLOWEST)) return null;
   if (!Array.isArray(splits) || splits.length > 40) return null;
   const inOrder = splits.every((t, i) => typeof t === 'number' && t > (i === 0 ? 0 : Number(splits[i - 1])) && t <= time);
@@ -171,10 +183,12 @@ export function redisStore(url: string, token: string, send: (url: string, init?
       // Whole milliseconds. LT keeps the lower of the two times, and CH tells whether it changed.
       const [changed] = await ask([['ZADD', `times:${board}`, 'LT', 'CH', Math.round(time * 1000), driver], ['HSET', 'names', driver, name]]);
       if (changed) await ask([['HSET', `cars:${board}`, driver, car]]);
-      if (board.startsWith('daily:')) await ask([['EXPIRE', `times:${board}`, WEEK], ['EXPIRE', `cars:${board}`, WEEK]]);
+      const life = lifeOf(board);
+      if (life) await ask([['EXPIRE', `times:${board}`, life], ['EXPIRE', `cars:${board}`, life]]);
     },
     async setGhost(board, ghost) {
-      await ask([['SET', `ghost:${board}`, JSON.stringify(ghost), ...(board.startsWith('daily:') ? ['EX', WEEK] : [])]]);
+      const life = lifeOf(board);
+      await ask([['SET', `ghost:${board}`, JSON.stringify(ghost), ...(life ? ['EX', life] : [])]]);
     },
     async ghost(board) {
       const [text] = await ask([['GET', `ghost:${board}`]]);

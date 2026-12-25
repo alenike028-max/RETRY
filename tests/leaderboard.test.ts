@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { CARS as CAR_SPECS } from '../src/game/cars';
 import { STAGES } from '../src/world/stages';
 import { WEATHER } from '../src/world/weather';
+import { codeOf } from '../server/stageCode';
 import { CARS, handle, LENGTHS, memoryStore, redisStore, type Store, WEATHERS } from '../server/leaderboard';
 
 const ANNA = '0f8fad5b-d9cb-469f-a165-70867728950e';
@@ -47,6 +48,16 @@ describe('leaderboard', () => {
     await send(store);
     expect((await look(store, 'stage=mulini&weather=rain&mode=arcade')).body.total).toBe(0);
     expect((await look(store, 'stage=mulini&weather=sun&mode=simcade')).body.total).toBe(0);
+  });
+
+  it('keeps times for stages made by players, if the code is right and the time possible', async () => {
+    const store = memoryStore();
+    const stage = `mia-${codeOf({ seed: 5, land: 0, km: 5, twist: 2, hills: 2, road: 0 })}`;
+    expect((await send(store, { stage })).body.total).toBe(1);
+    expect((await look(store, `stage=${stage}&weather=sun&mode=arcade`)).body.total).toBe(1);
+    expect((await send(store, { stage, time: 80, splits: [] })).status).toBe(400);
+    expect((await send(store, { stage: 'mia-0000000' })).status).toBe(400);
+    expect((await send(store, { stage: stage.toLowerCase() })).status).toBe(400);
   });
 
   it('never gives out the secret driver code', async () => {

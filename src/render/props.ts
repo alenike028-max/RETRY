@@ -279,7 +279,7 @@ export class Gantry {
       const lamp = new MeshStandardNodeMaterial({ roughness: 0.3 });
       const on = color(i < 3 ? '#ff1408' : '#1dff55');
       lamp.colorNode = mix(color('#17191b'), on, 0.16);
-      lamp.emissiveNode = on.mul(level).mul(7);
+      lamp.emissiveNode = on.mul(level).mul(ENV.night.mul(-1.1).add(2.4));
       this.add(new SphereGeometry(0.23, 24, 12).scale(1, 1, 0.4).translate(0.88 - i * 0.587, 4.35, -0.2), lamp);
       this.lamps.push(level);
     }

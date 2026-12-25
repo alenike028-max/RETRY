@@ -2,6 +2,8 @@ import { createHash } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
 import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vitest/config';
+import { handleAccount } from './server/accounts';
+import { memoryDatabase } from './server/database';
 import { handleDuel } from './server/duel';
 import { handle, memoryStore } from './server/leaderboard';
 
@@ -23,15 +25,21 @@ export default defineConfig({
       name: 'local-leaderboard',
       configureServer(server) {
         const store = memoryStore();
-        for (const [path, answerTo] of [['/api/times', handle], ['/api/duel', handleDuel]] as const) server.middlewares.use(path, (request, response) => {
+        const database = memoryDatabase();
+        const services = {
+          '/api/times': (r: Request) => handle(r, store),
+          '/api/duel': (r: Request) => handleDuel(r, store),
+          '/api/account': (r: Request) => handleAccount(r, database),
+        };
+        for (const [path, answerTo] of Object.entries(services)) server.middlewares.use(path, (request, response) => {
           const parts: Buffer[] = [];
           request.on('data', (part: Buffer) => parts.push(part));
           request.on('end', () => {
             const { method = 'GET', url = '', headers } = request;
             const body = method === 'POST' ? { body: Buffer.concat(parts).toString() } : {};
-            const asked = new Request(`http://localhost${path}${url.replace(/^\/(?=\?|$)/, '')}`, { method, headers: { 'x-driver': String(headers['x-driver'] ?? '') }, ...body });
-            void answerTo(asked, store).then(async (answer) => {
-              response.writeHead(answer.status, { 'Content-Type': 'application/json' }).end(await answer.text());
+            const asked = new Request(`http://localhost${path}${url.replace(/^\/(?=\?|$)/, '')}`, { method, headers: { 'x-driver': String(headers['x-driver'] ?? ''), cookie: headers.cookie ?? '' }, ...body });
+            void answerTo(asked).then(async (answer) => {
+              response.writeHead(answer.status, { 'Content-Type': 'application/json', ...(answer.headers.has('set-cookie') && { 'Set-Cookie': answer.headers.get('set-cookie') ?? '' }) }).end(await answer.text());
             });
           });
         });

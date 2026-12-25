@@ -12,6 +12,7 @@ from pathlib import Path
 sys.path.insert(0, os.path.dirname(__file__))
 import bpy
 import bmesh
+import numpy as np
 from common import args, bake, colour_copies, join, points
 from mathutils import Matrix
 from person import armature, atlas, bind, read_person, turn_bones
@@ -29,6 +30,31 @@ WORK = {
     "work_1": {**both("upper_arm", 0.2, -0.45, -0.9), **both("forearm", -0.35, -1, 0.25), **both("hand", -0.3, -1, 0.1), "chest": (0, -0.2, 1), "head": (0, -0.5, 1)},
     "work_2": {"upper_arm_R": (-0.35, -1, -0.15), "forearm_R": (-0.2, -1, 0.1), "hand_R": (-0.1, -1, 0), "head": (-0.25, -0.15, 1), "upper_arm_L": (0.5, 0.3, -1), "forearm_L": (-0.7, -0.4, -0.5)},
 }
+
+
+# Outlines of a real-looking badge on one shirt, in pixels of its 1024 px texture, from the top left.
+BADGE = (
+    ((331, 139), (342, 138), (354, 156), (394, 189), (389, 261), (332, 274), (298, 304), (273, 291), (276, 275), (284, 268), (276, 233), (280, 205), (283, 174), (297, 174), (322, 150)),
+    ((845, 391), (908, 394), (921, 392), (926, 383), (946, 380), (946, 392), (924, 402), (893, 428), (847, 396)),
+    ((100, 615), (122, 615), (143, 626), (177, 631), (192, 665), (180, 677), (142, 653), (120, 643)),
+)
+
+
+def without_badge(image):
+    """Paints the badge over with the colour of the shirt."""
+    width, height = image.size
+    pixels = np.empty(width * height * 4, np.float32)
+    image.pixels.foreach_get(pixels)
+    pixels = pixels.reshape(height, width, 4)
+    x, y = np.meshgrid(np.arange(width) * 1024 / width, (height - 1 - np.arange(height)) * 1024 / height)
+    for outline in BADGE:
+        inside = np.zeros((height, width), bool)
+        for (ax, ay), (bx, by) in zip(outline, outline[1:] + outline[:1]):
+            if ay != by:
+                inside ^= ((ay > y) != (by > y)) & (x < (bx - ax) * (y - ay) / (by - ay) + ax)
+        pixels[inside, :3] = (0.262, 0.212, 0.196)
+    image.pixels.foreach_set(pixels.ravel())
+    image.pack()
 
 
 def fetch(folder, name):
@@ -100,7 +126,9 @@ def main():
         people.append(without_sign(still(o, f"cheer_{i}")))
 
     bpy.context.scene.frame_set(20)
-    for o in fetch(folder, "background_people_for_blender_promo__animated"):
+    promo = fetch(folder, "background_people_for_blender_promo__animated")
+    without_badge(next(i for i in bpy.data.images if i.name.startswith("Man_talking") and "normal" not in i.name))
+    for o in promo:
         if o.type != "MESH" or not o.data.materials:
             continue
         name = {"Man_cheering": "cheer_8", "Man_talking": "watch_0", "woman1": "watch_1", "Grandma": "watch_2"}.get(o.data.materials[0].name.split(".")[0])

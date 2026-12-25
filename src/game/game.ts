@@ -81,7 +81,6 @@ export class Game {
   /** The run that can be watched again. */
   private lastRun: { readonly tape: Tape; readonly plan: RunPlan; readonly phase: 'finished' | 'retired' } | null = null;
   private director: Director | null = null;
-  private photoDue = false;
   /** Free camera of the replay: angles around the car and distance. */
   private readonly orbit = { yaw: 2.6, pitch: 0.18, distance: 6.5 };
   private building = false;
@@ -259,11 +258,6 @@ export class Game {
   /** Back to the results. */
   leaveReplay(): void {
     if (get().phase === 'replay') set({ phase: this.lastRun?.phase ?? 'finished', replay: null });
-  }
-
-  /** Saves the next picture without the interface. */
-  takePhoto(): void {
-    this.photoDue = true;
   }
 
   private replayCamera(session: Session, elapsed: number): void {
@@ -735,10 +729,6 @@ export class Game {
       },
       session.weather.moving,
     );
-    if (this.photoDue) {
-      this.photoDue = false;
-      this.view.savePhoto(`RETRY ${session.stage.spec.name}.png`);
-    }
     if (!replay) this.updateHud(session, elapsed);
   }
 

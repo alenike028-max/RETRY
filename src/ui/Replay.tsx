@@ -38,7 +38,6 @@ export function Replay() {
           ))}
         </div>
         <div className="options">
-          <button type="button" onClick={() => game?.takePhoto()}>{text.savePhoto}</button>
           <button type="button" onClick={() => setHidden(true)}>{text.hideControls}</button>
           <button type="button" onClick={() => game?.leaveReplay()}>
             <kbd>Esc</kbd> {text.results}

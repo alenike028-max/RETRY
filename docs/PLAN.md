@@ -55,7 +55,7 @@ Done:
 - Challenge of the day: same stage, weather, standard car, and hazards for everybody, with its own leaderboard for a week.
 - Credits for driving, spent on upgrades. Players from before credits keep the upgrades they had fitted.
 - Three championships against seven computed rivals. Damage lasts until the service park, where time is limited.
-- Replay with trackside, helicopter, drone, on-board, and free cameras, slow motion, and photos. Stages only, and only the run just driven.
+- Replay with trackside, helicopter, drone, on-board, and free cameras, and slow motion. No photo mode and no phone version: the user does not want them. Stages only, and only the run just driven.
 - Christmas lights and hat on the start line from 8 December to 6 January.
 
 The online leaderboard keeps each driver's best time for every stage, weather, and driving mode. The server checks that a time is possible, but it cannot prove that a run was really driven.

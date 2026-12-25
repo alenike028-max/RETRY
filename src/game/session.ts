@@ -1,6 +1,7 @@
 import type RAPIER_NS from '@dimforge/rapier3d-compat';
 import { Vector3 } from 'three';
-import { Damage, type DamageEvent, ImpactTracker, type PartId } from '../physics/damage';
+import { Damage, type DamageEvent, type DamageState, type Impact, ImpactTracker, PART_IDS, type PartId } from '../physics/damage';
+import { CAR } from '../physics/config';
 import type { SurfaceId } from '../physics/surfaces';
 import { type DriveInput, Vehicle } from '../physics/vehicle';
 import type { CarModel, LoosePiece } from '../render/carModel';
@@ -16,13 +17,22 @@ import { type CarSetup, tuneFor } from './cars';
 import { Countdown } from './countdown';
 import { Course, type CourseEvent } from './course';
 import { Debris } from './debris';
+import { GhostRecorder } from './ghost';
 import { PaceCaller } from './paceCaller';
 import { PoseBuffer } from './poseBuffer';
+import { Tape } from './tape';
 import { type Herd, Wildlife } from './wildlife';
 
 export interface SessionEvents {
   crash(strength: number): void;
   damage(events: readonly DamageEvent[]): void;
+}
+
+export interface SessionOptions {
+  /** What was already broken at the start. */
+  readonly damage?: DamageState | undefined;
+  /** Shows this run again instead of simulating a new one. */
+  readonly replay?: Tape | undefined;
 }
 
 const HOLD: DriveInput = { steer: 0, throttle: 0, brake: 0, handbrake: 1 };
@@ -53,6 +63,12 @@ export class Session {
   private nextWeather = 45 + Math.random() * 40;
   private gust = 0;
   private strainIn = 0;
+  /** What this run looked like, for the replay and the ghost. */
+  readonly tape = new Tape();
+  readonly ghost = new GhostRecorder();
+  /** Seconds spent driving, without penalties. */
+  driven = 0;
+  private readonly replay: Tape | undefined;
 
   constructor(
     readonly stage: Stage,
@@ -62,9 +78,11 @@ export class Session {
     private readonly view: SceneRenderer,
     private readonly events: SessionEvents,
     herd: Herd,
+    { damage, replay }: SessionOptions = {},
   ) {
+    this.replay = replay;
     this.weather = new WeatherBlend(weather);
-    this.damage = new Damage();
+    this.damage = new Damage(1, damage);
     this.pace = new PaceCaller(stage.route.notes);
     this.index = stage.start;
     this.course = new Course(stage);
@@ -85,6 +103,7 @@ export class Session {
     this.place(stage.startPose());
     // Let the suspension settle before anyone looks.
     for (let i = 0; i < 240; i++) this.simulate(PHYSICS_DT, HOLD, false);
+    if (damage) this.showOldDamage();
   }
 
   get distance(): number {
@@ -113,9 +132,49 @@ export class Session {
   step(input: DriveInput, live: boolean): void {
     if (live) {
       this.time += PHYSICS_DT;
+      this.driven += PHYSICS_DT;
       this.wildlife.step(PHYSICS_DT, this.index);
     }
     this.simulate(PHYSICS_DT, input, live);
+    if (!live || this.stage.spec.endless) return;
+    const { body } = this.vehicle;
+    this.tape.record(this.driven, this.time, this.vehicle, input);
+    this.ghost.add(this.time, body.translation(), body.rotation());
+  }
+
+  /** One physics step of a replay. Returns the pedals and steering of that moment, or null at the end. */
+  stepReplay(): DriveInput | null {
+    const { replay, vehicle, world } = this;
+    if (!replay || this.driven >= replay.length) return null;
+    const before = this.driven;
+    this.driven += PHYSICS_DT;
+    const f = replay.at(this.driven);
+    this.time = f.raceTime;
+    const { body, wheels } = vehicle;
+    const jumped = f.position.distanceTo(this.pose.position) > 8;
+    body.setTranslation(f.position, true);
+    body.setRotation(f.rotation, true);
+    body.setLinvel(f.velocity, true);
+    body.setAngvel({ x: 0, y: 0, z: 0 }, true);
+    vehicle.speed = f.speed;
+    vehicle.drivetrain.gear = f.gear;
+    vehicle.drivetrain.rpm = f.rpm;
+    wheels.forEach((wheel, i) => {
+      const seen = f.wheels[i];
+      const place = CAR.wheels[i];
+      if (!seen || !place) return;
+      Object.assign(wheel, seen);
+      wheel.contact.set(place.x, CAR.suspension.mountY - seen.length - CAR.wheelRadius, place.z).applyQuaternion(f.rotation).add(f.position);
+    });
+    this.wildlife.step(PHYSICS_DT, this.index);
+    world.step();
+    if (jumped) {
+      this.pose.reset(f.position, f.rotation);
+      this.view.teleported();
+    } else this.pose.push(f.position, f.rotation);
+    for (const impact of replay.hits(before, this.driven)) this.strike(impact);
+    this.view.recordMarks(vehicle, this.target);
+    return f.drive;
   }
 
   /** Per-frame work that does not need the physics rate. */
@@ -170,15 +229,34 @@ export class Session {
     const { push, point } = vehicle.measureCollision(world, before, dt);
     const impact = live ? this.tracker.add(push, point, dt) : null;
     if (impact) {
-      const strength = Math.hypot(impact.dv.x, impact.dv.y * 0.35, impact.dv.z);
-      if (strength > 1.2) this.events.crash(strength);
-      const events = this.damage.apply(impact);
-      this.car.dent(new Vector3().copy(impact.point), new Vector3().copy(impact.dv));
-      this.react(events);
+      this.tape.hit(this.driven, impact);
+      this.strike(impact);
     }
     const { body } = vehicle;
     this.pose.push(body.translation(), body.rotation());
     this.view.recordMarks(vehicle, this.target);
+  }
+
+  private strike(impact: Impact): void {
+    const strength = Math.hypot(impact.dv.x, impact.dv.y * 0.35, impact.dv.z);
+    if (strength > 1.2) this.events.crash(strength);
+    const events = this.damage.apply(impact);
+    this.car.dent(new Vector3().copy(impact.point), new Vector3().copy(impact.dv));
+    this.react(events);
+  }
+
+  /** Bends and removes what earlier stages broke, without a sound. */
+  private showOldDamage(): void {
+    const { panels, parts } = this.damage;
+    const hits: readonly (readonly [level: number, x: number, z: number])[] = [
+      [panels.front, 0.35, 1.9], [panels.rear, -0.3, -1.9], [panels.left, 0.86, 0.3], [panels.right, -0.86, 0.3],
+    ];
+    for (const [level, x, z] of hits) {
+      if (level > 0.08) this.car.dent(new Vector3(x, 0.1, z), new Vector3(-x, 0, Math.abs(z) > 1 ? -z : 0).setLength(3 + level * 9));
+    }
+    for (const id of PART_IDS) if (parts[id].state === 'off') this.car.release(id);
+    if (Math.max(panels.front, panels.left, panels.right) > 0.65) this.car.crackGlass();
+    this.react([]);
   }
 
   private react(events: readonly DamageEvent[]): void {
@@ -210,7 +288,7 @@ export class Session {
     const { x, z } = this.vehicle.body.translation();
     const near = this.stage.road(x, z);
     // Ignore the other leg of a hairpin when the car cuts across.
-    if (near.distance < 30 && Math.abs(near.index - this.index) < 120) this.index = near.index;
+    if (near.distance < 30 && (this.replay || Math.abs(near.index - this.index) < 120)) this.index = near.index;
   }
 
   /** The open world drifts from one weather to the next. */

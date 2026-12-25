@@ -43,10 +43,22 @@ function Progress() {
       </p>
       {Number.isFinite(length) && <progress max={length} value={Math.min(metres, length)} aria-label={text.distance} />}
       <NextGate />
+      <GhostName />
       <p className="quiet">
         {text.surfaces[surface]}, {text.weather[weather].toLowerCase()}
       </p>
     </div>
+  );
+}
+
+function GhostName() {
+  const text = useText();
+  const name = useGameStore((s) => s.ghostOf);
+  if (name === null) return null;
+  return (
+    <p className="ghost-name">
+      {text.ghost}: {name || text.ghosts.own.toLowerCase()}
+    </p>
   );
 }
 

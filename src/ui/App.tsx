@@ -1,4 +1,5 @@
 import { useEffect } from 'react';
+import { FREE } from '../game/event';
 import type { Game } from '../game/game';
 import { useGameStore } from '../state/store';
 import { OPEN_WORLD, STAGES } from '../world/stages';
@@ -7,6 +8,7 @@ import { formatGap, formatTime } from './format';
 import { Garage } from './Garage';
 import { Hud } from './Hud';
 import { RunRanking } from './Leaderboard';
+import { Replay } from './Replay';
 import { Settings, SettingsButton } from './Settings';
 import { StageMap } from './StageMap';
 
@@ -14,7 +16,7 @@ import { StageMap } from './StageMap';
 export function App({ game }: { game: Game | null }) {
   const language = useGameStore((s) => s.profile.language);
   const panel = useGameStore((s) => s.panel);
-  const ready = useGameStore((s) => !['loading', 'error', 'intro'].includes(s.phase));
+  const ready = useGameStore((s) => !['loading', 'error', 'intro', 'replay'].includes(s.phase));
   const driving = useGameStore((s) => s.phase === 'running' || s.phase === 'countdown');
   useEffect(() => {
     document.documentElement.lang = language;
@@ -57,6 +59,8 @@ function Screen() {
     case 'finished':
     case 'retired':
       return <Results />;
+    case 'replay':
+      return <Replay />;
     default:
       return <Hud />;
   }
@@ -98,8 +102,11 @@ function Title() {
       {!intro && (
         <>
           <nav className="title-actions">
-            <button type="button" className="primary" onClick={() => void game?.play()}>
+            <button type="button" className="primary" onClick={() => void game?.play(FREE)}>
               {text.play}
+            </button>
+            <button type="button" onClick={() => game?.openGarage('career')}>
+              {text.career}
             </button>
             <button type="button" onClick={() => game?.openGarage('cars')}>
               {text.gameMode}
@@ -122,6 +129,7 @@ function Title() {
 function Pause() {
   const text = useText();
   const game = useGame();
+  const free = useGameStore((s) => s.event.kind === 'free');
   return (
     <main className="veil">
       <nav className="pause" aria-label={text.paused}>
@@ -132,9 +140,15 @@ function Pause() {
         <button type="button" onClick={() => void game?.play()}>
           {text.restart}
         </button>
-        <button type="button" onClick={() => game?.openGarage('stages')}>
-          {text.gameMode}
-        </button>
+        {free ? (
+          <button type="button" onClick={() => game?.openGarage('stages')}>
+            {text.gameMode}
+          </button>
+        ) : (
+          <button type="button" onClick={() => void game?.leaveRun()}>
+            {text.leaveRun}
+          </button>
+        )}
         <button type="button" onClick={() => game?.openPanel('music')}>
           {text.music}
         </button>
@@ -152,7 +166,8 @@ function Pause() {
 function Results() {
   const text = useText();
   const game = useGame();
-  const { phase, time, distance, record, splits, finished } = useGameStore();
+  const { phase, time, distance, record, splits, finished, payout, canReplay, event } = useGameStore();
+  const inCup = event.kind === 'cup';
   return (
     <main className="veil results">
       <section className="pause">
@@ -183,12 +198,29 @@ function Results() {
           </table>
         )}
         {record && <p className="record">{text.record}</p>}
+        {payout && payout.credits > 0 && (
+          <p>
+            +{payout.credits} {text.creditsUnit}
+          </p>
+        )}
+        {payout?.place && (
+          <p className="record">
+            {text.finalPlace}: {payout.place}°, +{payout.prize} {text.creditsUnit}
+          </p>
+        )}
         <button type="button" className="primary" autoFocus onClick={() => void game?.play()}>
-          {text.again}
+          {inCup ? text.toService : text.again}
         </button>
-        <button type="button" onClick={() => game?.openGarage('stages')}>
-          {text.gameMode}
-        </button>
+        {canReplay && (
+          <button type="button" onClick={() => void game?.watchReplay()}>
+            {text.watchReplay}
+          </button>
+        )}
+        {!inCup && (
+          <button type="button" onClick={() => game?.openGarage(event.kind === 'daily' ? 'career' : 'stages')}>
+            {event.kind === 'daily' ? text.career : text.gameMode}
+          </button>
+        )}
         <button type="button" onClick={() => void game?.leaveRun()}>
           {text.menu}
         </button>

@@ -1,6 +1,8 @@
 import type { CSSProperties } from 'react';
 import { carById, CARS, MAX_LEVEL, PAINTS, RIM_COLORS, RIM_STYLES, statsFor, UPGRADES } from '../game/cars';
 import { bestKey } from '../game/bestKey';
+import { priceOf } from '../game/economy';
+import { FREE } from '../game/event';
 import type { WeatherChoice } from '../state/profile';
 import { useGameStore } from '../state/store';
 import { OPEN_WORLD, STAGES, type StageSpec } from '../world/stages';
@@ -8,6 +10,7 @@ import { WEATHER_IDS } from '../world/weather';
 import { useGame, useText } from './context';
 import { formatTime } from './format';
 import { StageRanking } from './Leaderboard';
+import { Career } from './Career';
 import { Choice } from './Settings';
 import { StageMap, useStageShape } from './StageMap';
 
@@ -17,6 +20,7 @@ export function Garage() {
   const text = useText();
   const game = useGame();
   const tab = useGameStore((s) => s.tab);
+  const credits = useGameStore((s) => s.profile.credits);
   return (
     <main className={`garage ${tab}`}>
       <header>
@@ -24,19 +28,24 @@ export function Garage() {
           <kbd>Esc</kbd> {text.back}
         </button>
         <div role="tablist" className="tabs">
-          {(['cars', 'stages'] as const).map((id) => (
+          {(['cars', 'stages', 'career'] as const).map((id) => (
             <button key={id} type="button" role="tab" aria-selected={tab === id} onClick={() => game?.openGarage(id)}>
               {text[id]}
             </button>
           ))}
         </div>
+        <p className="wallet">
+          {credits.toLocaleString()} {text.creditsUnit}
+        </p>
       </header>
-      {tab === 'cars' ? <Cars /> : <Stages />}
+      {tab === 'cars' ? <Cars /> : tab === 'stages' ? <Stages /> : <Career />}
       <footer>
         {tab === 'cars' && <Picker />}
-        <button type="button" className="primary play" onClick={() => void game?.play()}>
-          {text.play}
-        </button>
+        {tab !== 'career' && (
+          <button type="button" className="primary play" onClick={() => void game?.play(FREE)}>
+            {text.play}
+          </button>
+        )}
       </footer>
     </main>
   );
@@ -47,6 +56,8 @@ function Cars() {
   const game = useGame();
   const id = useGameStore((s) => s.profile.car);
   const setup = useGameStore((s) => s.profile.setups[s.profile.car]);
+  const owned = useGameStore((s) => s.profile.owned[s.profile.car]);
+  const credits = useGameStore((s) => s.profile.credits);
   const missing = useGameStore((s) => s.missing.includes(s.profile.car));
   const car = carById(id);
   const stats = statsFor(car, setup);
@@ -74,21 +85,27 @@ function Cars() {
         <ul className="upgrades">
           {UPGRADES.map((u) => (
             <li key={u}>
-              <span>{text.upgrade[u]}</span>
+              <span>
+                {text.upgrade[u]}
+                {owned[u] < MAX_LEVEL && <small> {priceOf(u, owned[u] + 1)}</small>}
+              </span>
               {Array.from({ length: MAX_LEVEL }, (_, i) => i + 1).map((level) => (
                 <button
                   key={level}
                   type="button"
-                  className={setup.levels[u] >= level ? 'on' : ''}
-                  aria-label={`${text.upgrade[u]}, ${text.level} ${level}`}
+                  className={setup.levels[u] >= level ? 'on' : level <= owned[u] ? 'owned' : level === owned[u] + 1 && credits >= priceOf(u, level) ? 'offer' : ''}
+                  aria-label={`${text.upgrade[u]}, ${text.level} ${level}${level > owned[u] ? `, ${priceOf(u, level)} ${text.creditsUnit}` : ''}`}
+                  title={level > owned[u] ? `${text.buy}: ${priceOf(u, level)} ${text.creditsUnit}` : undefined}
                   aria-pressed={setup.levels[u] >= level}
+                  disabled={level > owned[u] + 1 || (level > owned[u] && credits < priceOf(u, level))}
                   // Clicking the current level takes it off again.
-                  onClick={() => game?.changeSetup({ levels: { ...setup.levels, [u]: setup.levels[u] === level ? level - 1 : level } })}
+                  onClick={() => (level > owned[u] ? game?.buy(u) : game?.changeSetup({ levels: { ...setup.levels, [u]: setup.levels[u] === level ? level - 1 : level } }))}
                 />
               ))}
             </li>
           ))}
         </ul>
+        <p className="quiet small">{text.upgradeNote}</p>
         <h2>{text.paint}</h2>
         <div className="swatches">
           <button type="button" className="livery" aria-pressed={setup.paint === null} onClick={() => game?.changeSetup({ paint: null })}>
@@ -198,6 +215,14 @@ function Stages() {
           options={[['auto', text.automatic], ['manual', text.manual]]}
           onChange={(v) => game?.changeSettings({ automatic: v === 'auto' })}
         />
+        {!open && (
+          <Choice
+            label={text.ghost}
+            value={profile.ghost}
+            options={[['own', text.ghosts.own], ['leader', text.ghosts.leader], ['off', text.ghosts.off]]}
+            onChange={(ghost) => game?.changeSettings({ ghost })}
+          />
+        )}
       </section>
       {!open && profile.weather !== 'random' && <StageRanking stage={stage.id} weather={profile.weather} mode={profile.mode} />}
     </div>

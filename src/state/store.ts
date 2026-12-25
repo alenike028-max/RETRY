@@ -1,4 +1,6 @@
 import { create } from 'zustand';
+import type { ShotKind } from '../game/director';
+import { FREE, type GameEvent } from '../game/event';
 import type { FinishedRun } from '../online/leaderboard';
 import type { PartDamage, PartId } from '../physics/damage';
 import type { SurfaceId } from '../physics/surfaces';
@@ -6,9 +8,26 @@ import type { NoteKind, PaceNote } from '../world/route';
 import type { WeatherId } from '../world/weather';
 import { loadProfile, type Profile, saveProfile } from './profile';
 
-export type Phase = 'loading' | 'intro' | 'menu' | 'garage' | 'countdown' | 'running' | 'paused' | 'finished' | 'retired' | 'error';
+export type Phase = 'loading' | 'intro' | 'menu' | 'garage' | 'countdown' | 'running' | 'paused' | 'finished' | 'retired' | 'replay' | 'error';
 export type Panel = 'controls' | 'graphics' | 'music' | 'credits' | null;
-export type GarageTab = 'cars' | 'stages';
+export type GarageTab = 'cars' | 'stages' | 'career';
+export type ReplayCamera = 'auto' | ShotKind | 'free';
+
+export interface ReplayState {
+  readonly time: number;
+  readonly length: number;
+  readonly camera: ReplayCamera;
+  /** 0 stops the picture. */
+  readonly rate: number;
+}
+
+/** What a run earned. */
+export interface Payout {
+  readonly credits: number;
+  /** Prize for a cup that has just ended, and the place reached. */
+  readonly prize: number;
+  readonly place: number | null;
+}
 
 export interface CarHealth {
   readonly front: number;
@@ -80,6 +99,13 @@ export interface GameState {
   record: boolean;
   /** The run that just reached the finish, for the leaderboard. Null in the open world. */
   finished: FinishedRun | null;
+  event: GameEvent;
+  /** Whose ghost is on the road: a name, an empty text for the player's own, or null for none. */
+  ghostOf: string | null;
+  payout: Payout | null;
+  /** The run just driven can be watched. */
+  canReplay: boolean;
+  replay: ReplayState | null;
   /** Cars whose 3D model is not installed. */
   missing: readonly string[];
 }
@@ -120,6 +146,11 @@ export const useGameStore = create<GameState>(() => ({
   notice: null,
   record: false,
   finished: null,
+  event: FREE,
+  ghostOf: null,
+  payout: null,
+  canReplay: false,
+  replay: null,
   missing: [],
 }));
 

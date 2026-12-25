@@ -9,28 +9,37 @@ import { MusicPlayer } from '../music/player';
 import type { DamageEvent } from '../physics/damage';
 import { SURFACES } from '../physics/surfaces';
 import type { DriveInput } from '../physics/vehicle';
+import { fetchLeader } from '../online/leaderboard';
 import { loadModel } from '../render/assets';
 import { CameraRig } from '../render/cameraRig';
 import { CarModel } from '../render/carModel';
+import { createHat, createLights } from '../render/festive';
+import { GhostCar } from '../render/ghostCar';
 import { LEG_LENGTH } from '../render/crew';
 import { LENS } from '../render/lens';
 import { Marshal } from '../render/marshal';
 import { Gantry } from '../render/props';
 import { SceneRenderer } from '../render/sceneRenderer';
 import type { Profile } from '../state/profile';
-import { type GarageTab, type Notice, type Panel, updateProfile, useGameStore } from '../state/store';
+import { type GarageTab, type Notice, type Panel, type ReplayCamera, updateProfile, useGameStore } from '../state/store';
 import { noteText } from '../ui/notes';
 import { openingScene } from '../world/opening';
 import { initPhysics, PHYSICS_DT } from '../world/physicsWorld';
 import { Stage } from '../world/stage';
 import { CROSSING } from '../world/fauna';
-import { OPEN_WORLD, STAGES, weatherOn } from '../world/stages';
-import { WEATHER_IDS } from '../world/weather';
-import { bestKey } from './bestKey';
-import { carById, type CarId, type CarSetup } from './cars';
+import { isFestive } from '../world/festive';
+import { OPEN_WORLD, STAGES } from '../world/stages';
+import { carById, type CarId, type CarSetup, type UpgradeId } from './cars';
+import { cupById, finishStage, isOver, type JobId, newCup, prizeOf, repair, standings, startStage } from './cup';
+import { Director } from './director';
+import { buyUpgrade, fitted, rewardFor } from './economy';
+import { FREE, type GameEvent, planRun, type RunPlan } from './event';
 import { FixedStepper } from './fixedStepper';
+import { decodeGhost, encodeGhost, GhostTrack } from './ghost';
+import { loadGhost, saveGhost } from './ghostStorage';
 import { drawMap, healthOf } from './readout';
 import { Session } from './session';
+import type { Tape } from './tape';
 
 const HUD_INTERVAL = 1 / 30;
 /** Seconds on the roof or side before the car is put back on the road. */
@@ -66,6 +75,15 @@ export class Game {
   private garageCar: CarModel | null = null;
   private garageFor = '';
   private stale = false;
+  private event: GameEvent = FREE;
+  private plan: RunPlan | null = null;
+  private ghost: GhostCar | null = null;
+  /** The run that can be watched again. */
+  private lastRun: { readonly tape: Tape; readonly plan: RunPlan; readonly phase: 'finished' | 'retired' } | null = null;
+  private director: Director | null = null;
+  private photoDue = false;
+  /** Free camera of the replay: angles around the car and distance. */
+  private readonly orbit = { yaw: 2.6, pitch: 0.18, distance: 6.5 };
   private building = false;
   private drive: DriveInput = IDLE;
   private lastTime = 0;
@@ -99,8 +117,17 @@ export class Game {
     });
     for (const type of ['pointerdown', 'keydown'] as const) window.addEventListener(type, () => this.audio.unlock());
     window.addEventListener('pointermove', (e) => {
-      if (e.buttons === 1 && get().phase === 'garage' && !(e.target instanceof HTMLInputElement)) this.dragged += e.movementX * 0.008;
+      if (e.buttons !== 1 || e.target instanceof HTMLInputElement) return;
+      const { phase } = get();
+      if (phase === 'garage') this.dragged += e.movementX * 0.008;
+      if (phase === 'replay') {
+        this.orbit.yaw -= e.movementX * 0.006;
+        this.orbit.pitch = Math.min(1.35, Math.max(-0.05, this.orbit.pitch + e.movementY * 0.004));
+      }
     });
+    window.addEventListener('wheel', (e) => {
+      if (get().phase === 'replay') this.orbit.distance = Math.min(30, Math.max(2.6, this.orbit.distance * Math.exp(e.deltaY * 0.001)));
+    }, { passive: true });
   }
 
   static async start(container: HTMLElement): Promise<Game> {
@@ -117,6 +144,7 @@ export class Game {
     set({ backend });
     game.applyProfile(profile);
     game.marshal = new Marshal(await loadModel('marshal.glb'));
+    if (isFestive(new Date())) game.decorate();
     view.add(game.marshal.root);
     view.add(game.startGate.root);
     view.add(game.finishGate.root);
@@ -132,13 +160,17 @@ export class Game {
   // --- Commands from the interface ---
 
   /** Starts a run from the start line, or resumes nothing: always a fresh countdown. */
-  async play(): Promise<void> {
+  async play(event: GameEvent = this.event): Promise<void> {
     if (this.building) return;
     this.audio.unlock();
-    if (this.stale || get().phase !== 'menu') await this.build();
+    if (event !== this.event) this.stale = true;
+    this.event = event;
+    if (event.kind === 'cup' && !this.enterStage()) return;
+    if (this.stale || event.kind === 'cup' || get().phase !== 'menu') await this.build();
     this.view.setQuality(get().profile.quality);
-    this.runMode = get().profile.mode;
-    set({ phase: 'countdown', panel: null, inRun: true, count: null, time: 0, record: false, notice: null, splits: [], split: null });
+    this.runMode = this.plan?.mode ?? get().profile.mode;
+    this.callGhost();
+    set({ phase: 'countdown', panel: null, inRun: true, count: null, time: 0, record: false, notice: null, splits: [], split: null, event, payout: null, canReplay: false });
     if (this.session) this.rig.snap(this.session.target);
   }
 
@@ -148,6 +180,148 @@ export class Game {
     void this.showGarageCar();
   }
 
+  startCup(id: string): void {
+    updateProfile({ cup: newCup(id, get().profile.car, 1 + Math.floor(Math.random() * 1e6)) });
+  }
+
+  leaveCup(): void {
+    updateProfile({ cup: null });
+    if (this.event.kind === 'cup') this.event = FREE;
+  }
+
+  /** Mends the chosen parts and sends the car to the next stage. */
+  service(jobs: readonly JobId[]): void {
+    const { cup } = get().profile;
+    if (cup && !cup.serviced) updateProfile({ cup: repair(cup, jobs) });
+  }
+
+  buy(upgrade: UpgradeId): void {
+    const { profile } = get();
+    const after = buyUpgrade(profile, profile.car, upgrade);
+    if (!after) return;
+    updateProfile(after);
+    this.stale = true;
+  }
+
+  /** Counts a start of the next cup stage. False when there is nothing left to drive. */
+  private enterStage(): boolean {
+    const { cup } = get().profile;
+    if (!cup || isOver(cup) || !cup.serviced) {
+      this.showCareer();
+      return false;
+    }
+    const after = startStage(cup);
+    updateProfile({ cup: after });
+    if (after.next === cup.next) return true;
+    // No retries left: the stage counts as a retirement.
+    if (isOver(after)) this.closeCup();
+    this.showCareer();
+    return false;
+  }
+
+  private showCareer(): void {
+    set({ inRun: false });
+    this.stale = true;
+    this.event = FREE;
+    this.openGarage('career');
+  }
+
+  /** Pays the prize of a cup that has ended. */
+  private closeCup(): { prize: number; place: number } | null {
+    const { cup, credits, trophies } = get().profile;
+    const rules = cup && cupById(cup.id);
+    if (!cup || !rules) return null;
+    const place = standings(cup).findIndex((r) => r.me) + 1;
+    const prize = prizeOf(rules, place);
+    updateProfile({ credits: credits + prize, trophies: { ...trophies, [cup.id]: Math.min(place, trophies[cup.id] ?? Infinity) } });
+    return { prize, place };
+  }
+
+  // --- Replay ---
+
+  async watchReplay(): Promise<void> {
+    const { lastRun } = this;
+    if (!lastRun || this.building) return;
+    this.audio.unlock();
+    await this.build(lastRun);
+    const { session } = this;
+    if (!session) return;
+    this.director = new Director(session.stage);
+    this.startGate.signal(0, true);
+    set({ phase: 'replay', panel: null, replay: { time: 0, length: lastRun.tape.length, camera: 'auto', rate: 1 } });
+  }
+
+  setReplay(change: { camera?: ReplayCamera; rate?: number }): void {
+    const { replay } = get();
+    if (replay) set({ replay: { ...replay, ...change } });
+  }
+
+  /** Back to the results. */
+  leaveReplay(): void {
+    if (get().phase === 'replay') set({ phase: this.lastRun?.phase ?? 'finished', replay: null });
+  }
+
+  /** Saves the next picture without the interface. */
+  takePhoto(): void {
+    this.photoDue = true;
+  }
+
+  private replayCamera(session: Session, elapsed: number): void {
+    const { director, rig } = this;
+    const { replay } = get();
+    if (!director || !replay) return;
+    const { target } = session;
+    const kind = replay.camera === 'auto' ? director.shotAt(session.index).kind : replay.camera;
+    if (kind === 'onboard') {
+      if (rig.view !== 'hood') {
+        rig.view = 'hood';
+        rig.snap(target);
+      }
+      rig.update(elapsed, target);
+      return;
+    }
+    rig.view = 'chase';
+    if (kind === 'free') {
+      const { yaw, pitch, distance } = this.orbit;
+      this.look.copy(target.position).setY(target.position.y + 0.25);
+      this.eye.set(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch)).multiplyScalar(distance).add(this.look);
+      this.eye.y = Math.max(this.eye.y, session.stage.heightAt(this.eye.x, this.eye.z) + 0.25);
+      rig.frame(this.eye, this.look, 40);
+      return;
+    }
+    const { position, at, fov } = director.view(kind, session.index, target, this.clock);
+    rig.frame(position, at, fov);
+  }
+
+  /** Puts a recorded run on the road: the player's own best, or the fastest one online. */
+  private callGhost(): void {
+    this.dismissGhost();
+    const { plan, session } = this;
+    const { ghost } = get().profile;
+    if (!plan || !session || plan.spec.endless || ghost === 'off') return;
+    void (async () => {
+      const daily = plan.event.kind === 'daily' ? plan.event.date : undefined;
+      const leader = ghost === 'leader' ? await fetchLeader({ stage: plan.spec.id, weather: plan.weather, mode: this.runMode, daily }) : null;
+      const sent = leader ? decodeGhost(leader.data) : null;
+      const own = sent ? null : await loadGhost(plan.key);
+      const frames = sent ?? own?.frames;
+      if (!frames) return;
+      const spec = carById((sent ? leader?.car : own?.car) as CarId);
+      const model = spec.model ? await loadModel(spec.model.replace('.glb', '_parked.glb')) : null;
+      // The run may have ended while this was loading.
+      if (this.session !== session || this.ghost) return;
+      this.ghost = new GhostCar(model, new GhostTrack(frames));
+      this.view.add(this.ghost.root);
+      set({ ghostOf: sent ? (leader?.name ?? '') : '' });
+    })();
+  }
+
+  private dismissGhost(): void {
+    if (this.ghost) this.view.remove(this.ghost.root);
+    this.ghost = null;
+    set({ ghostOf: null });
+  }
+
   /** Back to wherever the garage was opened from. */
   closeGarage(): void {
     if (get().inRun) {
@@ -155,12 +329,14 @@ export class Game {
       else set({ phase: 'paused' });
       return;
     }
+    this.event = FREE;
     if (this.stale) void this.build().then(() => set({ phase: 'menu' }));
     else set({ phase: 'menu' });
   }
 
   async leaveRun(): Promise<void> {
     set({ inRun: false, panel: null });
+    this.event = FREE;
     await this.build();
     set({ phase: 'menu' });
   }
@@ -183,7 +359,7 @@ export class Game {
 
   changeSetup(change: Partial<CarSetup>): void {
     const { profile } = get();
-    const setup = { ...profile.setups[profile.car], ...change };
+    const setup = fitted({ ...profile.setups[profile.car], ...change }, profile.owned[profile.car]);
     updateProfile({ setups: { ...profile.setups, [profile.car]: setup } });
     this.garageCar?.apply(setup);
     this.stale = true;
@@ -195,7 +371,7 @@ export class Game {
     if (stage === profile.stage && weather === profile.weather) return;
     updateProfile({ stage, weather });
     this.stale = true;
-    if (inRun) void this.play();
+    if (inRun) void this.play(FREE);
   }
 
   changeSettings(change: Partial<Profile>): void {
@@ -234,13 +410,15 @@ export class Game {
       else if (phase === 'running' || phase === 'countdown') this.pause();
       else if (phase === 'paused') this.resume();
       else if (phase === 'garage') this.closeGarage();
+      else if (phase === 'replay') this.leaveReplay();
       else if (phase === 'finished' || phase === 'retired') void this.leaveRun();
       return;
     }
     if (action === 'confirm') {
       if (panel) return;
       if (phase === 'paused') this.resume();
-      else if (phase === 'menu' || phase === 'finished' || phase === 'retired') void this.play();
+      else if (phase === 'menu') void this.play(FREE);
+      else if (phase === 'finished' || phase === 'retired') void this.play();
       return;
     }
     if (phase !== 'running' && phase !== 'countdown') return;
@@ -253,6 +431,7 @@ export class Game {
         updateProfile({ view: this.rig.view });
         break;
       case 'mode':
+        if (this.plan?.mode) break;
         this.changeSettings({ mode: profile.mode === 'arcade' ? 'simcade' : 'arcade' });
         break;
       case 'gearbox':
@@ -292,32 +471,34 @@ export class Game {
     this.voice.volume = Math.min(1, p.volume * 1.4);
     this.rig.view = p.view;
     if (this.session) {
-      this.session.vehicle.mode = p.mode;
-      if (p.mode === 'arcade') this.runMode = 'arcade';
+      const mode = this.plan?.mode ?? p.mode;
+      this.session.vehicle.mode = mode;
+      if (mode === 'arcade') this.runMode = 'arcade';
       this.session.vehicle.automatic = p.automatic;
     }
   }
 
   /** Prepares the start line for the chosen car, track, and conditions. */
-  private async build(): Promise<void> {
+  private async build(again: { readonly tape: Tape; readonly plan: RunPlan } | null = null): Promise<void> {
     this.building = true;
     const before = get().phase;
     if (before !== 'loading') set({ phase: 'loading' });
     // Let the browser draw the loading screen first.
     await new Promise((r) => setTimeout(r, 40));
     const { profile } = get();
-    const open = profile.stage === OPEN_WORLD.id;
-    const spec = open ? { ...OPEN_WORLD, seed: 1 + Math.floor(Math.random() * 1e6) } : (STAGES.find((s) => s.id === profile.stage) ?? OPEN_WORLD);
-    const random = WEATHER_IDS[Math.floor(Math.random() * WEATHER_IDS.length)] ?? 'sun';
-    const weather = weatherOn(spec, profile.weather === 'random' ? random : profile.weather);
+    const plan = again?.plan ?? planRun(this.event, profile, Math.random);
+    const { spec, weather, setup } = plan;
+    const open = spec.endless === true;
     const species = [...new Set(CROSSING[spec.biome])];
     const herd = new Map(await Promise.all(species.map(async (s) => [s, await loadModel(`${s}.glb`)] as const)));
-    const car = await this.createCar(profile);
+    const car = await this.createCar(plan.car, setup);
+    this.plan = plan;
+    this.dismissGhost();
     this.session?.dispose();
-    this.session = new Session(new Stage(spec, weather === 'snow', 1 + Math.floor(Math.random() * 1e6)), car, profile.setups[profile.car], weather, this.view, {
+    this.session = new Session(new Stage(spec, weather === 'snow', plan.luck), car, setup, weather, this.view, {
       crash: (strength) => this.crashed(strength),
       damage: (events) => this.damaged(events),
-    }, herd);
+    }, herd, { damage: plan.damage, replay: again?.tape });
     this.applyProfile(profile);
     this.rig.eye.set(...car.spec.eye);
     this.lights = weather === 'night' || weather === 'fog' || weather === 'rain';
@@ -327,6 +508,11 @@ export class Game {
     this.placeGates(this.session);
     this.stale = false;
     this.building = false;
+    if (again) {
+      set({ weather, notice: null });
+      return;
+    }
+    this.lastRun = null;
     set({
       weather, time: 0, distance: 0, length: open ? Infinity : spec.length, count: null, notice: null, record: false,
       splits: [], split: null, toGate: 0, gates: this.session.stage.gates,
@@ -334,13 +520,28 @@ export class Game {
     });
   }
 
-  private async createCar(profile: Profile): Promise<CarModel> {
-    const spec = carById(profile.car);
+  private async createCar(id: CarId, setup: CarSetup): Promise<CarModel> {
+    const spec = carById(id);
     const [model, person] = await Promise.all([spec.model ? loadModel(spec.model) : null, loadModel('driver.glb')]);
     const car = new CarModel(spec, model, person, this.view.noise);
     if (!car.ready && !get().missing.includes(spec.id)) set({ missing: [...get().missing, spec.id] });
-    car.apply(profile.setups[profile.car]);
+    car.apply(setup);
     return car;
+  }
+
+  /** Christmas on the start line: lights on the gate and a hat for the marshal. */
+  private decorate(): void {
+    const head = this.marshal?.root.getObjectByName('head');
+    if (head) {
+      const hat = createHat();
+      hat.position.y = 0.2;
+      head.add(hat);
+    }
+    for (const gate of [this.startGate, this.finishGate]) {
+      const lights = createLights(11.6);
+      lights.position.set(0, 4.68, -0.3);
+      gate.root.add(lights);
+    }
   }
 
   private placeGates({ stage }: Session): void {
@@ -379,8 +580,8 @@ export class Game {
   private judge(session: Session): void {
     for (const event of session.followCourse()) {
       if (event.kind === 'split') {
-        const { profile, weather, splits } = get();
-        const best = profile.bestSplits[bestKey(profile.stage, weather)]?.[event.number];
+        const { profile, splits } = get();
+        const best = profile.bestSplits[this.plan?.key ?? '']?.[event.number];
         const split = { number: event.number, time: session.time, gap: best === undefined ? null : session.time - best };
         this.splitFor = SPLIT_SHOWN;
         this.audio.beep(true);
@@ -408,30 +609,61 @@ export class Game {
     const { session } = this;
     if (!session) return;
     set({ health: healthOf(session.damage) });
+    if (get().phase === 'replay') return;
     if (events.includes('engine')) this.notify('engine');
     else if (events.includes('wheelLost')) this.notify('wheel');
     else if (events.includes('puncture')) this.notify('puncture');
   }
 
   private end(phase: 'finished' | 'retired'): void {
-    const { session } = this;
-    if (!session) return;
-    const { profile, weather } = get();
-    const open = !!session.stage.spec.endless;
-    const key = bestKey(profile.stage, weather);
+    const { session, plan } = this;
+    if (!session || !plan) return;
+    const { profile } = get();
+    const { spec, weather, event } = plan;
+    const open = spec.endless === true;
+    const { key } = plan;
     const best = profile.bests[key];
     const score = open ? session.distance : session.time;
     const record = open ? score > (best ?? 0) : phase === 'finished' && score < (best ?? Infinity);
     if (record) {
-      const bestSplits = open ? profile.bestSplits : { ...profile.bestSplits, [key]: get().splits.map((s) => s.time) };
-      updateProfile({ bests: { ...profile.bests, [key]: score }, bestSplits });
+      // Records of past challenges are of no more use.
+      const kept = <T>(all: Readonly<Record<string, T>>): Record<string, T> => Object.fromEntries(Object.entries(all).filter(([k]) => !k.startsWith('daily:') || k === key));
+      const bestSplits = open ? profile.bestSplits : { ...kept(profile.bestSplits), [key]: get().splits.map((s) => s.time) };
+      updateProfile({ bests: { ...kept(profile.bests), [key]: score }, bestSplits });
     }
     this.voice.stop();
     const finished =
       phase === 'finished' && !open
-        ? { stage: profile.stage, weather, mode: this.runMode, car: profile.car, time: session.time, splits: get().splits.map((s) => s.time) }
+        ? {
+            stage: spec.id, weather, mode: this.runMode, car: plan.car, time: session.time, splits: get().splits.map((s) => s.time),
+            ghost: encodeGhost(session.ghost.frames), daily: event.kind === 'daily' ? event.date : undefined,
+          }
         : null;
-    set({ phase, record, finished, time: session.time, distance: session.distance, count: null });
+    if (finished) void saveGhost(key, { car: plan.car, time: session.time, frames: session.ghost.frames });
+    const firstDaily = finished !== null && event.kind === 'daily' && profile.daily?.date !== event.date;
+    if (finished && event.kind === 'daily') {
+      const before = firstDaily ? Infinity : (profile.daily?.time ?? Infinity);
+      updateProfile({ daily: { date: event.date, time: Math.min(before, session.time) } });
+    }
+    const metres = open ? session.distance : Math.min(session.distance, spec.length);
+    const credits = rewardFor({ metres, finished: finished !== null, record: record && !open, simcade: this.runMode === 'simcade', daily: firstDaily });
+    updateProfile({ credits: get().profile.credits + credits });
+    let won: { prize: number; place: number } | null = null;
+    const { cup } = get().profile;
+    if (event.kind === 'cup' && cup) {
+      const after = finishStage(cup, finished ? session.time : null, session.damage.save());
+      updateProfile({ cup: after });
+      if (isOver(after)) won = this.closeCup();
+    }
+    const canReplay = !open && session.tape.length > 3;
+    this.lastRun = canReplay ? { tape: session.tape, plan, phase } : null;
+    this.dismissGhost();
+    // The next visit to the title screen starts from the line again.
+    this.stale = true;
+    set({
+      phase, record, finished, time: session.time, distance: session.distance, count: null, inRun: false, canReplay,
+      payout: { credits, prize: won?.prize ?? 0, place: won?.place ?? null },
+    });
   }
 
   // --- Frame ---
@@ -455,21 +687,28 @@ export class Game {
     if (!session || phase === 'loading' || phase === 'error') return;
     const moving = phase !== 'paused';
     const live = phase === 'running';
+    const replay = phase === 'replay' ? get().replay : null;
+    // Slow motion slows everything in the world, but not the free camera.
+    const dt = replay ? elapsed * replay.rate : elapsed;
     let ahead = 0;
     if (moving) {
       if (phase === 'countdown') this.count(session, elapsed);
-      const alpha = this.stepper.advance(elapsed, () => this.step(session, phase));
-      session.update(elapsed, alpha, live);
+      const alpha = this.stepper.advance(dt, () => this.step(session, phase));
+      session.update(dt, alpha, live || replay !== null);
       ahead = (alpha - 1) * PHYSICS_DT;
       if (live) this.whileDriving(session, elapsed);
+      if (replay) this.whileWatching(session, dt);
+      this.ghost?.update(live ? session.time : 0, session.target.position);
       if (phase === 'menu' || phase === 'intro') this.menuCamera(session);
+      else if (replay) this.replayCamera(session, dt);
       else this.rig.update(elapsed, session.target);
-      this.poseMarshal(session, elapsed);
-      this.sound(session, phase, elapsed);
+      this.poseMarshal(session, dt);
+      if (replay?.rate === 0) this.audio.hush();
+      else this.sound(session, phase, dt);
     } else {
       this.audio.hush();
     }
-    this.updateGlass(session, moving ? elapsed : 0);
+    this.updateGlass(session, moving ? dt : 0);
     session.car.showDriver(this.rig.view !== 'cockpit' || phase === 'menu' || phase === 'intro');
     session.car.setDirt(this.dirt);
     const sweep = this.wiperPhase < 1 ? this.wiperPhase : 2 - this.wiperPhase;
@@ -478,7 +717,7 @@ export class Game {
         vehicle: session.vehicle,
         target: session.target,
         rig: this.rig,
-        dt: moving ? elapsed : 0,
+        dt: moving ? dt : 0,
         // Eyes adjust to the darker cabin.
         dim: phase === 'menu' || phase === 'intro' ? 0.76 : this.rig.view === 'cockpit' && session.car.spec.display ? 1.35 : 1,
         car: {
@@ -496,10 +735,29 @@ export class Game {
       },
       session.weather.moving,
     );
-    this.updateHud(session, elapsed);
+    if (this.photoDue) {
+      this.photoDue = false;
+      this.view.savePhoto(`RETRY ${session.stage.spec.name}.png`);
+    }
+    if (!replay) this.updateHud(session, elapsed);
+  }
+
+  /** Effects that a live run also has, and the clock of the replay. */
+  private whileWatching(session: Session, dt: number): void {
+    const { replay } = get();
+    if (!replay) return;
+    this.getDirty(session, dt);
+    if (session.damage.engine > 0.45 && Math.random() < dt * 26 * session.damage.engine) this.smoke(session);
+    this.smokeFromAccident(session, dt);
+    if (session.driven >= replay.length) this.leaveReplay();
+    else if (Math.abs(session.driven - replay.time) > 0.1) set({ replay: { ...replay, time: session.driven } });
   }
 
   private step(session: Session, phase: string): void {
+    if (phase === 'replay') {
+      this.drive = session.stepReplay() ?? IDLE;
+      return;
+    }
     const { vehicle } = session;
     const wanted = this.input.step(PHYSICS_DT, vehicle.mode, vehicle.speed);
     if (phase === 'running') this.drive = wanted;
@@ -626,7 +884,7 @@ export class Game {
     marshal.root.position.set(x, stage.heightAt(x, z) + LEG_LENGTH, z);
     marshal.root.rotation.y = p.heading + Math.PI - (menu ? -0.25 : 0.42);
     // Still, with the flag across the road, until the last second.
-    if (!menu && countdown.released) marshal.signal(count === 0 ? 'go' : 'rest');
+    if (!menu && (countdown.released || phase === 'replay')) marshal.signal(count === 0 ? 'go' : 'rest');
     else marshal.signal(menu ? 'show' : count === 1 ? 'raise' : 'hold');
     marshal.update(dt);
   }
@@ -680,7 +938,7 @@ export class Game {
     const { profile } = get();
     if (this.garageFor === profile.car) return;
     this.garageFor = profile.car;
-    const car = await this.createCar(profile);
+    const car = await this.createCar(profile.car, profile.setups[profile.car]);
     // Another car may have been picked while this one was loading.
     const now = get().profile;
     if (now.car !== car.spec.id) {

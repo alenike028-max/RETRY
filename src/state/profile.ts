@@ -1,3 +1,5 @@
+import { parseCode } from '../../server/stageCode';
+import { AWARDS, type Stats } from '../game/awards';
 import { CARS, type CarId, type CarSetup, MAX_LEVEL, STOCK_SETUP, type UpgradeId, UPGRADES } from '../game/cars';
 import { type CupState, parseCup } from '../game/cup';
 import { FIRST_CREDITS, fitted, type Levels } from '../game/economy';
@@ -5,6 +7,7 @@ import { type Bindings, DEFAULT_BINDINGS, parseBindings } from '../input/binding
 import type { DrivingMode } from '../physics/assists';
 import type { CameraView } from '../render/cameraRig';
 import { detectLanguage, type Language } from '../ui/i18n';
+import { isCustom } from '../world/customStage';
 import { OPEN_WORLD, STAGES } from '../world/stages';
 import { WEATHER, type WeatherId } from '../world/weather';
 
@@ -43,6 +46,11 @@ export interface Profile {
   readonly trophies: Readonly<Record<string, number>>;
   /** Last challenge of the day that was finished, and the best time in it. */
   readonly daily: { readonly date: string; readonly time: number } | null;
+  /** Awards already won. */
+  readonly awards: readonly string[];
+  readonly stats: Stats;
+  /** Codes of the player's own stages, latest first. */
+  readonly myStages: readonly string[];
   /** Which run to race against. */
   readonly ghost: GhostChoice;
   /** Name on the online leaderboard. Empty until the player chooses to publish times. */
@@ -77,6 +85,9 @@ export function defaultProfile(browserLanguage: string): Profile {
     cup: null,
     trophies: {},
     daily: null,
+    awards: [],
+    stats: { metres: 0, stages: [], weathers: [], cars: [] },
+    myStages: [],
     ghost: 'own',
     driverName: '',
     driverId: '',
@@ -110,11 +121,14 @@ export function parseProfile(text: string | null, browserLanguage: string): Prof
     cup: parseCup(saved.cup),
     trophies: Object.fromEntries(Object.entries(trophies).filter((e): e is [string, number] => typeof e[1] === 'number')),
     daily: typeof daily?.date === 'string' && typeof daily.time === 'number' ? { date: daily.date, time: daily.time } : null,
+    awards: AWARDS.map((a) => a.id).filter((id) => texts(saved.awards).includes(id)),
+    stats: parseStats(saved.stats, Object.keys(bests)),
+    myStages: texts(saved.myStages).filter((c) => parseCode(c)).slice(0, 8),
     ghost: pick('ghost', ['own', 'leader', 'off'] as const, base.ghost),
     language: pick('language', ['it', 'en'] as const, base.language),
     car: pick('car', CARS.map((c) => c.id), base.car),
     setups: Object.fromEntries(CARS.map((c) => [c.id, fitted(parseSetup(setups[c.id]), owned[c.id])])) as Record<CarId, CarSetup>,
-    stage: pick('stage', [...STAGES, OPEN_WORLD].map((s) => s.id), base.stage),
+    stage: typeof saved.stage === 'string' && isCustom(saved.stage) ? saved.stage : pick('stage', [...STAGES, OPEN_WORLD].map((s) => s.id), base.stage),
     weather: pick('weather', [...(Object.keys(WEATHER) as WeatherId[]), 'random'] as const, base.weather),
     mode: pick('mode', ['arcade', 'simcade'] as const, base.mode),
     automatic: saved.automatic !== false,
@@ -132,6 +146,19 @@ export function parseProfile(text: string | null, browserLanguage: string): Prof
     ),
     ...(typeof saved.driverName === 'string' && typeof saved.driverId === 'string' && { driverName: saved.driverName.slice(0, 16), driverId: saved.driverId }),
   };
+}
+
+const texts = (value: unknown): string[] => (Array.isArray(value) ? value.filter((v) => typeof v === 'string') : []);
+
+/** Players from before statistics existed are credited with the records they have. */
+function parseStats(value: unknown, records: readonly string[]): Stats {
+  if (typeof value === 'object' && value !== null) {
+    const s = value as Partial<Record<keyof Stats, unknown>>;
+    return { metres: typeof s.metres === 'number' && s.metres > 0 ? s.metres : 0, stages: texts(s.stages), weathers: texts(s.weathers), cars: texts(s.cars) };
+  }
+  const known = records.map((key) => key.split(':')).filter(([stage]) => STAGES.some((s) => s.id === stage));
+  const unique = (part: number): string[] => [...new Set(known.map((k) => k[part] ?? ''))];
+  return { metres: 0, stages: unique(0), weathers: unique(1), cars: [] };
 }
 
 function level(value: unknown, fallback: number): number {

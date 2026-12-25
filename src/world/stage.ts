@@ -42,7 +42,7 @@ export class Stage implements Ground {
     /** Fresh snow has fallen. */
     fresh: boolean,
     /** Seed for what changes between runs of the same stage. */
-    luck = 1,
+    readonly luck = 1,
   ) {
     this.snowy = fresh || spec.frozen === true;
     this.route = new Route(spec);

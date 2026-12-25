@@ -4,6 +4,7 @@ import type { Model } from '../render/assets';
 import { Beast } from '../render/beast';
 import { WORLD_GROUP } from '../world/colliders';
 import { type Build, BUILDS, CROSSING, type Species } from '../world/fauna';
+import { seededRandom } from '../world/noise';
 import { RAPIER } from '../world/physicsWorld';
 import type { Stage } from '../world/stage';
 
@@ -25,6 +26,8 @@ interface Animal {
 export class Wildlife {
   private readonly animals: Animal[] = [];
   private seen = 0;
+  /** The same run meets the same animals, so a replay shows them too. */
+  private readonly random: () => number;
 
   constructor(
     private readonly stage: Stage,
@@ -32,7 +35,9 @@ export class Wildlife {
     private readonly scene: { add(o: Object3D): void; remove(o: Object3D): void },
     /** Models of the species that live here. Missing ones get a stand-in. */
     private readonly herd: Herd,
-  ) {}
+  ) {
+    this.random = seededRandom(stage.luck * 7 + 3);
+  }
 
   /** Call before each physics step. */
   step(dt: number, index: number): void {
@@ -41,8 +46,8 @@ export class Wildlife {
       this.seen++;
       if (f.kind !== 'animals' || f.to < index) continue;
       const kinds = CROSSING[this.stage.spec.biome];
-      const species = kinds[Math.floor(Math.random() * kinds.length)] ?? 'doe';
-      const count = 1 + Math.floor(Math.random() * 3);
+      const species = kinds[Math.floor(this.random() * kinds.length)] ?? 'doe';
+      const count = 1 + Math.floor(this.random() * 3);
       for (let i = 0; i < count; i++) this.place(species, (f.from + f.to) / 2 + i * 3.5);
     }
     for (const a of this.animals) {
@@ -80,9 +85,9 @@ export class Wildlife {
   private place(species: Species, at: number): void {
     const build = BUILDS[species];
     const { route } = this.stage;
-    const side = Math.random() < 0.5 ? 1 : -1;
+    const side = this.random() < 0.5 ? 1 : -1;
     const h = route.headingAt(at);
-    const out = (route.half(at) + 4 + Math.random() * 3) * side;
+    const out = (route.half(at) + 4 + this.random() * 3) * side;
     const x = route.x(at) + Math.cos(h) * out;
     const z = route.z(at) - Math.sin(h) * out;
     const [dx, dz] = [-Math.cos(h) * side, Math.sin(h) * side];
@@ -101,6 +106,6 @@ export class Wildlife {
     const beast = new Beast(species, this.herd.get(species) ?? null);
     this.scene.add(beast.root);
     const [slow, fast] = build.pace;
-    this.animals.push({ beast, build, body, at, dx, dz, pace: slow + Math.random() * (fast - slow), state: 'waiting', phase: 0 });
+    this.animals.push({ beast, build, body, at, dx, dz, pace: slow + this.random() * (fast - slow), state: 'waiting', phase: 0 });
   }
 }

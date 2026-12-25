@@ -250,6 +250,18 @@ export class SceneRenderer {
     this.worldPipeline.render();
   }
 
+  /** Saves the picture just drawn as an image. Call right after `renderWorld`. */
+  savePhoto(name: string): void {
+    this.renderer.domElement.toBlob((picture) => {
+      if (!picture) return;
+      const link = document.createElement('a');
+      link.href = URL.createObjectURL(picture);
+      link.download = name;
+      link.click();
+      window.setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+    }, 'image/png');
+  }
+
   renderStudio(dt: number, drag: number): void {
     this.renderer.toneMappingExposure = 0.78;
     this.studio.update(dt, drag);

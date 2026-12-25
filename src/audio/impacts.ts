@@ -62,6 +62,25 @@ export function crashSound(rate: number, force: number, random: Random = Math.ra
   });
 }
 
+/** Tells new crashes from a car that keeps leaning on what it hit. Times are in seconds. */
+export class ContactFilter {
+  private recent = 0;
+  private last = -Infinity;
+
+  /** Records a contact. True if it deserves a blow of its own. */
+  hit(strength: number, now: number): boolean {
+    const masked = this.recent * Math.exp((this.last - now) / 0.8);
+    this.recent = Math.max(masked, strength);
+    this.last = now;
+    return strength > masked * 1.5;
+  }
+
+  /** 0 to 1. How much the bodywork is scraping. */
+  rubbing(now: number): number {
+    return now - this.last < 0.3 ? 0.35 : 0;
+  }
+}
+
 /** Car into deep water. */
 export function splashSound(rate: number, random: Random = Math.random): Float32Array<ArrayBuffer> {
   const wash = new Smooth(rate, 3000);

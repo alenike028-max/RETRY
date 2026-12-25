@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { type EngineInput, EngineSynth } from '../src/audio/engineSynth';
 import { type GroundInput, GroundSynth } from '../src/audio/groundSynth';
 import { Smooth } from '../src/audio/dsp';
-import { crashSound, landingSound, splashSound } from '../src/audio/impacts';
+import { ContactFilter, crashSound, landingSound, splashSound } from '../src/audio/impacts';
 
 const RATE = 48000;
 
@@ -169,5 +169,23 @@ describe('impacts', () => {
       expect(peak(sound.subarray(0, RATE / 20))).toBeGreaterThan(0.05);
       expect(peak(sound.subarray(-200))).toBeLessThan(0.01);
     }
+  });
+});
+
+describe('contact with an obstacle', () => {
+  it('is one blow, then rubbing, while the car leans on it', () => {
+    const contact = new ContactFilter();
+    const blows = [contact.hit(22, 0)];
+    for (let t = 0.14; t < 4; t += 0.14) blows.push(contact.hit(1.4, t));
+    expect(blows.filter(Boolean)).toHaveLength(1);
+    expect(contact.rubbing(4)).toBeGreaterThan(0.2);
+    expect(contact.rubbing(5)).toBe(0);
+  });
+
+  it('is heard again when it is a new crash', () => {
+    const contact = new ContactFilter();
+    expect(contact.hit(4, 0)).toBe(true);
+    expect(contact.hit(9, 0.3)).toBe(true);
+    expect(contact.hit(4, 6)).toBe(true);
   });
 });

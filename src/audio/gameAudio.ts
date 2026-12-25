@@ -1,6 +1,6 @@
 import type { EngineInput } from './engineSynth';
 import type { GroundInput } from './groundSynth';
-import { crashSound, landingSound, outdoorEcho, splashSound, wiperSound } from './impacts';
+import { ContactFilter, crashSound, landingSound, outdoorEcho, splashSound, wiperSound } from './impacts';
 import workletUrl from './worklet.ts?worker&url';
 
 /** Forces for which a crash is computed in advance, softest first. */
@@ -26,6 +26,7 @@ export class GameAudio {
   private hushed = true;
   private samples: { crashes: AudioBuffer[]; splash: AudioBuffer; landing: AudioBuffer; wiper: AudioBuffer } | null = null;
   private level = 0.7;
+  private readonly contact = new ContactFilter();
 
   /** Browsers only allow sound after a click or key press. */
   unlock(): void {
@@ -112,7 +113,8 @@ export class GameAudio {
     set(this.bay.gain.gain, inside ? 0.95 : 0.5);
     set(this.echo.gain, inside ? 0.05 : 0.2);
     this.engine?.port.postMessage(frame.engine);
-    this.ground?.port.postMessage(frame.ground);
+    const scrape = Math.max(frame.ground.scrape, this.contact.rubbing(c.currentTime));
+    this.ground?.port.postMessage({ ...frame.ground, scrape } satisfies GroundInput);
   }
 
   /** Fades every continuous sound, for menus and pauses. */
@@ -140,6 +142,7 @@ export class GameAudio {
 
   /** Metal on something hard. `strength` is the velocity change in m/s. */
   crash(strength: number): void {
+    if (!this.context || !this.contact.hit(strength, this.context.currentTime)) return;
     const force = Math.min(1, strength / 12);
     const nearest = CRASHES.findIndex((f) => f >= force);
     this.play(this.samples?.crashes[nearest < 0 ? CRASHES.length - 1 : nearest], 0.35 + 0.65 * force, 0.88 + Math.random() * 0.26);

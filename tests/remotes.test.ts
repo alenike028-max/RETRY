@@ -73,6 +73,38 @@ describe("other players' cars", () => {
     expect(first.speed).toBeCloseTo(20, 0);
   });
 
+  it('stay smooth and close to the truth on a slow connection that loses messages', () => {
+    const { remotes, run, first, now } = race(true);
+    const start = first.position.z;
+    // A car that brakes and speeds up again: 10 to 30 m/s.
+    const speed = (t: number): number => 20 + 10 * Math.sin(t * 0.9);
+    const place = (t: number): number => start + 20 * t + (10 / 0.9) * (1 - Math.cos(t * 0.9));
+    let seed = 7;
+    const random = (): number => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    const post: { due: number; data: ArrayBuffer }[] = [];
+    let [sent, before, worst, jolt] = [-1, 0, 0, 0];
+    run(20, () => {
+      const t = now();
+      if (t - sent >= 0.05) {
+        sent = t;
+        // 120 ms on the way, up to 60 more by chance, and one message in ten lost.
+        if (random() > 0.1) post.push({ due: t + 0.12 + random() * 0.06, data: at(first.position.x, place(t), speed(t), 45, t) });
+      }
+      for (const m of post.filter((p) => p.due <= t)) {
+        remotes.receive('b', m.data);
+        post.splice(post.indexOf(m), 1);
+      }
+      if (t > 2) {
+        worst = Math.max(worst, Math.abs(first.position.z - place(t)));
+        jolt = Math.max(jolt, Math.abs(first.body.linvel().z - before));
+      }
+      before = first.body.linvel().z;
+    });
+    expect(worst).toBeLessThan(1.5);
+    // No faster change of speed in one step than the pull allows.
+    expect(jolt).toBeLessThan(0.2);
+  });
+
   it('jump when they are far from where they should be', () => {
     const { remotes, run, first } = race(true);
     remotes.receive('b', at(500, 900));

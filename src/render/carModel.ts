@@ -25,7 +25,8 @@ import { type Damage, type DamageState, PART_IDS, type PartId } from '../physics
 import type { WheelState } from '../physics/vehicle';
 import type { Model } from './assets';
 import { buildCar, createRim } from './builtCar';
-import { DashDisplay, steeringTurn } from './cockpit';
+import { Arms, Wheel } from './arms';
+import { DashDisplay, PART_AXIS, steeringTurn } from './cockpit';
 import { Person } from './crew';
 import { ENV, setRgb } from './environment';
 import { GLOSS } from './smooth';
@@ -68,6 +69,7 @@ export interface CarFrame {
   readonly damage: Damage;
   readonly braking: boolean;
   readonly steer: number;
+  readonly handbrake: number;
   readonly speed: number;
   readonly gear: number;
   readonly rpm: number;
@@ -106,6 +108,7 @@ export class CarModel {
   private readonly livery = new Livery();
   private readonly lampPod = new Group();
   private readonly crew: { driver: Person; codriver: Person };
+  private arms: Arms | null = null;
   private readonly display: DashDisplay | null = null;
   private readonly turn = new Quaternion();
   private shake = 0;
@@ -182,8 +185,27 @@ export class CarModel {
   /** In the cockpit the driver's own head would block the view. */
   showDriver(visible: boolean): void {
     this.crew.driver.root.visible = visible;
+    if (this.arms) this.arms.root.visible = !visible;
     // The lens effects stand in for the windscreen, so the glass itself goes nearly clear.
     for (const glass of this.glass) glass.opacity = visible ? 0.3 : 0.05;
+  }
+
+  /** Gives the inside view the driver's arms. */
+  addArms(model: Model | null): void {
+    const { steering } = this;
+    if (!model || !steering || this.arms) return;
+    let radius = 0;
+    const corner = new Vector3();
+    steering.traverse((o) => {
+      if (!(o instanceof Mesh)) return;
+      const spots = (o as Mesh).geometry.getAttribute('position');
+      for (let i = 0; i < spots.count; i++) radius = Math.max(radius, Math.hypot(corner.fromBufferAttribute(spots, i).x, corner.z));
+    });
+    const axis = PART_AXIS.clone().applyQuaternion(this.steeringRest);
+    // The bar is as thick as a glove can hold, so the hands close on its middle.
+    this.arms = new Arms(model, new Wheel(steering.position.clone(), axis, radius - 0.014), this.spec.hips);
+    this.arms.root.visible = false;
+    this.root.add(this.arms.root);
   }
 
   setDirt(amount: number): void {
@@ -212,6 +234,7 @@ export class CarModel {
     if (this.steering) {
       this.steering.quaternion.copy(this.steeringRest).multiply(steeringTurn(f.steer, this.turn));
     }
+    if (this.arms?.root.visible) this.arms.update(f.dt, f.steer, f.handbrake);
     this.display?.update(f);
     this.wipers?.pose(f.wiper);
     const left = Math.max(0, -f.steer);

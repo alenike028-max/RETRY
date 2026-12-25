@@ -4,7 +4,7 @@ import { gearLabel, revFraction, speedKmh } from '../ui/format';
 /** The models' moving parts turn about their own Y axis. On the wheel it points at the driver. */
 export const PART_AXIS = new Vector3(0, 1, 0);
 /** Wheel rotation at full lock, in radians. */
-const LOCK = 2.1;
+export const LOCK = 2.1;
 
 export function steeringTurn(steer: number, out: Quaternion): Quaternion {
   return out.setFromAxisAngle(PART_AXIS, -steer * LOCK);

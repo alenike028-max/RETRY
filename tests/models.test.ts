@@ -31,6 +31,12 @@ describe('downloaded models', () => {
     expect(read(species).clips.sort()).toEqual(['graze', 'run']);
   });
 
+  it('the arms have everything the hands need', () => {
+    const { nodes, bytes } = read('arms');
+    for (const bone of ['upper', 'fore', 'hand', 'bar', 'along', 'behind']) for (const side of ['L', 'R']) expect(nodes).toContain(`${bone}_${side}`);
+    expect(bytes).toBeLessThan(6e5);
+  });
+
   it('the marshal has the poses of the start and is not dressed as a driver', () => {
     const { clips, nodes } = read('marshal');
     for (const pose of ['show', 'hold', 'raise', 'go', 'rest']) expect(clips).toContain(pose);

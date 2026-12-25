@@ -60,7 +60,6 @@ Done:
 - Rivals on the road in championships: four of the seven start before or after the player, can be passed, and appear in the replay.
 - Rally school: handbrake, drifting, and pace notes, with tasks checked while driving.
 - Custom stages: landscape, surface, length, bends, and hills, shared with a code. Each has its own leaderboard, kept for 90 days after its last run.
-- Christmas lights and hat on the start line from 8 December to 6 January.
 
 The online leaderboard keeps each driver's best time for every stage, weather, and driving mode. The server checks that a time is possible, but it cannot prove that a run was really driven.
 

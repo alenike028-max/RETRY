@@ -14,7 +14,6 @@ import { fetchLeader } from '../online/leaderboard';
 import { loadModel } from '../render/assets';
 import { CameraRig } from '../render/cameraRig';
 import { CarModel } from '../render/carModel';
-import { createHat, createLights } from '../render/festive';
 import { GhostCar } from '../render/ghostCar';
 import { LEG_LENGTH } from '../render/crew';
 import { LENS } from '../render/lens';
@@ -30,7 +29,6 @@ import { openingScene } from '../world/opening';
 import { initPhysics, PHYSICS_DT } from '../world/physicsWorld';
 import { Stage } from '../world/stage';
 import { CROSSING } from '../world/fauna';
-import { isFestive } from '../world/festive';
 import { CUSTOM } from '../../server/stageCode';
 import { isCustom, stageById } from '../world/customStage';
 import { type AwardId, countRun, earned, type RunFacts } from './awards';
@@ -161,7 +159,6 @@ export class Game {
     set({ backend });
     game.applyProfile(profile);
     game.marshal = new Marshal(await loadModel('marshal.glb'));
-    if (isFestive(new Date())) game.decorate();
     view.add(game.marshal.root);
     view.add(game.startGate.root);
     view.add(game.finishGate.root);
@@ -570,21 +567,6 @@ export class Game {
     if (!car.ready && !get().missing.includes(spec.id)) set({ missing: [...get().missing, spec.id] });
     car.apply(setup);
     return car;
-  }
-
-  /** Christmas on the start line: lights on the gate and a hat for the marshal. */
-  private decorate(): void {
-    const head = this.marshal?.root.getObjectByName('head');
-    if (head) {
-      const hat = createHat();
-      hat.position.y = 0.2;
-      head.add(hat);
-    }
-    for (const gate of [this.startGate, this.finishGate]) {
-      const lights = createLights(11.6);
-      lights.position.set(0, 4.68, -0.3);
-      gate.root.add(lights);
-    }
   }
 
   private placeGates({ stage }: Session): void {

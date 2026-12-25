@@ -28,6 +28,15 @@ describe('cars', () => {
     expect(CARS.map((c) => c.model)).toEqual(expect.arrayContaining(['audi.glb', 'lancia.glb']));
   });
 
+  it('places lamps at the ends of every car', () => {
+    for (const { name, lamps } of CARS) {
+      expect(lamps.front.length, name).toBeGreaterThan(0);
+      for (const [x, y, z] of lamps.front) expect(x > 0 && x < 0.85 && y > 0 && y < 0.6 && z > 1.6 && z < 2.2, name).toBe(true);
+      const [x, y, z] = lamps.rear;
+      expect(x > 0.4 && x < 0.85 && y > 0 && y < 0.7 && z < -1.5, name).toBe(true);
+    }
+  });
+
   it('gives every car its own character', () => {
     const seen = CARS.map((c) => {
       const s = statsFor(c, STOCK_SETUP);

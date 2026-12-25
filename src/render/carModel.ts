@@ -11,6 +11,7 @@ import {
   Mesh,
   MeshPhysicalNodeMaterial,
   MeshStandardNodeMaterial,
+  type Node,
   Object3D,
   Quaternion,
   Raycaster,
@@ -18,7 +19,7 @@ import {
   type Texture,
   Vector3,
 } from 'three/webgpu';
-import type { CarSetup, CarSpec, RimStyle } from '../game/cars';
+import { type CarSetup, type CarSpec, type Opening, OPENINGS, type RimStyle } from '../game/cars';
 import { CAR } from '../physics/config';
 import { type Damage, type DamageState, PART_IDS, type PartId } from '../physics/damage';
 import type { WheelState } from '../physics/vehicle';
@@ -27,6 +28,8 @@ import { buildCar, createRim } from './builtCar';
 import { DashDisplay, steeringTurn } from './cockpit';
 import { Person } from './crew';
 import { ENV, setRgb } from './environment';
+import { buildEngine } from './engineBay';
+import { Lamps } from './lamps';
 import { Livery } from './livery';
 import { WiperRig } from './wipers';
 
@@ -43,6 +46,9 @@ const HINGES: Readonly<Record<PartId, readonly [number, number, number]>> = {
   door_r: [-0.82, 0.1, 0.62],
   wing: [0.5, 0.75, -1.5],
 };
+
+/** Radians when fully open. */
+const WIDE: Readonly<Record<Opening, number>> = { hood: -0.95, door_l: 1.1, door_r: -1.1 };
 
 interface Dent {
   readonly rest: Float32Array;
@@ -86,8 +92,11 @@ export class CarModel {
   private readonly steeringRest = new Quaternion();
   /** Null on the stand-in car, which has no wipers. */
   readonly wipers: WiperRig | null = null;
-  private readonly brakeGlow = uniform(0);
-  private readonly lampGlow = uniform(0);
+  private readonly lamps: Lamps;
+  /** Lamp over the seats, on while a door is open. */
+  private readonly cabin = uniform(0);
+  /** How far each part has been opened by hand, 0 to 1. */
+  private readonly opened = new Map<Opening, { wanted: number; now: number }>();
   private readonly dirt = uniform(0);
   private readonly paint = uniform(new Vector3());
   private readonly painted = uniform(0);
@@ -108,6 +117,8 @@ export class CarModel {
     private readonly noise: Texture,
   ) {
     this.ready = model !== null || spec.model === undefined;
+    this.lamps = new Lamps(spec.lamps);
+    this.root.add(this.lamps.root);
     const source = model ? model.scene.clone(true) : buildCar();
     const nodes = [...source.children];
     // Some exporters wrap everything in one extra node.
@@ -147,6 +158,7 @@ export class CarModel {
       this.display = new DashDisplay(spec.display);
       this.root.add(this.display.mesh);
     }
+    if (model && spec.bareBay) this.root.add(buildEngine());
     this.crew = this.seatCrew(person);
     this.addBeams();
     this.addLamps();
@@ -190,13 +202,13 @@ export class CarModel {
       hub.spin.rotation.x = wheel.angle + wheel.spin * f.ahead;
       hub.spin.scale.set(1, wheel.flat ? 0.9 : 1, wheel.flat ? 0.9 : 1);
     });
-    this.brakeGlow.value = f.braking ? 1 : 0;
-    const lamps = f.lights && f.damage.panels.front < 0.75;
-    this.lampGlow.value = lamps ? 1 : 0;
+    const { front } = f.damage.panels;
+    const lamps = f.lights && front < 0.75;
+    this.lamps.update(f.lights, f.braking, front < 0.4 ? 0 : front < 0.75 ? 1 : 2, this.root);
     // One headlight goes before the other.
     this.beams.forEach((beam, i) => {
       beam.intensity = this.brightness * f.beam;
-      beam.visible = lamps && !(i === 0 && f.damage.panels.front > 0.4);
+      beam.visible = lamps && !(i === 0 && front > 0.4);
     });
     if (this.steering) {
       this.steering.quaternion.copy(this.steeringRest).multiply(steeringTurn(f.steer, this.turn));
@@ -209,6 +221,40 @@ export class CarModel {
     this.crew.driver.update(f.dt);
     this.crew.codriver.update(f.dt);
     this.swing(f);
+  }
+
+  /** Opens or closes a door or the bonnet. Returns whether it is now open. */
+  toggle(id: Opening): boolean {
+    const part = this.opened.get(id) ?? { wanted: 0, now: 0 };
+    part.wanted = this.pivots.has(id) && this.parts.has('interior') ? 1 - part.wanted : 0;
+    this.opened.set(id, part);
+    return part.wanted === 1;
+  }
+
+  /** The door or bonnet that an object belongs to. */
+  openingOf(object: Object3D): Opening | null {
+    for (let o: Object3D | null = object; o; o = o.parent) {
+      const id = OPENINGS.find((k) => this.pivots.get(k) === o);
+      if (id) return id;
+    }
+    return null;
+  }
+
+  /** Standing in the service park, with the engine off. */
+  stand(dt: number, lights: boolean): void {
+    this.lamps.update(lights, false, 0, this.root);
+    if (!lights) this.lamps.off();
+    let door = 0;
+    for (const [id, part] of this.opened) {
+      const pivot = this.pivots.get(id);
+      if (!pivot) continue;
+      part.now += (part.wanted - part.now) * (1 - Math.exp(-dt * 5));
+      pivot.rotation[id === 'hood' ? 'x' : 'y'] = WIDE[id] * part.now;
+      if (id !== 'hood') door = Math.max(door, part.now);
+    }
+    this.cabin.value = door;
+    this.crew.driver.update(dt);
+    this.crew.codriver.update(dt);
   }
 
   /** Crumples the bodywork around a hit. `push` is the velocity change in the vehicle frame. */
@@ -415,7 +461,7 @@ export class CarModel {
     this.root.updateMatrixWorld(true);
     const housing = new MeshStandardNodeMaterial({ color: '#15171a', roughness: 0.4, metalness: 0.6 });
     const lens = new MeshStandardNodeMaterial({ color: '#cfd8e0', roughness: 0.15 });
-    lens.emissiveNode = color('#eaf1ff').mul(this.lampGlow).mul(6);
+    lens.emissiveNode = color('#eaf1ff').mul(this.lamps.head).mul(6);
     for (const x of [-0.42, -0.14, 0.14, 0.42]) {
       // Low on the nose, so they stay out of the driver's sight.
       const z = 1.74 - Math.abs(x) * 0.2;
@@ -485,8 +531,9 @@ export class CarModel {
     if (/^lights/.test(part)) {
       const rear = part.endsWith('rear');
       const glow = map ? texture(map, uv()).rgb : vec3(1, 1, 1);
-      const level = rear ? this.brakeGlow.mul(3).add(this.lampGlow.mul(0.5)).add(0.08) : this.lampGlow.mul(4).add(0.12);
-      m.emissiveNode = glow.mul(rear ? color('#ff2410') : color('#f2f6ff')).mul(level);
+      const level = rear ? this.lamps.brake.mul(3).add(this.lamps.head.mul(0.7)).add(0.08) : this.lamps.head.mul(4).add(0.12);
+      const lit = glow.mul(rear ? color('#ff2410') : color('#f2f6ff')).mul(level);
+      m.emissiveNode = rear ? lit : lit.add(color('#f2f6ff').mul(this.lamps.bulbs()));
       m.roughness = 0.15;
       return m;
     }
@@ -494,7 +541,11 @@ export class CarModel {
     if (part === 'interior' || part === 'steering') {
       // Light that enters through the windows. Fog colour follows the brightness of the day.
       const own = map ? texture(map, uv()).rgb : vec3(m.color.r, m.color.g, m.color.b);
-      m.emissiveNode = own.add(0.015).mul(ENV.fog).mul(0.65);
+      const day = own.add(0.015).mul(ENV.fog).mul(0.65);
+      // By night the instruments light the dashboard, and the cabin lamp everything when a door is open.
+      const [x, y, z] = this.spec.display?.at ?? [0.35, 0.45, 0.4];
+      const dash = smoothstep(0.05, 0.75, distance(positionGeometry, vec3(x, y, z))).oneMinus();
+      m.emissiveNode = day.add(own.add(0.03).mul(color('#ffb27a')).mul(dash.mul(ENV.night).mul(0.35).add(this.cabin.mul(0.6))));
     }
     if (!outside) return m;
     // Paint shop: only the base colour of the livery changes, so stickers stay.
@@ -511,12 +562,17 @@ export class CarModel {
     const mud = this.dirt.mul(smoothstep(0.25, 0.75, texture(this.noise, uv().mul(3)).r.add(this.dirt.mul(0.35)))).mul(0.85);
     m.colorNode = mix(mix(painted, color('#6f7073'), worn), color('#5c4a34'), mud);
     m.roughnessNode = mix(mix(m.roughness, 0.55, worn), 0.95, mud);
-    if (imported && part === 'bumper_rear' && !this.parts.has('lights_rear')) {
-      // Tail lamps painted on the bodywork: a strip on each side lights up, whatever the livery there.
+    let light: Node<'vec3'> = m.colorNode.rgb.mul(this.lamps.spill());
+    if (imported && !this.parts.has('lights_rear')) {
+      // Lamps that are part of the bodywork: the red ones at the back, and the lenses over the front ones.
       const at = positionGeometry;
-      const lamp = smoothstep(0.52, 0.54, at.x.abs()).mul(smoothstep(0.33, 0.345, at.y)).mul(smoothstep(0.385, 0.4, at.y).oneMinus());
-      m.emissiveNode = color('#ff1c0c').mul(lamp).mul(this.brakeGlow.mul(3).add(this.lampGlow.mul(0.6)));
+      const [, y, z] = this.spec.lamps.rear;
+      const box = smoothstep(0.46, 0.48, at.x.abs()).mul(smoothstep(0.075, 0.06, at.y.sub(y).abs())).mul(smoothstep(z + 0.25, z + 0.2, at.z));
+      const red = smoothstep(0.02, 0.08, own.r.sub(own.g.mul(1.6)));
+      light = light.add(color('#ff1c0c').mul(box).mul(red).mul(this.lamps.brake.mul(4).add(this.lamps.head)));
+      if (/transparent/.test(name)) light = light.add(color('#f2f6ff').mul(this.lamps.bulbs()));
     }
+    m.emissiveNode = light;
     if (m instanceof MeshPhysicalNodeMaterial) m.clearcoatNode = worn.oneMinus().mul(mud.oneMinus()).mul(0.9);
     return m;
   }

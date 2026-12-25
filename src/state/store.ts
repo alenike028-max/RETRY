@@ -7,6 +7,7 @@ import type { Pass, Trouble } from '../game/rivals';
 import type { Stretch } from '../game/lost';
 import type { LessonNews, LessonView } from '../game/school';
 import type { Trick } from '../game/style';
+import type { Opening } from '../game/cars';
 import type { FinishedRun } from '../online/leaderboard';
 import type { PartDamage, PartId } from '../physics/damage';
 import type { SurfaceId } from '../physics/surfaces';
@@ -124,6 +125,8 @@ export interface GameState {
   /** Drift or jump under way. */
   trick: { readonly kind: Trick; readonly points: number } | null;
   payout: Payout | null;
+  /** The car in the garage: its lights, and what the player has opened. */
+  parked: { readonly lights: boolean; readonly open: readonly Opening[] };
   /** Where time was won and lost against the ghost, once at the finish. */
   lost: { readonly spec: StageSpec; readonly stretches: readonly Stretch[] } | null;
   /** Nearest rival, with metres ahead of the player; negative when behind. */
@@ -184,6 +187,7 @@ export const useGameStore = create<GameState>(() => ({
   style: 0,
   trick: null,
   payout: null,
+  parked: { lights: true, open: [] },
   lost: null,
   near: null,
   pass: null,

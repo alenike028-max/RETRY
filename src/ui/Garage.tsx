@@ -1,5 +1,5 @@
 import type { CSSProperties } from 'react';
-import { carById, CARS, GRAPHICS, LONGEST_NAME, MAX_LEVEL, PAINTS, RIM_COLORS, RIM_STYLES, statsFor, UPGRADES } from '../game/cars';
+import { carById, CARS, GRAPHICS, LONGEST_NAME, MAX_LEVEL, OPENINGS, PAINTS, RIM_COLORS, RIM_STYLES, statsFor, UPGRADES } from '../game/cars';
 import { bestKey } from '../game/bestKey';
 import { LAMPS_PRICE, priceOf } from '../game/economy';
 import { FREE } from '../game/event';
@@ -64,9 +64,12 @@ function Cars() {
   const owned = useGameStore((s) => s.profile.owned[s.profile.car]);
   const credits = useGameStore((s) => s.profile.credits);
   const lamps = useGameStore((s) => s.profile.lamps.includes(s.profile.car));
+  const parked = useGameStore((s) => s.parked);
   const missing = useGameStore((s) => s.missing.includes(s.profile.car));
   const car = carById(id);
   const stats = statsFor(car, setup);
+  // The car built from code is one solid piece.
+  const opens = car.model !== undefined && !missing;
   return (
     <div className="cars-page">
       <div className="car-name" key={id}>
@@ -75,6 +78,17 @@ function Cars() {
           {stats.power} CV, {stats.weight} kg, {stats.topSpeed} km/h
         </p>
         {missing && <p className="quiet">{text.standIn}</p>}
+        <div className="touch">
+          <button type="button" aria-pressed={parked.lights} onClick={() => game?.toggleParkedLights()}>
+            {text.boxLights}
+          </button>
+          {opens && OPENINGS.map((o) => (
+            <button key={o} type="button" aria-pressed={parked.open.includes(o)} onClick={() => game?.toggleOpening(o)}>
+              {text.opening[o]}
+            </button>
+          ))}
+        </div>
+        {opens && <p className="quiet small">{text.touchHint}</p>}
       </div>
       <aside className="spec">
         <dl className="bars">

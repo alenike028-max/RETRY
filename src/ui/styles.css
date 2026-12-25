@@ -222,6 +222,8 @@ kbd { padding: 0.05rem 0.35rem; border: 1px solid var(--rule); border-radius: 3p
 .car-name { animation: rise 0.5s; }
 .car-name h1 { font-size: 2.8rem; }
 .car-name p { margin-top: 0.3rem; }
+.touch { display: flex; flex-wrap: wrap; gap: 0.35rem; max-width: 20rem; margin-top: 0.8rem; }
+.touch button { padding: 0.3rem 0.7rem; }
 .picker { display: flex; flex-wrap: wrap; gap: 0.35rem; }
 .picker button { padding: 0.5rem 0.9rem; }
 .spec { flex: none; width: 18rem; max-height: 100%; padding: 0.9rem 1.1rem 1.1rem; border: 1px solid var(--rule); border-radius: 8px; background: var(--panel); backdrop-filter: blur(8px); overflow: auto; pointer-events: auto; animation: rise 0.45s; }

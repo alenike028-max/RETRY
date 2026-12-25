@@ -11,10 +11,13 @@ import {
   PlaneGeometry,
   PMREMGenerator,
   RingGeometry,
+  Raycaster,
   Scene,
   SpotLight,
+  Vector2,
   type WebGPURenderer,
 } from 'three/webgpu';
+import type { Opening } from '../game/cars';
 import type { CarModel } from './carModel';
 
 /** The garage: a car on a turntable under studio lights. */
@@ -26,6 +29,8 @@ export class Studio {
   private angle = 0.6;
   /** Slides a newly chosen car in. */
   private entry = 1;
+  lights = true;
+  private readonly ray = new Raycaster();
   /** Share of the screen's width that the car stands left of the middle. */
   aside = 0.09;
   private offset = 0.09;
@@ -83,7 +88,17 @@ export class Studio {
     if (slide) this.entry = 0;
   }
 
+  /** The door or bonnet at a point of the screen, from -1 to 1. */
+  pick(x: number, y: number): Opening | null {
+    const { car } = this;
+    if (!car) return null;
+    this.ray.setFromCamera(new Vector2(x, y), this.camera);
+    const [hit] = this.ray.intersectObject(car.root, true).filter((h) => h.object instanceof Mesh);
+    return hit ? car.openingOf(hit.object) : null;
+  }
+
   update(dt: number, drag: number): void {
+    this.car?.stand(dt, this.lights);
     this.angle += dt * 0.32 + drag;
     this.offset += (this.aside - this.offset) * Math.min(1, dt * 5);
     this.entry = Math.min(1, this.entry + dt * 1.9);

@@ -37,7 +37,7 @@ import { CROSSING } from '../world/fauna';
 import { CUSTOM } from '../../server/stageCode';
 import { isCustom, stageById } from '../world/customStage';
 import { type AwardId, countRun, earned, type RunFacts } from './awards';
-import { carById, CARS, type CarId, type CarSetup, type UpgradeId } from './cars';
+import { carById, CARS, type CarId, type CarSetup, type UpgradeId, type Opening } from './cars';
 import { cupById, finishStage, isOver, mended, type JobId, newCup, prizeOf, repair, standings, startStage } from './cup';
 import { Director } from './director';
 import { buyLamps, buyUpgrade, fitted, rewardFor } from './economy';
@@ -143,6 +143,15 @@ export class Game {
       if (document.hidden) this.pause();
     });
     for (const type of ['pointerdown', 'keydown'] as const) window.addEventListener(type, () => this.audio.unlock());
+    let pressed = { x: 0, y: 0 };
+    window.addEventListener('pointerdown', (e) => (pressed = { x: e.clientX, y: e.clientY }));
+    window.addEventListener('click', (e) => {
+      // A click on the car opens a door. A drag turns it, and buttons do their own work.
+      if (get().phase !== 'garage' || get().panel || Math.hypot(e.clientX - pressed.x, e.clientY - pressed.y) > 6) return;
+      if (e.target instanceof Element && e.target.closest('button, input, label, a, aside, nav, section, header')) return;
+      const id = this.view.studio.pick((e.clientX / window.innerWidth) * 2 - 1, 1 - (e.clientY / window.innerHeight) * 2);
+      if (id) this.toggleOpening(id);
+    });
     window.addEventListener('pointermove', (e) => {
       if (e.buttons !== 1 || e.target instanceof HTMLInputElement) return;
       const { phase } = get();
@@ -232,6 +241,18 @@ export class Game {
     if (cup && !cup.serviced) updateProfile({ cup: repair(cup, jobs) });
     this.workDone = [];
     void this.showGarageCar();
+  }
+
+  toggleOpening(id: Opening): void {
+    const open = this.garageCar?.toggle(id) ?? false;
+    const { parked } = get();
+    set({ parked: { ...parked, open: open ? [...parked.open.filter((o) => o !== id), id] : parked.open.filter((o) => o !== id) } });
+  }
+
+  toggleParkedLights(): void {
+    const { parked } = get();
+    this.view.studio.lights = !parked.lights;
+    set({ parked: { ...parked, lights: !parked.lights } });
   }
 
   /** Shows the car in the service park with these jobs finished. */
@@ -1231,6 +1252,7 @@ export class Game {
     this.garageCar?.dispose();
     this.garageCar = car;
     this.view.studio.show(car, !same);
+    set({ parked: { ...get().parked, open: [] } });
   }
 
   private braking({ vehicle }: Session): boolean {

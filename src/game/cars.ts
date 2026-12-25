@@ -8,11 +8,22 @@ export type RimStyle = 'original' | 'five' | 'multi' | 'disc';
 export const UPGRADES: readonly UpgradeId[] = ['engine', 'brakes', 'tyres', 'suspension', 'weight'];
 export type Graphic = 'none' | 'stripes' | 'slash' | 'check' | 'wave';
 export const GRAPHICS: readonly Graphic[] = ['none', 'stripes', 'slash', 'check', 'wave'];
+/** What can be opened by hand in the service park. */
+export type Opening = 'hood' | 'door_l' | 'door_r';
+export const OPENINGS: readonly Opening[] = ['hood', 'door_l', 'door_r'];
 export const LONGEST_NAME = 14;
 export const RIM_STYLES: readonly RimStyle[] = ['original', 'five', 'multi', 'disc'];
 export const MAX_LEVEL = 3;
 
-type Point = readonly [x: number, y: number, z: number];
+export type Point = readonly [x: number, y: number, z: number];
+
+/** Lamps on the left of the car, in the vehicle frame. The right side mirrors them. */
+export interface LampPlaces {
+  readonly front: readonly Point[];
+  readonly rear: Point;
+  /** Size of the glare around each headlight, metres. */
+  readonly size: number;
+}
 
 export interface CarSpec {
   readonly id: CarId;
@@ -28,6 +39,9 @@ export interface CarSpec {
   /** Driver's eye and hips in the vehicle frame. The co-driver mirrors the hips. */
   readonly eye: Point;
   readonly hips: Point;
+  readonly lamps: LampPlaces;
+  /** The model has no engine, so one is built for it. */
+  readonly bareBay?: true;
   /** Dashboard screen that shows gear and speed. */
   readonly display?: DashPlace;
 }
@@ -36,30 +50,36 @@ export const CARS: readonly CarSpec[] = [
   {
     id: 'yfour', name: 'Y-Four Rally', model: 'yaris.glb', base: [0.76, 0.76, 0.76], spread: 0.33,
     tune: { power: 1.12, brake: 1.04, grip: 0.99, mass: 1.02, spring: 1.05 }, power: 425,
+    lamps: { front: [[0.62, 0.2, 1.81], [0.52, 0.19, 1.89]], rear: [0.59, 0.53, -1.67], size: 1.1 },
     eye: [0.33, 0.7, -0.24], hips: [0.34, -0.14, -0.42],
     display: { at: [0.326, 0.496, 0.343], width: 0.088, lean: 0.4 },
   },
   {
     id: 'rx20', name: 'RX-20 Rally', model: 'i20.glb', base: [0.15, 0.32, 0.5],
     tune: { power: 1, brake: 1, grip: 1, mass: 1, spring: 1 }, power: 380,
+    lamps: { front: [[0.66, 0.14, 1.82], [0.55, 0.12, 1.91]], rear: [0.57, 0.37, -1.85], size: 1.1 },
     eye: [0.35, 0.56, -0.28], hips: [0.36, -0.12, -0.42],
     display: { at: [0.3405, 0.358, 0.396], width: 0.092, lean: 0.4 },
   },
   {
     id: 'tr3', name: 'TR-3 Rallycross', model: 'audi.glb', base: [1, 1, 1], spread: 0.4,
     tune: { power: 1.2, brake: 1.06, grip: 1.01, mass: 1.06, spring: 1.12 }, power: 455,
+    lamps: { front: [[0.64, 0.18, 1.74], [0.55, 0.15, 1.86]], rear: [0.6, 0.34, -1.9], size: 1.1 },
     eye: [0.33, 0.62, -0.24], hips: [0.34, -0.17, -0.47],
     display: { at: [0.33, 0.423, 0.484], width: 0.15, lean: 0.1 },
   },
   {
     id: 'hfour', name: 'H-Four Classic', model: 'lancia.glb', base: [0.5, 0.5, 0.5], spread: 0.35,
     tune: { power: 0.9, brake: 0.92, grip: 0.97, mass: 0.93, spring: 0.92 }, power: 340,
+    lamps: { front: [[0.49, 0.23, 1.92], [0.64, 0.23, 1.92], [0.1, 0.27, 2.07], [0.29, 0.27, 2.07]], rear: [0.69, 0.3, -1.9], size: 0.85 },
+    bareBay: true,
     eye: [0.35, 0.69, 0.05], hips: [0.35, -0.08, -0.12],
     display: { at: [0.35, 0.45, 0.585], width: 0.12, lean: 0.25 },
   },
   {
     // No cabin to sit in, so the inside view starts at the windscreen.
     id: 'retry4', name: 'RETRY 4', tune: { power: 0.88, brake: 0.96, grip: 1.03, mass: 0.92, spring: 0.95 }, power: 335,
+    lamps: { front: [[0.62, 0.21, 2.03]], rear: [0.62, 0.36, -2.06], size: 1.2 },
     eye: [0.3, 0.8, 0.5], hips: [0.36, -0.1, -0.4],
   },
 ];

@@ -138,8 +138,8 @@ export class Session {
     }
   }
 
-  notesNow(): PaceNote[] {
-    return this.pace.update(this.index, this.vehicle.speed);
+  notesNow(talk: number): PaceNote[] {
+    return this.pace.update(this.index, this.vehicle.speed, talk);
   }
 
   /** What the car did on the course since the last call. */

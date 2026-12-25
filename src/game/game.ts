@@ -70,6 +70,8 @@ export class Game {
   private lights = false;
   private wipersOn = false;
   private wiperPhase = 0;
+  /** Seconds since a wheel last touched the ground. */
+  private airborne = 0;
   private mud = 0;
   private dirt = 0;
   private wasWet = false;
@@ -440,7 +442,7 @@ export class Game {
       if (phase === 'menu' || phase === 'intro') this.menuCamera(session);
       else this.rig.update(elapsed, session.target);
       this.poseMarshal(session, elapsed);
-      this.sound(session, phase);
+      this.sound(session, phase, elapsed);
     } else {
       this.audio.hush();
     }
@@ -500,7 +502,7 @@ export class Game {
 
   private whileDriving(session: Session, elapsed: number): void {
     const { profile } = get();
-    const due = session.notesNow();
+    const due = session.notesNow(this.voice.talk);
     if (due.length > 0) this.voice.say(due.map((n) => noteText(n, profile.language)).join('. '), profile.language);
     this.overturnedFor = session.vehicle.overturned ? this.overturnedFor + elapsed : 0;
     this.judge(session);
@@ -540,7 +542,7 @@ export class Game {
       wet ||= w.surface === 'water';
     }
     if (wet && !this.wasWet && pace > 0.2) {
-      this.audio.splash();
+      this.audio.splash(pace);
       // The first splash covers the glass at once.
       this.mud = Math.min(1, this.mud + 0.25 * pace);
       this.water = 1.6 * pace;
@@ -561,7 +563,9 @@ export class Game {
     const { rain, snow } = session.weather.now;
     const running = this.wipersOn || this.wiperPhase > 0;
     if (running) {
+      const stroke = Math.floor(this.wiperPhase);
       this.wiperPhase += dt * 1.9;
+      if (inside && Math.floor(this.wiperPhase) !== stroke) this.audio.wipe();
       if (this.wiperPhase >= 2) this.wiperPhase = this.wipersOn ? this.wiperPhase - 2 : 0;
       if (inside) this.mud = Math.max(0, this.mud - dt * 0.5);
     }
@@ -603,21 +607,48 @@ export class Game {
     marshal.update(dt);
   }
 
-  private sound(session: Session, phase: string): void {
-    const { vehicle, damage, weather } = session;
+  private sound({ vehicle, damage, weather }: Session, phase: string, elapsed: number): void {
+    const resting = phase === 'menu' || phase === 'intro';
     let slide = 0;
-    for (const w of vehicle.wheels) if (w.grounded) slide = Math.max(slide, w.attached ? w.slip - 1 : 1);
+    let scrape = 0;
+    let flat = 0;
+    let contact = 0;
+    for (const w of vehicle.wheels) {
+      if (!w.grounded) continue;
+      contact = 1;
+      if (!w.attached) scrape = 1;
+      else {
+        slide = Math.max(slide, w.slip - 1);
+        if (w.flat) flat = 1;
+      }
+    }
+    if (contact === 0) this.airborne += elapsed;
+    else {
+      if (this.airborne > 0.22 && phase === 'running') this.audio.land(this.airborne);
+      this.airborne = 0;
+    }
+    const inside = this.rig.view === 'cockpit' && !resting;
     this.audio.update({
-      rpm: vehicle.drivetrain.rpm,
-      throttle: this.drive.throttle,
-      speed: vehicle.speed,
-      slide,
-      surface: vehicle.wheels.find((w) => w.grounded)?.surface ?? 'asphalt',
-      rain: weather.now.rain,
-      wind: weather.now.wind,
-      inside: this.rig.view === 'cockpit',
-      engine: damage.engine >= 1 ? 0 : phase === 'menu' || phase === 'intro' ? 0.55 : 1,
-      misfire: damage.engine,
+      engine: {
+        rpm: vehicle.drivetrain.rpm,
+        throttle: this.drive.throttle,
+        speed: vehicle.speed,
+        shifting: vehicle.drivetrain.shifting,
+        misfire: damage.engine,
+        level: damage.engine >= 1 ? 0 : resting ? 0.5 : 1,
+      },
+      ground: {
+        speed: vehicle.speed,
+        slide: Math.min(Math.max(slide, 0), 1),
+        surface: vehicle.wheels.find((w) => w.grounded)?.surface ?? 'asphalt',
+        rain: weather.now.rain,
+        wind: weather.now.wind,
+        inside,
+        contact,
+        scrape,
+        flat,
+        level: 1,
+      },
     });
   }
 

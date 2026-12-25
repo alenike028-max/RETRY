@@ -1,8 +1,16 @@
 import type { PaceNote } from '../world/route';
 
-/** Metres of warning at standstill, and seconds of warning added with speed. */
-const LEAD_DISTANCE = 32;
+/** Metres of warning at standstill, and seconds between the last word and the bend. */
+const LEAD_DISTANCE = 34;
 const LEAD_TIME = 3;
+/** Notes closer than this to the end of the one before are read with it. */
+const CHAIN_GAP = 45;
+const CHAIN_LENGTH = 3;
+
+function follows(due: readonly PaceNote[], note: PaceNote): boolean {
+  const last = due.at(-1);
+  return !!last && due.length < CHAIN_LENGTH && note.index - last.index - last.length < CHAIN_GAP;
+}
 
 /** Decides when the co-driver reads each note. The list may keep growing. */
 export class PaceCaller {
@@ -10,11 +18,11 @@ export class PaceCaller {
 
   constructor(private readonly notes: readonly PaceNote[]) {}
 
-  /** Notes to read now. */
-  update(index: number, speed: number): PaceNote[] {
-    const reach = index + LEAD_DISTANCE + Math.max(0, speed) * LEAD_TIME;
+  /** Notes to read now. `talk` is how many seconds the co-driver needs to say them. */
+  update(index: number, speed: number, talk = 0): PaceNote[] {
+    const reach = index + LEAD_DISTANCE + Math.max(0, speed) * (LEAD_TIME + talk);
     const due: PaceNote[] = [];
-    for (let note = this.notes[this.next]; note && note.index <= reach; note = this.notes[this.next]) {
+    for (let note = this.notes[this.next]; note && (note.index <= reach || follows(due, note)); note = this.notes[this.next]) {
       this.next++;
       if (note.index + note.length > index) due.push(note);
     }

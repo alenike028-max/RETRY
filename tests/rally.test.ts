@@ -43,6 +43,26 @@ describe('pace notes', () => {
     expect(count).toBe(2);
   });
 
+  it('are finished well before the bend, however long the co-driver talks', () => {
+    for (const speed of [8, 20, 35]) {
+      for (const talk of [1, 2.5]) {
+        const c = new PaceCaller(notes);
+        let i = 0;
+        while (!c.update(i, speed, talk).some((n) => n.index === 200)) i++;
+        expect((200 - i) / speed - talk).toBeGreaterThan(2.9);
+      }
+    }
+  });
+
+  it('are read together when the next bend follows at once', () => {
+    const bend = (index: number): PaceNote => ({ index, kind: 'left', grade: 3, long: false, length: 30 });
+    const c = new PaceCaller([bend(200), bend(260), bend(500)]);
+    let i = 0;
+    let due: PaceNote[] = [];
+    while (due.length === 0) due = c.update(i++, 10);
+    expect(due.map((n) => n.index)).toEqual([200, 260]);
+  });
+
   it('lists what comes next with distances', () => {
     const c = new PaceCaller(notes);
     expect(c.upcoming(150, 3).map((n) => n.index - 150)).toEqual([50, 270]);

@@ -1,40 +1,30 @@
-import type { SurfaceId } from '../physics/surfaces';
+import type { EngineInput } from './engineSynth';
+import type { GroundInput } from './groundSynth';
+import { crashSound, landingSound, outdoorEcho, splashSound, wiperSound } from './impacts';
+import workletUrl from './worklet.ts?worker&url';
 
-/** Filter frequency and loudness of tyres rolling and sliding on each surface. */
-const TYRES: Readonly<Record<SurfaceId, readonly [tone: number, roll: number, slide: number]>> = {
-  asphalt: [900, 0.05, 0.4],
-  gravel: [1700, 0.24, 0.35],
-  mud: [480, 0.2, 0.3],
-  snow: [700, 0.12, 0.2],
-  grass: [650, 0.12, 0.2],
-  sand: [520, 0.16, 0.22],
-  water: [1300, 0.4, 0.4],
-};
+/** Forces for which a crash is computed in advance, softest first. */
+const CRASHES = [0.12, 0.35, 0.65, 1] as const;
 
 export interface SoundFrame {
-  readonly rpm: number;
-  readonly throttle: number;
-  readonly speed: number;
-  readonly slide: number;
-  readonly surface: SurfaceId;
-  readonly rain: number;
-  readonly wind: number;
-  readonly inside: boolean;
-  /** 0 silences the engine. */
-  readonly engine: number;
-  /** Broken engines misfire. */
-  readonly misfire: number;
+  readonly engine: EngineInput;
+  readonly ground: GroundInput;
 }
 
-/** All sounds are synthesised, so there are no audio files to license. */
+/** Engine, road, weather, and impacts. Everything is computed, so there are no recordings to license. */
 export class GameAudio {
   private context: AudioContext | null = null;
   private master!: GainNode;
-  private engine!: { low: OscillatorNode; mid: OscillatorNode; sub: OscillatorNode; filter: BiquadFilterNode; gain: GainNode };
-  private tyres!: { filter: BiquadFilterNode; gain: GainNode };
-  private air!: { filter: BiquadFilterNode; gain: GainNode };
-  private rain!: { gain: GainNode };
-  private noise!: AudioBuffer;
+  /** Sounds of the world, some of which come back as an echo. */
+  private world!: GainNode;
+  private echo!: GainNode;
+  private exhaust!: { filter: BiquadFilterNode; gain: GainNode };
+  private bay!: { filter: BiquadFilterNode; gain: GainNode };
+  private engine: AudioWorkletNode | null = null;
+  private ground: AudioWorkletNode | null = null;
+  private last: SoundFrame | null = null;
+  private hushed = true;
+  private samples: { crashes: AudioBuffer[]; splash: AudioBuffer; landing: AudioBuffer; wiper: AudioBuffer } | null = null;
   private level = 0.7;
 
   /** Browsers only allow sound after a click or key press. */
@@ -43,41 +33,64 @@ export class GameAudio {
       if (this.context.state === 'suspended') void this.context.resume();
       return;
     }
-    const c = new AudioContext();
+    const c = new AudioContext({ latencyHint: 'interactive' });
     this.context = c;
     this.master = c.createGain();
     this.master.gain.value = this.level;
     const limiter = c.createDynamicsCompressor();
+    limiter.threshold.value = -14;
+    limiter.ratio.value = 5;
+    limiter.attack.value = 0.004;
+    limiter.release.value = 0.16;
     this.master.connect(limiter).connect(c.destination);
+    this.world = c.createGain();
+    this.world.connect(this.master);
 
-    this.noise = c.createBuffer(1, c.sampleRate * 2, c.sampleRate);
-    const data = this.noise.getChannelData(0);
-    for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
-
-    const filter = c.createBiquadFilter();
-    filter.type = 'lowpass';
-    filter.Q.value = 1.2;
-    const drive = c.createWaveShaper();
-    drive.curve = Float32Array.from({ length: 257 }, (_, i) => Math.tanh(((i - 128) / 128) * 2.6));
-    const gain = c.createGain();
-    gain.gain.value = 0;
-    const voice = (type: OscillatorType, level: number, detune: number): OscillatorNode => {
-      const o = c.createOscillator();
-      o.type = type;
-      o.detune.value = detune;
-      const g = c.createGain();
-      g.gain.value = level;
-      o.connect(g).connect(drive);
-      o.start();
-      return o;
+    const buffer = (data: Float32Array<ArrayBuffer>): AudioBuffer => {
+      const b = c.createBuffer(1, data.length, c.sampleRate);
+      b.copyToChannel(data, 0);
+      return b;
     };
-    this.engine = { low: voice('sawtooth', 0.4, 0), mid: voice('sawtooth', 0.26, 9), sub: voice('square', 0.24, 0), filter, gain };
-    drive.connect(filter).connect(gain).connect(this.master);
-    this.tyres = this.hiss('bandpass', 1.1);
-    this.air = this.hiss('lowpass', 0.4);
-    const rain = this.hiss('highpass', 0.5);
-    rain.filter.frequency.value = 2600;
-    this.rain = rain;
+    const space = c.createConvolver();
+    space.buffer = buffer(outdoorEcho(c.sampleRate));
+    this.echo = c.createGain();
+    this.echo.gain.value = 0.2;
+    this.world.connect(space).connect(this.echo).connect(this.master);
+    this.samples = {
+      crashes: CRASHES.map((force) => buffer(crashSound(c.sampleRate, force))),
+      splash: buffer(splashSound(c.sampleRate)),
+      landing: buffer(landingSound(c.sampleRate)),
+      wiper: buffer(wiperSound(c.sampleRate)),
+    };
+
+    const route = (): { filter: BiquadFilterNode; gain: GainNode } => {
+      const filter = c.createBiquadFilter();
+      filter.type = 'lowpass';
+      filter.Q.value = 0.4;
+      const gain = c.createGain();
+      filter.connect(gain).connect(this.world);
+      return { filter, gain };
+    };
+    this.exhaust = route();
+    this.bay = route();
+    void this.startSynths(c);
+  }
+
+  private async startSynths(c: AudioContext): Promise<void> {
+    try {
+      await c.audioWorklet.addModule(workletUrl);
+    } catch (cause) {
+      // Impacts and voices still work without it.
+      console.warn('Engine sound is not available', cause);
+      return;
+    }
+    this.engine = new AudioWorkletNode(c, 'retry-engine', { numberOfInputs: 0, outputChannelCount: [2] });
+    const split = c.createChannelSplitter(2);
+    this.engine.connect(split);
+    split.connect(this.exhaust.filter, 0);
+    split.connect(this.bay.filter, 1);
+    this.ground = new AudioWorkletNode(c, 'retry-ground', { numberOfInputs: 0, outputChannelCount: [1] });
+    this.ground.connect(this.world);
   }
 
   setVolume(level: number): void {
@@ -85,93 +98,76 @@ export class GameAudio {
     if (this.context) this.master.gain.setTargetAtTime(level, this.context.currentTime, 0.05);
   }
 
-  update(f: SoundFrame): void {
+  update(frame: SoundFrame): void {
     const c = this.context;
     if (!c) return;
-    const now = c.currentTime;
-    const set = (p: AudioParam, v: number, lag = 0.03): void => void p.setTargetAtTime(v, now, lag);
-    // Four cylinders fire twice per turn of the crankshaft.
-    const wobble = f.misfire > 0 ? 1 - f.misfire * 0.12 * Math.random() : 1;
-    const base = (f.rpm / 30) * wobble;
-    set(this.engine.low.frequency, base);
-    set(this.engine.mid.frequency, base * 1.5);
-    set(this.engine.sub.frequency, base / 2);
-    set(this.engine.filter.frequency, 260 + f.rpm * (0.16 + 0.42 * f.throttle) * (f.inside ? 0.55 : 1));
-    set(this.engine.gain.gain, f.engine * (0.1 + 0.16 * f.throttle + (f.rpm / 7600) * 0.08) * (Math.random() < f.misfire * 0.12 ? 0.2 : 1));
-    const [tone, roll, slide] = TYRES[f.surface];
-    const pace = Math.min(Math.abs(f.speed) / 30, 1);
-    set(this.tyres.filter.frequency, tone * (0.7 + 0.6 * pace));
-    set(this.tyres.gain.gain, roll * pace + slide * Math.min(f.slide, 1) * Math.min(1, pace * 3), 0.06);
-    set(this.air.filter.frequency, 240 + 900 * pace);
-    set(this.air.gain.gain, 0.16 * pace * pace + f.wind * 0.007, 0.15);
-    set(this.rain.gain.gain, f.rain * (f.inside ? 0.075 : 0.045), 0.3);
+    this.last = frame;
+    this.hushed = false;
+    const { inside } = frame.ground;
+    const set = (p: AudioParam, v: number): void => void p.setTargetAtTime(v, c.currentTime, 0.04);
+    // The cabin muffles the exhaust, and lets the gears and the turbo through.
+    set(this.exhaust.filter.frequency, inside ? 1500 : 11000);
+    set(this.exhaust.gain.gain, inside ? 0.6 : 0.72);
+    set(this.bay.filter.frequency, inside ? 7000 : 9500);
+    set(this.bay.gain.gain, inside ? 0.95 : 0.5);
+    set(this.echo.gain, inside ? 0.05 : 0.2);
+    this.engine?.port.postMessage(frame.engine);
+    this.ground?.port.postMessage(frame.ground);
   }
 
   /** Fades every continuous sound, for menus and pauses. */
   hush(): void {
-    const c = this.context;
-    if (!c) return;
-    for (const { gain } of [this.engine, this.tyres, this.air, this.rain]) gain.gain.setTargetAtTime(0, c.currentTime, 0.08);
+    if (this.hushed || !this.last) return;
+    this.hushed = true;
+    this.engine?.port.postMessage({ ...this.last.engine, level: 0 } satisfies EngineInput);
+    this.ground?.port.postMessage({ ...this.last.ground, level: 0 } satisfies GroundInput);
   }
 
+  /** Start signal. */
   beep(high: boolean): void {
     const c = this.context;
     if (!c) return;
     const o = c.createOscillator();
     o.type = 'square';
     o.frequency.value = high ? 990 : 495;
-    this.fade(o, high ? 0.7 : 0.22, 0.09);
+    const gain = c.createGain();
+    gain.gain.setValueAtTime(0.09, c.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.0008, c.currentTime + (high ? 0.7 : 0.22));
+    o.connect(gain).connect(this.master);
     o.start();
     o.stop(c.currentTime + 0.8);
   }
 
   /** Metal on something hard. `strength` is the velocity change in m/s. */
   crash(strength: number): void {
-    const level = Math.min(0.9, 0.12 + strength * 0.055);
-    this.burst(150 + strength * 6, 'lowpass', level, 0.32);
-    this.burst(2600, 'bandpass', level * 0.4, 0.16);
+    const force = Math.min(1, strength / 12);
+    const nearest = CRASHES.findIndex((f) => f >= force);
+    this.play(this.samples?.crashes[nearest < 0 ? CRASHES.length - 1 : nearest], 0.35 + 0.65 * force, 0.88 + Math.random() * 0.26);
   }
 
-  splash(): void {
-    this.burst(1200, 'bandpass', 0.55, 0.7);
+  splash(pace: number): void {
+    this.play(this.samples?.splash, 0.35 + 0.6 * pace, 0.9 + Math.random() * 0.2);
   }
 
-  private burst(frequency: number, type: BiquadFilterType, level: number, seconds: number): void {
+  /** The car comes down after `air` seconds off the ground. */
+  land(air: number): void {
+    this.play(this.samples?.landing, Math.min(1, 0.25 + air * 0.8), 0.92 + Math.random() * 0.16);
+  }
+
+  wipe(): void {
+    this.play(this.samples?.wiper, 0.22, 0.95 + Math.random() * 0.1);
+  }
+
+  private play(buffer: AudioBuffer | undefined, level: number, rate: number): void {
     const c = this.context;
-    if (!c) return;
+    if (!c || !buffer) return;
     const source = c.createBufferSource();
-    source.buffer = this.noise;
-    const filter = c.createBiquadFilter();
-    filter.type = type;
-    filter.frequency.value = frequency;
-    source.connect(filter);
-    this.fade(filter, seconds, level);
-    source.start(0, Math.random());
-    source.stop(c.currentTime + seconds + 0.1);
-  }
-
-  private fade(node: AudioNode, seconds: number, level: number): void {
-    const c = this.context;
-    if (!c) return;
+    source.buffer = buffer;
+    // Slightly different every time, so repeated knocks do not sound copied.
+    source.playbackRate.value = rate;
     const gain = c.createGain();
-    gain.gain.setValueAtTime(level, c.currentTime);
-    gain.gain.exponentialRampToValueAtTime(0.0008, c.currentTime + seconds);
-    node.connect(gain).connect(this.master);
-  }
-
-  private hiss(type: BiquadFilterType, q: number): { filter: BiquadFilterNode; gain: GainNode } {
-    const c = this.context;
-    if (!c) throw new Error('Audio is locked');
-    const source = c.createBufferSource();
-    source.buffer = this.noise;
-    source.loop = true;
-    const filter = c.createBiquadFilter();
-    filter.type = type;
-    filter.Q.value = q;
-    const gain = c.createGain();
-    gain.gain.value = 0;
-    source.connect(filter).connect(gain).connect(this.master);
+    gain.gain.value = level;
+    source.connect(gain).connect(this.world);
     source.start();
-    return { filter, gain };
   }
 }

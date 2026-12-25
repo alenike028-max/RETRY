@@ -4,6 +4,7 @@ import type { Quality } from '../state/profile';
 import { useGameStore } from '../state/store';
 import { useGame, useText } from './context';
 import { Credits } from './Credits';
+import { SETTINGS_PAGES } from './hints';
 import { MusicPage } from './Music';
 
 const PAD: Readonly<Record<BindingId, string>> = {
@@ -45,7 +46,7 @@ export function Settings({ page }: { page: keyof typeof PAGES }) {
         <header>
           <h2>{text.settings}</h2>
           <div role="tablist" className="tabs">
-            {(['controls', 'graphics', 'music', 'credits'] as const).map((id) => (
+            {SETTINGS_PAGES.map((id) => (
               <button key={id} type="button" role="tab" aria-selected={page === id} onClick={() => game?.openPanel(id)}>
                 {text[id]}
               </button>
@@ -68,7 +69,7 @@ export function SettingsButton() {
   const game = useGame();
   const teeth = Array.from({ length: 8 }, (_, i) => `rotate(${i * 45} 12 12)`);
   return (
-    <button type="button" className="cog" aria-label={text.settings} title={text.settings} onClick={() => game?.openPanel('controls')}>
+    <button type="button" className="cog" aria-label={text.settings} title={text.settings} onClick={() => game?.openPanel(SETTINGS_PAGES[0])}>
       <svg viewBox="0 0 24 24" aria-hidden="true">
         <circle cx="12" cy="12" r="6.6" />
         <circle cx="12" cy="12" r="2.5" />

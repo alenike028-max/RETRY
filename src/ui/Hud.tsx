@@ -2,6 +2,7 @@ import type { PartId } from '../physics/damage';
 import { useGameStore } from '../state/store';
 import { useText } from './context';
 import { formatGap, formatTime, gearLabel, revFraction, speedKmh } from './format';
+import { hintsFor } from './hints';
 import { NoteIcon } from './NoteIcon';
 import { NowPlaying } from './Music';
 import { noteText, troubleText, weatherText } from './notes';
@@ -16,7 +17,10 @@ export function Hud() {
   const inLesson = useGameStore((s) => s.lesson !== null);
   return (
     <div className={inside ? 'hud inside' : 'hud'}>
-      {inLesson ? <LessonCard /> : <Progress />}
+      <div className="corner">
+        {inLesson ? <LessonCard /> : <Progress />}
+        <KeyHints />
+      </div>
       <PaceNotes />
       <Map />
       <Instruments />
@@ -53,6 +57,21 @@ function Progress() {
         {text.surfaces[surface]}, {text.weather[weather].toLowerCase()}
       </p>
     </div>
+  );
+}
+
+/** What the less obvious keys do. */
+function KeyHints() {
+  const text = useText();
+  const bindings = useGameStore((s) => s.profile.bindings);
+  return (
+    <ul className="key-hints">
+      {hintsFor(bindings).map(([id, key]) => (
+        <li key={id}>
+          <kbd>{key}</kbd> {text.hints[id]}
+        </li>
+      ))}
+    </ul>
   );
 }
 

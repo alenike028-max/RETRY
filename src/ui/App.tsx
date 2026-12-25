@@ -159,14 +159,14 @@ function Pause() {
             {text.leaveRun}
           </button>
         )}
+        <button type="button" onClick={() => game?.openPanel('graphics')}>
+          {text.graphics}
+        </button>
         <button type="button" onClick={() => game?.openPanel('music')}>
           {text.music}
         </button>
         <button type="button" onClick={() => game?.openPanel('controls')}>
           {text.controls}
-        </button>
-        <button type="button" onClick={() => game?.openPanel('graphics')}>
-          {text.graphics}
         </button>
       </nav>
     </main>

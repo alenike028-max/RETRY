@@ -17,7 +17,8 @@ import { Person } from './crew';
 
 export type Signal = 'show' | 'hold' | 'raise' | 'go' | 'rest';
 
-const BODY = { show: { stop: 1 }, hold: { stop: 1 }, raise: { raise: 1 }, go: { go: 1 }, rest: { stand: 1 } } as const;
+// Holding the arm out to the side keeps the flag clear of the face, seen from the car.
+const BODY = { show: { stop: 1 }, hold: { go: 1 }, raise: { raise: 1 }, go: { go: 1 }, rest: { stand: 1 } } as const;
 
 /** Directions of the pole and of the cloth hanging from it. The marshal faces +Z, with the right hand at -X. */
 const FLAG: Readonly<Record<Signal, readonly [pole: Vector3, cloth: Vector3]>> = {

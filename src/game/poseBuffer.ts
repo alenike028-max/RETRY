@@ -12,6 +12,9 @@ export class PoseBuffer {
   private readonly q0 = new Quaternion();
   private readonly q1 = new Quaternion();
 
+  /** The newest pose, without interpolation. */
+  readonly latest = { position: this.p1, rotation: this.q1 } as const;
+
   push(position: Vec, rotation: Quat): void {
     this.p0.copy(this.p1);
     this.q0.copy(this.q1);

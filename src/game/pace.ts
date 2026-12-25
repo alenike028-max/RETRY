@@ -6,10 +6,13 @@ import { WEATHER, type WeatherId } from '../world/weather';
 /** m/s, and m/s² when pulling away. */
 const TOP = 42;
 const PULL = 4;
-const known = new Map<string, number>();
+const known = new Map<string, readonly number[]>();
 
-/** Seconds a good driver needs for a stage: as fast as each bend allows, braking in time for the next. */
-export function parTime(spec: StageSpec, weather: WeatherId): number {
+/** Seconds a good driver needs for a stage. */
+export const parTime = (spec: StageSpec, weather: WeatherId): number => timesAlong(spec, weather).at(-1) ?? 0;
+
+/** Seconds a good driver needs to reach each metre: as fast as each bend allows, braking in time for the next. */
+export function timesAlong(spec: StageSpec, weather: WeatherId): readonly number[] {
   const key = `${spec.id}:${weather}`;
   const saved = known.get(key);
   if (saved !== undefined) return saved;
@@ -26,7 +29,8 @@ export function parTime(spec: StageSpec, weather: WeatherId): number {
   const at = (i: number): number => speeds[i] ?? TOP;
   for (let i = 1; i < speeds.length; i++) speeds[i] = Math.min(at(i), Math.sqrt(at(i - 1) ** 2 + 2 * PULL));
   for (let i = speeds.length - 2; i >= 0; i--) speeds[i] = Math.min(at(i), Math.sqrt(at(i + 1) ** 2 + 1.6 * (side[i] ?? 3)));
-  const time = speeds.reduce((sum, v) => sum + 1 / v, 0);
-  known.set(key, time);
-  return time;
+  let total = 0;
+  const times = speeds.map((v) => (total += 1 / v));
+  known.set(key, times);
+  return times;
 }

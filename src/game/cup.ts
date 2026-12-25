@@ -4,6 +4,7 @@ import { STAGES } from '../world/stages';
 import type { WeatherId } from '../world/weather';
 import { CARS, type CarId } from './cars';
 import { parTime } from './pace';
+import type { RivalPlan } from './rivals';
 
 export interface Cup {
   readonly id: string;
@@ -95,6 +96,14 @@ function rivalTime(state: CupState, rival: number, stage: number): number {
   random();
   // Everybody has better and worse days.
   return parTime(spec, leg.weather) * (cup.pace + rival * STEP + (random() - 0.5) * 0.05);
+}
+
+/** Rivals met on the road, by their place in `RIVALS`: slow ones ahead to catch, and the fastest one behind. */
+const ON_ROAD = [[6, 7], [5, 14], [3, 24], [0, -9]] as const;
+
+/** The other cars on the stage about to be driven, with the times they have in the standings. */
+export function rivalsOf(state: CupState): RivalPlan[] {
+  return ON_ROAD.map(([rival, head]) => ({ name: RIVALS[rival] ?? '', time: rivalTime(state, rival, state.next), head }));
 }
 
 export interface Standing {

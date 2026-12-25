@@ -3,6 +3,9 @@ export type CountdownCall = 3 | 2 | 1 | 0;
 
 const CALLS: readonly (readonly [at: number, call: CountdownCall])[] = [[1.4, 3], [2.5, 2], [3.6, 1], [4.7, 0]];
 
+/** Seconds from the start of the countdown to the go signal. */
+export const COUNTDOWN = CALLS.at(-1)?.[0] ?? 0;
+
 export class Countdown {
   private time = 0;
   private next = 0;

@@ -48,7 +48,7 @@ The full original brief is in `docs/BRIEF.md`.
 - `public/models/`: third-party models. The game must work if any of them is missing.
 - `src/ui/Credits.tsx`: the author and the credits required by the model licences. Keep it in step with `docs/ASSETS.md`.
 - `tests/`: headless simulations. Extend these when tuning handling.
-- `tools/blender/`: scripts that convert downloaded models.
+- `tools/blender/`: scripts that convert downloaded models. Then run `node tools/pack_models.mjs public/models/*.glb`, which compresses them without visible change; a test checks that every model is packed.
 
 ## Conventions
 

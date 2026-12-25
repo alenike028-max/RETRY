@@ -43,6 +43,14 @@ const SURFACE_MUD: Readonly<Record<string, number>> = { mud: 0.3, water: 0.35, g
 const get = useGameStore.getState;
 const set = useGameStore.setState;
 
+/** Starts loading the chosen car and the animals of the chosen stage. */
+function preload(profile: Profile): void {
+  const { model } = carById(profile.car);
+  if (model) void loadModel(model);
+  const { biome } = STAGES.find((s) => s.id === profile.stage) ?? OPEN_WORLD;
+  for (const species of CROSSING[biome]) void loadModel(`${species}.glb`);
+}
+
 export class Game {
   session: Session | null = null;
   readonly music = new MusicPlayer();
@@ -98,6 +106,9 @@ export class Game {
     const view = new SceneRenderer(container, forceWebGL);
     updateProfile(openingScene(get().profile, Math.random));
     const { profile } = get();
+    // Ask for everything at once: each of these would otherwise wait for the one before.
+    void loadModel('marshal.glb');
+    preload(profile);
     const [backend] = await Promise.all([view.init(profile.quality), initPhysics(), loadModel('driver.glb')]);
     const game = new Game(view);
     set({ backend });

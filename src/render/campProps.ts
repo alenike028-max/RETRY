@@ -15,7 +15,7 @@ import {
   type Texture,
   TorusGeometry,
 } from 'three/webgpu';
-import { BRANDS, type PropKind } from '../world/roadside';
+import { BRANDS, type PropKind, STAND } from '../world/roadside';
 import type { Model } from './assets';
 import { ENV } from './environment';
 import { merge, type PropPart } from './props';
@@ -233,6 +233,25 @@ function modelParts(root: Object3D, solid: MeshStandardNodeMaterial): KindParts 
   return variants.some((v) => v.length > 0) ? { variants, shared } : { variants: [], shared };
 }
 
+/** Covered steps for the public of an arena. The road is towards +Z. */
+function stand(brand: string): [BufferGeometry[], BufferGeometry[]] {
+  const { width, rows, depth, rise } = STAND;
+  const back = -rows * depth;
+  const steps = Array.from({ length: rows }, (_, r) => tint(box(width, (r + 1) * rise, depth, 0, ((r + 1) * rise) / 2, -(r + 0.5) * depth), r % 2 === 0 ? '#6d7276' : '#7d8286'));
+  const posts = [-1, 1].flatMap((side) => [0.1, back + 0.1].map((z) => tint(box(0.12, 5, 0.12, side * (width / 2 - 0.1), 2.5, z), '#2c3134')));
+  return [
+    [...steps, ...posts, tint(box(width, 3, 0.08, 0, 3.4, back), brand), tint(box(width + 0.5, 0.1, rows * depth + 0.9, 0, 5.05, back / 2 + 0.1), '#e8e6e0'), tint(box(width + 0.5, 0.85, 0.1, 0, 4.75, 0.5), brand)],
+    [-1, 1].map((side) => new PlaneGeometry(4.2, 0.79).translate(side * 2.7, 4.75, 0.56)),
+  ];
+}
+
+/** A tall pole with floodlights that look down on the road. */
+const mast = (): BufferGeometry[] => [
+  tint(new CylinderGeometry(0.1, 0.2, 11.5, 8).translate(0, 5.75, 0), '#8f9599'),
+  tint(box(2.7, 1.1, 0.22, 0, 11.6, 0.1), '#24282b'),
+  ...[-0.85, 0, 0.85].flatMap((x) => [11.35, 11.88].map((y) => tint(box(0.62, 0.36, 0.06, x, y, 0.24), '#fff6e0', 3.2))),
+];
+
 /** Lettering for the downloaded props. */
 const FACES: Readonly<Partial<Record<PropKind, () => BufferGeometry[]>>> = {
   tent: () => [new PlaneGeometry(2.3, 0.36).translate(0, 2.1, 2.34), new PlaneGeometry(4.4, 0.825).translate(0, 1.5, -2.2)],
@@ -288,6 +307,8 @@ export function campParts(pack: Model | null, scenery: Model | null = null): Rec
   const bales = fromLand('hay_small', (g) => merge([g, g.clone().translate(0.03, 0.5, 0.04)]));
   return {
     house: { variants: villageParts(), shared: [] },
+    stand: everyTeam(stand),
+    mast: plain(mast()),
     cabin: fromLand('cabin'),
     izba: fromLand('izba'),
     barn: fromLand('barn'),

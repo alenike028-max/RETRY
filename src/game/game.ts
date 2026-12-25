@@ -33,6 +33,7 @@ import { troubleText, weatherText } from '../ui/notes';
 import { Chatter, type Remark } from './chatter';
 import { openingScene } from '../world/opening';
 import { initPhysics, PHYSICS_DT } from '../world/physicsWorld';
+import { ARENA_GATE } from '../world/route';
 import { Stage } from '../world/stage';
 import type { WeatherId } from '../world/weather';
 import { CROSSING } from '../world/fauna';
@@ -44,6 +45,7 @@ import { cupById, finishStage, isOver, mended, type JobId, newCup, prizeOf, repa
 import { Director } from './director';
 import { buyLamps, buyUpgrade, fitted, rewardFor } from './economy';
 import { FREE, type GameEvent, planRun, type RunPlan } from './event';
+import { ARENA_DAMAGE, finishHeat, newKnockout, outcome, startHeat } from './knockout';
 import { FixedStepper } from './fixedStepper';
 import { decodeGhost, encodeGhost, GhostTrack } from './ghost';
 import { GhostGap } from './ghostGap';
@@ -220,7 +222,8 @@ export class Game {
     if (event !== this.event) this.stale = true;
     this.event = event;
     if (event.kind === 'cup' && !this.enterStage()) return;
-    if (this.stale || event.kind === 'cup' || get().phase !== 'menu') await this.build();
+    if (event.kind === 'knockout' && !this.enterHeat()) return;
+    if (this.stale || event.kind === 'cup' || event.kind === 'knockout' || get().phase !== 'menu') await this.build();
     this.view.setQuality(get().profile.quality);
     this.runMode = this.plan?.mode ?? get().profile.mode;
     this.callGhost();
@@ -244,6 +247,15 @@ export class Game {
 
   startCup(id: string): void {
     updateProfile({ cup: newCup(id, get().profile.car, 1 + Math.floor(Math.random() * 1e6)) });
+  }
+
+  startKnockout(): void {
+    updateProfile({ knockout: newKnockout(get().profile.car, 1 + Math.floor(Math.random() * 1e6)) });
+  }
+
+  leaveKnockout(): void {
+    updateProfile({ knockout: null });
+    if (this.event.kind === 'knockout') this.event = FREE;
   }
 
   leaveCup(): void {
@@ -309,6 +321,28 @@ export class Game {
     if (isOver(after)) this.closeCup();
     this.showCareer();
     return false;
+  }
+
+  /** Counts a start of the next heat. False when there is none left to drive. */
+  private enterHeat(): boolean {
+    const { knockout } = get().profile;
+    if (knockout && !outcome(knockout)) {
+      const after = startHeat(knockout);
+      updateProfile({ knockout: after });
+      if (!after.out) return true;
+      this.closeKnockout();
+    }
+    this.showCareer();
+    return false;
+  }
+
+  /** Pays the prize when the knock-out is over for the player. */
+  private closeKnockout(): { prize: number; place: number } | null {
+    const { knockout, credits, trophies } = get().profile;
+    const end = knockout && outcome(knockout);
+    if (!end) return null;
+    updateProfile({ credits: credits + end.prize, trophies: { ...trophies, arena: Math.min(end.place, trophies.arena ?? Infinity) } });
+    return end;
   }
 
   private showCareer(): void {
@@ -426,7 +460,7 @@ export class Game {
     this.dismissGhost();
     const { plan, session } = this;
     const { ghost } = get().profile;
-    if (!plan || !session || plan.spec.endless || plan.event.kind === 'school' || (ghost === 'off' && plan.event.kind !== 'duel')) return;
+    if (!plan || !session || plan.spec.endless || plan.event.kind === 'school' || plan.event.kind === 'knockout' || (ghost === 'off' && plan.event.kind !== 'duel')) return;
     void (async () => {
       const daily = plan.event.kind === 'daily' ? plan.event.date : undefined;
       const duel = plan.event.kind === 'duel' ? plan.event.duel : null;
@@ -684,7 +718,7 @@ export class Game {
     this.session = new Session(new Stage(spec, weather === 'snow', plan.luck), car, setup, weather, this.view, {
       crash: (strength) => this.crashed(strength),
       damage: (events) => this.damaged(events),
-    }, herd, { damage: plan.damage, replay: again?.tape, rivals, change: plan.change, compound: plan.compound, fragility: plan.event.kind === 'school' ? SCHOOL_DAMAGE : 1 });
+    }, herd, { damage: plan.damage, replay: again?.tape, rivals, change: plan.change, compound: plan.compound, fragility: plan.event.kind === 'school' ? SCHOOL_DAMAGE : spec.arena ? ARENA_DAMAGE : 1 });
     const lesson = again ? undefined : LESSONS.find((l) => plan.event.kind === 'school' && l.id === plan.event.lesson);
     this.trainer = lesson ? new Trainer(lesson, this.session.stage.route.notes) : null;
     this.lessonOver = 0;
@@ -718,7 +752,7 @@ export class Game {
   private rivalCars(plan: RunPlan): Promise<RivalCarView[]> {
     const others = CARS.filter((c) => c.id !== plan.car);
     return Promise.all((plan.rivals ?? []).map(async (_, i) => {
-      const model = others[i % others.length]?.model;
+      const model = others[(i + (plan.spec.arena ? plan.luck : 0)) % others.length]?.model;
       return new RivalCarView(model ? await loadModel(model.replace('.glb', '_parked.glb')) : null);
     }));
   }
@@ -739,7 +773,9 @@ export class Game {
       gate.root.position.set(p.x, stage.heightAt(p.x, p.z), p.z);
       gate.root.rotation.y = p.heading;
       const { route } = stage;
-      gate.fit(route.half(index), -Math.atan2(route.y(index + 1) - route.y(index - 1), 2));
+      const wide = stage.spec.arena ? ARENA_GATE : 1;
+      gate.root.scale.x = wide;
+      gate.fit(route.half(index) / wide, -Math.atan2(route.y(index + 1) - route.y(index - 1), 2));
     };
     put(this.startGate, stage.start + 11);
     this.startGate.signal(0, false);
@@ -836,7 +872,7 @@ export class Game {
     const finished =
       phase === 'finished' && !open
         ? {
-            ranked: plan.change === null, stage: spec.id, weather, mode: this.runMode, car: plan.car, time: session.time, splits: get().splits.map((s) => s.time),
+            ranked: plan.change === null && event.kind !== 'knockout', stage: spec.id, weather, mode: this.runMode, car: plan.car, time: session.time, splits: get().splits.map((s) => s.time),
             luck: plan.luck, change: plan.change, ghost: encodeGhost(session.ghost.frames), daily: event.kind === 'daily' ? event.date : undefined,
           }
         : null;
@@ -858,6 +894,11 @@ export class Game {
       const after = finishStage(cup, finished ? session.time : null, session.damage.save());
       updateProfile({ cup: after });
       if (isOver(after)) won = this.closeCup();
+    }
+    const { knockout } = get().profile;
+    if (event.kind === 'knockout' && knockout) {
+      updateProfile({ knockout: finishHeat(knockout, finished ? session.time : null, session.rivals?.arrival ?? undefined) });
+      won = this.closeKnockout();
     }
     const { panels, wheels, engine } = session.damage;
     const awards = this.giveAwards({
@@ -948,7 +989,7 @@ export class Game {
         dt: moving ? dt : 0,
         // Eyes adjust to the darker cabin.
         // By night the title screen needs more light for the car to be seen at all.
-        dim: phase === 'menu' || phase === 'intro' || phase === 'podium' ? 0.76 + ENV.night.value * 3.6 : this.rig.view === 'cockpit' && session.car.spec.display ? 1.35 : 1,
+        dim: phase === 'menu' || phase === 'intro' || phase === 'podium' ? 0.76 + ENV.night.value * (session.stage.spec.arena ? 0.3 : 3.6) : this.rig.view === 'cockpit' && session.car.spec.display ? 1.35 : 1,
         car: {
           wheels: session.vehicle.wheels,
           damage: session.damage,
@@ -1223,7 +1264,7 @@ export class Game {
     if (!marshal) return;
     const { phase, count } = get();
     const menu = phase === 'menu' || phase === 'intro';
-    const p = stage.poseAt(stage.start);
+    const p = stage.startPose();
     // In front of the car while it waits, at the roadside for the start.
     const [ahead, right] = menu ? [4.1, 0.2] : [4.6, 2.5];
     const x = p.x + Math.sin(p.heading) * ahead - Math.cos(p.heading) * right;
@@ -1376,7 +1417,7 @@ export class Game {
       ghostGap: this.rival?.gap.at(session.index, session.time) ?? null,
       style: session.style.points,
       trick: session.style.current,
-      near: session.rivals?.nearest(session.index, 150) ?? null,
+      near: session.rivals?.nearest(session.index, session.stage.spec.arena ? 900 : 150) ?? null,
       lesson: this.trainer?.view ?? null,
       toGate: Math.max(0, session.course.next - session.index),
       weather: session.weather.id,

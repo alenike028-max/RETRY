@@ -72,6 +72,7 @@ Done:
 - Service park with the damaged car on show, a running clock, and suggested work.
 - Mechanics in team colours who lean over cars and carry tyres.
 - Race number, driver's name, and five graphics for every car, drawn on the bodywork.
+- Prova spettacolo: a knock-out for eight drivers in an arena with stands and floodlights, over a quarter-final, a semi-final, and a final at night. Two cars race side by side on one road with walls along its edges and two narrow parts. They can hit each other, and the first across the line goes on.
 - Prize giving at the end of a championship: the top three on the podium, a cup, confetti, and fans.
 - Time won and lost against the ghost, stretch by stretch, on the results page.
 - Rally school: handbrake, drifting, and pace notes, with tasks checked while driving.

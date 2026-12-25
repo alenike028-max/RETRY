@@ -27,6 +27,8 @@ export interface StageSpec {
   readonly frozen?: boolean;
   /** No accidents on the road. */
   readonly calm?: boolean;
+  /** One road with a lane for each of two cars, walls along its edges, and stands on both sides. */
+  readonly arena?: boolean;
 }
 
 /** The weather a stage really gets: rain turns to snow where it is frozen. */

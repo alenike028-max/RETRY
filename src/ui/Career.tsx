@@ -9,6 +9,7 @@ import { stageById } from '../world/customStage';
 import { useGame, useText } from './context';
 import { formatGap, formatTime } from './format';
 import { StageRanking } from './Leaderboard';
+import { Knockout } from './Knockout';
 import { School } from './School';
 import { StageMap } from './StageMap';
 import { Tyres } from './Tyres';
@@ -24,6 +25,7 @@ export function Career() {
       {serving ? <div aria-hidden /> : <DailyCard />}
       {cup ? <CupProgress key={cup.next} state={cup} /> : <CupList />}
       {serving && <DailyCard />}
+      <Knockout />
       <School />
       <Awards />
     </div>

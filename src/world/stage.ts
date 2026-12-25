@@ -1,7 +1,7 @@
 import type { SurfaceId } from '../physics/surfaces';
 import type { Ground } from '../physics/vehicle';
 import { fbm } from './noise';
-import { type Feature, landAt, type River, riverCentre, Route, START_INDEX, TUNNEL } from './route';
+import { type Feature, landAt, type River, riverCentre, LANE, Route, START_INDEX, TUNNEL } from './route';
 import { Roadside } from './roadside';
 import type { StageSpec } from './stages';
 
@@ -13,6 +13,8 @@ const REACH = 32;
 const PARK = 21;
 /** The same in a village, under its houses. */
 const YARDS = 11;
+/** The same in an arena, under its stands. */
+const STANDS = 14;
 /** Metres between checkpoints. */
 const CHECKPOINT_EVERY = 800;
 /** Rivers fade out of the game this far from the road. */
@@ -92,7 +94,7 @@ export class Stage implements Ground {
   flatAt(index: number): number {
     const start = 1 - smooth(START_INDEX + 45, START_INDEX + 75, index);
     const finish = this.finish < Infinity ? smooth(this.finish - 40, this.finish - 10, index) : 0;
-    return Math.max(PARK * Math.max(start, finish), YARDS * this.villageAt(index));
+    return Math.max(PARK * Math.max(start, finish), YARDS * this.villageAt(index), this.spec.arena ? STANDS : 0);
   }
 
   /** 0 outside, 1 among the houses. */
@@ -189,7 +191,14 @@ export class Stage implements Ground {
   }
 
   startPose(): Pose {
-    return this.poseAt(START_INDEX);
+    return this.inLane(START_INDEX);
+  }
+
+  /** The player's place on the road: the middle, or the right lane of an arena. */
+  private inLane(index: number): Pose {
+    const { x, z, heading } = this.poseAt(index);
+    const across = this.spec.arena ? (-LANE * this.route.half(index)) / this.spec.halfWidth : 0;
+    return { x: x + Math.cos(heading) * across, z: z - Math.sin(heading) * across, heading };
   }
 
   poseAt(index: number): Pose {
@@ -202,7 +211,7 @@ export class Stage implements Ground {
     const wet = this.route.features.find((f) => f.river && index > f.from - 4 && index < f.to + 4);
     const dry = wet ? wet.from - 12 : index;
     const accident = this.roadside.accidentNear(dry, 22);
-    return this.poseAt(Math.max(START_INDEX, accident === undefined ? dry : accident - 24));
+    return this.inLane(Math.max(START_INDEX, accident === undefined ? dry : accident - 24));
   }
 
   /** Straightest point near `wanted`, away from bridges, water, and jumps. */
@@ -229,6 +238,7 @@ export class Stage implements Ground {
   private parkReach(z: number): number {
     const { route } = this;
     for (const f of this.villages) if (z > route.z(f.from) - REACH - 40 && z < route.z(f.to) + REACH + 40) return PARK;
+    if (this.spec.arena) return PARK;
     const nearStart = z < route.z(START_INDEX + 75) + REACH + PARK;
     return nearStart || (this.finish < Infinity && z > route.z(this.finish - 40) - REACH - PARK) ? PARK : 0;
   }
@@ -238,9 +248,9 @@ export class Stage implements Ground {
   }
 
   private wildAt(x: number, z: number): number {
-    const { hills, biome } = this.spec;
+    const { hills, biome, arena } = this.spec;
     const away = Math.abs(x - this.laneAt(z));
-    const relief = biome === 'desert' ? 0.45 : biome === 'alpine' ? 1.5 : 1;
+    const relief = arena ? 0.22 : biome === 'desert' ? 0.45 : biome === 'alpine' ? 1.5 : 1;
     const rough =
       biome === 'desert'
         ? 3.2 * Math.abs(Math.sin(x * 0.045 + z * 0.018 + 2.5 * fbm(x * 0.01, z * 0.01, 2)))

@@ -1,5 +1,6 @@
 import { COUNTRYSIDE, STILL } from './fauna';
 import { seededRandom } from './noise';
+import { ARENA_GATE } from './route';
 import type { Stage } from './stage';
 
 /** Invented sponsors. Never put real brands here. */
@@ -40,7 +41,7 @@ export interface StandingCar extends Item {
 export type PropKind =
   | 'tent' | 'truck' | 'trailer' | 'flag' | 'chest' | 'generator' | 'crate' | 'tyres' | 'bale' | 'block' | 'barrel'
   | 'cabin' | 'izba' | 'barn' | 'hay' | 'goat' | 'bighorn' | 'moose' | 'fox'
-  | 'house' | 'barrier' | 'tape' | 'cone' | 'triangle' | 'sign' | 'gate' | 'podium' | 'post';
+  | 'house' | 'stand' | 'mast' | 'barrier' | 'tape' | 'cone' | 'triangle' | 'sign' | 'gate' | 'podium' | 'post';
 
 export interface Prop extends Item {
   readonly kind: PropKind;
@@ -86,6 +87,9 @@ export const HOUSES = [
 ] as const;
 const CHURCH = 5;
 
+/** A stand: metres along the road, rows, and the depth and rise of each row. */
+export const STAND = { width: 11, rows: 4, depth: 0.95, rise: 0.5 } as const;
+
 /** Metres from the finish line to the podium. */
 const PODIUM = 46;
 
@@ -94,6 +98,7 @@ export class Roadside {
   private readonly accidents: { at: number; side: 1 | -1; block: number }[] = [];
   private accidentBlocks = 0;
   private camps: RoadsideItems | null = null;
+  private stands: RoadsideItems | null = null;
 
   constructor(
     private readonly stage: Stage,
@@ -134,6 +139,7 @@ export class Roadside {
     };
     for (let b = Math.floor(from / BLOCK); b * BLOCK < to; b++) add(this.block(b).items);
     add((this.camps ??= this.pitchCamps()));
+    if (this.stage.spec.arena) add((this.stands ??= this.buildStands()));
     for (const f of this.stage.route.features) {
       if (f.to < from - 20 || f.from > to + 20) continue;
       if (f.kind === 'village') add(this.village(f.from, f.to));
@@ -406,11 +412,33 @@ export class Roadside {
     return items;
   }
 
+  /** Stands and floodlights along both sides of an arena. */
+  private buildStands(): RoadsideItems {
+    const items = empty();
+    const { stage } = this;
+    const random = seededRandom(stage.spec.seed * 97 + 3);
+    for (const side of [1, -1] as const) {
+      for (let at = stage.start + 94, n = 0; at < stage.finish - 44; at += 23, n++) {
+        items.props.push({ ...this.spot(at, side, 2.8), kind: 'stand', brand: Math.floor(random() * BRANDS.length) });
+        if (n % 2 === (side === 1 ? 0 : 1)) items.props.push({ ...this.spot(at + 11, side, 4.2), kind: 'mast', brand: 0 });
+        for (let row = 0; row < STAND.rows; row++) {
+          for (let p = 0; p < 5; p++) {
+            const spot = this.spot(at - 4.4 + p * 2 + random() * 1.1, side, 2.8 + (row + 0.5) * STAND.depth, (random() - 0.5) * 0.4);
+            const pick = random();
+            items.people.push(this.person({ ...spot, y: spot.y + (row + 1) * STAND.rise }, pick < 0.3 ? 'watch' : pick < 0.72 ? 'cheer' : 'wave', random()));
+          }
+        }
+      }
+    }
+    return items;
+  }
+
   private gate(at: number, number: number): RoadsideItems {
     const items = empty();
     const { route } = this.stage;
     const [x, z] = [route.x(at), route.z(at)];
-    items.props.push({ at, x, y: route.y(at), z, yaw: route.headingAt(at), kind: 'gate', brand: number });
+    // Its legs would stand in the lanes of an arena.
+    if (!this.stage.spec.arena) items.props.push({ at, x, y: route.y(at), z, yaw: route.headingAt(at), kind: 'gate', brand: number });
     for (const side of [1, -1] as const) {
       for (const [along, brand] of [[-9, number], [9, number + 2]] as const) {
         const spot = this.spot(at + along, side, 2.6);
@@ -462,7 +490,7 @@ export class Roadside {
       }
     };
     const gatePosts = (at: number): void => {
-      for (const side of both) items.props.push({ ...this.spot(at, side, 6.2 - stage.route.half(at)), kind: 'post', brand: 0 });
+      for (const side of both) items.props.push({ ...this.spot(at, side, 6.2 * (stage.spec.arena ? ARENA_GATE : 1) - stage.route.half(at)), kind: 'post', brand: 0 });
     };
 
     const { start, finish, route } = stage;

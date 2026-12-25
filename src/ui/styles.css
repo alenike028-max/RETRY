@@ -400,6 +400,18 @@ kbd { padding: 0.05rem 0.35rem; border: 1px solid var(--rule); border-radius: 3p
 .standings { padding-top: 0.5rem; border-top: 1px solid var(--rule); counter-reset: place; }
 .standings li { counter-increment: place; }
 .standings li > :first-child::before { display: inline-block; width: 1.6rem; color: var(--quiet); content: counter(place); }
+.knockout { grid-column: 1 / -1; }
+.bracket { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1.4rem; }
+.bracket > div { display: grid; grid-template-rows: auto 1fr; gap: 0.5rem; }
+.bracket h2 { font-size: 0.95rem; }
+.bracket ul { display: grid; gap: 0.6rem; align-items: center; }
+.bracket li { overflow: hidden; border: 1px solid var(--rule); border-radius: 6px; }
+.bracket li.mine { border-color: var(--signal); }
+.bracket p { display: flex; justify-content: space-between; gap: 0.8rem; margin: 0; padding: 0.2rem 0.6rem; color: var(--quiet); }
+.bracket p + p { border-top: 1px solid var(--rule); }
+.bracket p.winner { color: inherit; background: rgb(210 100 60 / 20%); }
+.bracket span:last-child { font-variant-numeric: tabular-nums; }
+.knockout-actions { display: flex; flex-wrap: wrap; gap: 1rem; align-items: center; }
 .service { display: grid; gap: 0.5rem; padding-top: 0.6rem; border-top: 1px solid var(--rule); }
 .jobs { display: grid; grid-template-columns: 1fr 1fr; gap: 0.3rem 1.4rem; }
 .jobs label { display: flex; gap: 0.5rem; align-items: center; cursor: pointer; pointer-events: auto; }

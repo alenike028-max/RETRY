@@ -2,6 +2,7 @@ import { parseCode } from '../../server/stageCode';
 import { AWARDS, type Stats } from '../game/awards';
 import { CARS, type CarId, type CarSetup, type Chassis, CHASSIS, CHASSIS_RANGE, GRAPHICS, LONGEST_NAME, MAX_LEVEL, RIM_STYLES, STOCK_SETUP, type UpgradeId, UPGRADES } from '../game/cars';
 import { type CupState, parseCup } from '../game/cup';
+import { type KnockoutState, parseKnockout } from '../game/knockout';
 import { FIRST_CREDITS, fitted, type Levels } from '../game/economy';
 import { type Bindings, DEFAULT_BINDINGS, parseBindings } from '../input/bindings';
 import { LESSONS } from '../game/school';
@@ -49,6 +50,8 @@ export interface Profile {
   readonly lamps: readonly CarId[];
   /** The cup being driven, or null. */
   readonly cup: CupState | null;
+  /** The knock-out being driven, or null. */
+  readonly knockout: KnockoutState | null;
   /** Best place in each cup finished. */
   readonly trophies: Readonly<Record<string, number>>;
   /** Last challenge of the day that was finished, and the best time in it. */
@@ -95,6 +98,7 @@ export function defaultProfile(browserLanguage: string): Profile {
     lamps: [],
     owned: Object.fromEntries(CARS.map((c) => [c.id, STOCK_SETUP.levels])) as Record<CarId, Levels>,
     cup: null,
+    knockout: null,
     trophies: {},
     daily: null,
     awards: [],
@@ -134,6 +138,7 @@ export function parseProfile(text: string | null, browserLanguage: string): Prof
     credits: typeof saved.credits === 'number' && saved.credits >= 0 ? Math.floor(saved.credits) : base.credits,
     owned,
     cup: parseCup(saved.cup),
+    knockout: parseKnockout(saved.knockout),
     trophies: Object.fromEntries(Object.entries(trophies).filter((e): e is [string, number] => typeof e[1] === 'number')),
     daily: typeof daily?.date === 'string' && typeof daily.time === 'number' ? { date: daily.date, time: daily.time } : null,
     awards: AWARDS.map((a) => a.id).filter((id) => texts(saved.awards).includes(id)),

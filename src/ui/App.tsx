@@ -6,6 +6,7 @@ import { useGameStore } from '../state/store';
 import { stageById } from '../world/customStage';
 import { GameContext, useGame, useText } from './context';
 import { formatGap, formatTime } from './format';
+import { HeatResult } from './Knockout';
 import { LostTime } from './LostTime';
 import { Podium } from './Podium';
 import { PrizeName } from './Career';
@@ -177,6 +178,8 @@ function Results() {
   const game = useGame();
   const { phase, time, distance, record, splits, finished, payout, canReplay, event, lost } = useGameStore();
   const inCup = event.kind === 'cup';
+  const inArena = event.kind === 'knockout';
+  const again = inCup ? text.toService : inArena ? text.toBracket : text.again;
   if (event.kind === 'school') return <LessonResults />;
   return (
     <main className="veil results">
@@ -207,6 +210,7 @@ function Results() {
             </tbody>
           </table>
         )}
+        {inArena && <HeatResult />}
         <Verdict time={phase === 'finished' ? time : null} />
         {record && <p className="record">{text.record}</p>}
         {payout && payout.credits > 0 && (
@@ -226,13 +230,13 @@ function Results() {
             {text.finalPlace}: {payout.place}°, +{payout.prize} {text.creditsUnit}
           </p>
         )}
-        {payout?.place ? (
+        {payout?.place && !(inArena && payout.place > 2) ? (
           <button type="button" className="primary" autoFocus onClick={() => void game?.celebrate()}>
             {text.toPodium}
           </button>
         ) : (
-          <button type="button" className="primary" autoFocus onClick={() => void game?.play()}>
-            {inCup ? text.toService : text.again}
+          <button type="button" className="primary" autoFocus onClick={() => (inArena ? game?.openGarage('career') : void game?.play())}>
+            {again}
           </button>
         )}
         {canReplay && (
@@ -240,8 +244,8 @@ function Results() {
             {text.watchReplay}
           </button>
         )}
-        {!inCup && finished?.ghost && <Challenge run={finished} />}
-        {!inCup && (
+        {!inCup && !inArena && finished?.ghost && <Challenge run={finished} />}
+        {!inCup && !inArena && (
           <button type="button" onClick={() => game?.openGarage(event.kind === 'daily' ? 'career' : 'stages')}>
             {event.kind === 'daily' ? text.career : text.gameMode}
           </button>

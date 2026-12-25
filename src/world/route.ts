@@ -38,8 +38,11 @@ export interface Barrier {
   readonly to: number;
   /** 1 on the left of the road, -1 on the right. */
   readonly side: 1 | -1;
+  /** Metres from the middle of the road, or from its edge when `follows` is set. */
   readonly offset: number;
   readonly kind: BarrierKind;
+  /** Stays beside the road where it narrows. */
+  readonly follows?: boolean;
 }
 
 export interface Nearest {
@@ -66,6 +69,13 @@ export function riverCentre(river: River, x: number): number {
 
 /** Metres from the road edge to a tunnel's walls, and the height of the hill over it. */
 export const TUNNEL = { wall: 1, hill: 8.5 } as const;
+
+/** Metres from the middle of an arena's road to the middle of each lane. */
+export const LANE = 3.7;
+/** Half the width of its narrow parts: two cars fit, with little to spare. */
+const ARENA_PINCH = 3.1;
+/** How much wider the gates of an arena are. */
+export const ARENA_GATE = 1.3;
 
 /** Low, broad landforms the road follows. */
 export function landAt(x: number, z: number, hills: number): number {
@@ -108,6 +118,7 @@ export class Route {
       while (this.count < finish) this.addSection(this.count < finish - 70);
       // The service park past the line stands beside a straight.
       this.straight(RUN_OUT + 30);
+      if (spec.arena) this.wallIn(finish);
     }
   }
 
@@ -257,7 +268,7 @@ export class Route {
     const away = Math.abs(this.heading) > 0.9;
     let side: 1 | -1 = this.random() < 0.5 ? 1 : -1;
     if (Math.abs(this.heading) > 0.45 && this.random() < 0.75) side = this.heading > 0 ? -1 : 1;
-    if (away && this.random() < 0.25 + twist * 0.45) {
+    if (away && !this.spec.arena && this.random() < 0.25 + twist * 0.45) {
       this.hairpin(this.heading > 0 ? -1 : 1);
       return;
     }
@@ -268,6 +279,7 @@ export class Route {
       angle = this.between(0.4, 1.2);
       grade = Math.max(grade, 2);
     }
+    if (this.spec.arena) grade = Math.max(grade, 2);
     this.bend(side, grade, angle);
     if (this.random() < 0.6) this.straight(this.between(12, 60));
   }
@@ -302,7 +314,13 @@ export class Route {
     return this.random() < 0.5 ? 'wood' : 'rail';
   }
 
+  /** A wall along each edge of an arena. */
+  private wallIn(finish: number): void {
+    for (const side of [1, -1] as const) this.barriers.push({ from: START_INDEX + 14, to: finish + 8, side, offset: 0.55, kind: 'concrete', follows: true });
+  }
+
   private barrier(from: number, to: number, side: 1 | -1, kind: BarrierKind): void {
+    if (this.spec.arena) return;
     let widest = this.spec.halfWidth;
     for (let i = from; i < Math.min(to, this.count); i++) widest = Math.max(widest, this.half(i));
     this.barriers.push({ from: Math.max(0, from), to, side, offset: widest + (kind === 'bridge' ? 0.55 : 1), kind });
@@ -397,15 +415,17 @@ export class Route {
       }
       case 'narrow': {
         const from = this.count;
-        const size = 80;
-        const { halfWidth } = this.spec;
+        const { halfWidth, arena } = this.spec;
+        const size = arena ? 104 : 80;
+        const [least, ease] = arena ? [ARENA_PINCH, 30] : [2.7, 18];
         const pinch = (s: number): number => {
-          const t = Math.min(1, s / 18, (size - s) / 18);
-          return halfWidth - (halfWidth - 2.7) * t * t * (3 - 2 * t);
+          const t = Math.min(1, s / ease, (size - s) / ease);
+          return halfWidth - (halfWidth - least) * t * t * (3 - 2 * t);
         };
         this.straight(size, undefined, pinch);
         this.features.push({ kind, from, to: this.count });
         note(from, size);
+        if (arena) return;
         for (const side of [1, -1] as const) {
           this.barriers.push({ from: from + 20, to: this.count - 20, side, offset: 3.5, kind: 'concrete' });
         }

@@ -27,6 +27,8 @@ export interface RivalPlan {
   readonly mishap?: Mishap | null;
   /** Seconds that this car starts before the player. Negative when it starts after. */
   readonly head: number;
+  /** Set when the car has a lane to itself: metres left of the middle of the road. */
+  readonly lane?: number;
 }
 
 /** Where the player is: metres along the road, metres left of its middle, and m/s. */
@@ -71,9 +73,13 @@ class RivalCar {
   inTrouble = false;
   /** Seconds that the mishap has still to cost. */
   private owed: number;
+  /** Seconds from the player's start to the finish line, once reached. */
+  private arrived: number | null = null;
   /** Side of the road where it ends up: 1 is left. */
   private ditch = 1;
   private line: number;
+  /** Metres that a car in its own lane should have driven by now. */
+  private due = 0;
   private pitch = 0;
   private fall = 0;
   /** Side chosen to go around the player: 1 is left. 0 when there is nobody near. */
@@ -94,7 +100,7 @@ class RivalCar {
   ) {
     this.owed = plan.mishap?.lost ?? 0;
     this.index = this.startIndex();
-    this.line = this.across = plan.head > 0 ? 0 : 1.6;
+    this.line = this.across = plan.lane ?? (plan.head > 0 ? 0 : 1.6);
     const { x, z, heading } = stage.poseAt(this.index);
     const at = { x: x + Math.cos(heading) * this.across, z: z - Math.sin(heading) * this.across };
     this.body = world.createRigidBody(
@@ -120,8 +126,17 @@ class RivalCar {
     return this.inTrouble && this.plan.mishap?.kind === 'retired' && this.speed < 0.5;
   }
 
+  /** When it crossed the line, or when it should if nothing else happens. */
+  arrival(clock: number): number {
+    const { times, plan, stage } = this;
+    const total = times.at(-1) ?? 1;
+    const done = times[clamp(Math.floor(this.index - stage.start), 0, times.length - 1)] ?? 0;
+    return this.arrived ?? clock + ((total - done) * plan.time) / total;
+  }
+
   step(dt: number, clock: number, player: PlayerPlace): void {
     const { stage, body } = this;
+    if (this.arrived === null && this.index >= stage.finish) this.arrived = clock;
     const { route } = stage;
     const at = Math.max(0, this.index);
     const heading = route.headingAt(at);
@@ -178,6 +193,7 @@ class RivalCar {
 
   private startIndex(): number {
     const { plan, stage, times } = this;
+    if (plan.lane !== undefined) return stage.start;
     if (plan.head <= 0) return stage.start - 13;
     const scale = plan.time / (times.at(-1) ?? 1);
     const metres = times.findIndex((t) => t * scale >= plan.head - this.lead);
@@ -196,6 +212,7 @@ class RivalCar {
     const { stage, index } = this;
     const { route } = stage;
     if (clock < -this.plan.head) return { speed: 0, line: this.line };
+    if (this.plan.lane !== undefined) return this.inLane(clock, this.plan.lane, player);
     const free = Math.max(0.3, route.half(Math.max(0, index + 8)) - ROOM);
     let speed = Math.max(this.pace(index), 5);
     // Cuts towards the inside of the bend ahead.
@@ -241,6 +258,28 @@ class RivalCar {
       if (Math.abs(this.across - wreck) < 2.6 && accident > index) speed = Math.min(speed, 9);
     }
     return { speed, line };
+  }
+
+  /** Drives to its own time in its own lane, and around a player who is in the way. */
+  private inLane(clock: number, lane: number, player: PlayerPlace): { speed: number; line: number } {
+    const { stage, times, plan, index } = this;
+    const { route } = stage;
+    const scale = plan.time / (times.at(-1) ?? 1);
+    while (this.due < times.length - 1 && (times[this.due] ?? 0) * scale < clock) this.due++;
+    const gap = index - player.index;
+    // Tries harder when the player is ahead, and less when they are far behind.
+    const push = Math.abs(gap) < 150 ? clamp(-gap * 0.35, -14, 14) : 0;
+    const behind = stage.start + this.due + push - index;
+    const speed = index < stage.finish ? Math.max(this.pace(index), 1) + clamp(behind, -4, 4) : Math.sqrt(Math.max(0, stage.finish + 40 - index) * 8);
+    const half = route.half(Math.max(0, index + 6));
+    const free = Math.max(0.3, half - ROOM);
+    const line = clamp((lane * half) / stage.spec.halfWidth + clamp(route.curvature(Math.max(0, index + 12)) * 30, -0.8, 0.8), -free, free);
+    const top = Math.min(speed, this.pace(index) + 4);
+    if (gap < -20 || gap > 5 || Math.abs(line - player.across) >= ABREAST) return { speed: top, line };
+    // Goes past on the side with more room, and stays behind until it is clear.
+    const side = player.across > 0 ? -1 : 1;
+    const beside = Math.abs(this.across - player.across) > ABREAST - 0.25;
+    return { speed: beside || gap > -4.5 ? top : Math.min(top, Math.max(0, player.speed + (-gap - 7) * 0.9)), line: clamp(player.across + side * ABREAST, -free, free) };
   }
 
   /** The mishap, once the car has reached its place. */
@@ -325,6 +364,11 @@ export class Rivals {
     }
   }
 
+  /** The first car's time for the stage, counted from the player's start. */
+  get arrival(): number | null {
+    return this.cars[0]?.arrival(this.clock) ?? null;
+  }
+
   /** Who passed whom since the last call. */
   passes(): Pass[] {
     return this.news.splice(0);
@@ -337,7 +381,7 @@ export class Rivals {
 
   /** Name of a slower car that the player is about to catch. Each car is announced once. */
   catching(index: number, speed: number): string | null {
-    const car = this.cars.find((c) => c.index - index > 8 && c.index - index < 65 && speed > c.speed + 1 && !this.warned.has(c.plan.name));
+    const car = this.cars.find((c) => c.plan.lane === undefined && c.index - index > 8 && c.index - index < 65 && speed > c.speed + 1 && !this.warned.has(c.plan.name));
     if (!car) return null;
     this.warned.add(car.plan.name);
     return car.plan.name;
@@ -355,7 +399,7 @@ export class Rivals {
 
   /** Clears the road where the player is about to be put back. */
   makeRoom(index: number): void {
-    for (const car of this.cars) if (!car.stopped && Math.abs(car.index - index) < 12) car.moveTo(index + 18);
+    for (const car of this.cars) if (car.plan.lane === undefined && !car.stopped && Math.abs(car.index - index) < 12) car.moveTo(index + 18);
   }
 
   dispose(): void {

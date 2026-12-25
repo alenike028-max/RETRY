@@ -10,12 +10,13 @@ import { bestKey } from './bestKey';
 import { type CarId, type CarSetup, STOCK_SETUP } from './cars';
 import { cupById, outlookOf, rivalsOf } from './cup';
 import { type Change, forecastFor } from './forecast';
+import { ARENA, heatRival, outcome, ROUNDS } from './knockout';
 import type { RivalPlan } from './rivals';
 import { type LessonId, LESSONS } from './school';
 import type { Compound } from './tyres';
 
 /** Why the player is driving. */
-export type GameEvent = { readonly kind: 'free' } | { readonly kind: 'daily'; readonly date: string } | { readonly kind: 'cup' } | { readonly kind: 'school'; readonly lesson: LessonId } | { readonly kind: 'duel'; readonly duel: Duel };
+export type GameEvent = { readonly kind: 'free' } | { readonly kind: 'daily'; readonly date: string } | { readonly kind: 'cup' } | { readonly kind: 'knockout' } | { readonly kind: 'school'; readonly lesson: LessonId } | { readonly kind: 'duel'; readonly duel: Duel };
 
 export const FREE: GameEvent = { kind: 'free' };
 
@@ -68,7 +69,14 @@ export function planRun(event: GameEvent, profile: Profile, random: () => number
     const { stage, weather, mode, luck, change, id } = event.duel;
     return { event, spec: stageById(stage), weather, car: profile.car, setup: profile.setups[profile.car], mode, luck, damage: undefined, change, compound: profile.compound, key: `duel:${id}` };
   }
-  const { cup } = profile;
+  const { cup, knockout } = profile;
+  const round = knockout && !outcome(knockout) ? ROUNDS[knockout.next] : undefined;
+  if (event.kind === 'knockout' && knockout && round) {
+    return {
+      event, spec: ARENA, weather: round.weather, car: knockout.car, setup: profile.setups[knockout.car], mode: null, luck: knockout.seed + knockout.next, damage: undefined,
+      rivals: [heatRival(knockout)], change: null, compound: 'mixed', key: bestKey(ARENA.id, round.weather),
+    };
+  }
   const leg = event.kind === 'cup' && cup ? cupById(cup.id)?.stages[cup.next] : undefined;
   if (cup && leg) {
     const spec = stageById(leg.stage);

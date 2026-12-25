@@ -308,8 +308,9 @@ function barrierSegments(stage: Stage, b: Barrier, from: number, to: number): Ba
   const out: BarrierSegment[] = [];
   const point = (i: number): readonly [number, number, number] => {
     const h = route.headingAt(i);
-    const x = route.x(i) + Math.cos(h) * b.offset * b.side;
-    const z = route.z(i) - Math.sin(h) * b.offset * b.side;
+    const out = (b.offset + (b.follows ? route.half(i) : 0)) * b.side;
+    const x = route.x(i) + Math.cos(h) * out;
+    const z = route.z(i) - Math.sin(h) * out;
     return [x, b.kind === 'bridge' ? route.y(i) : stage.terrainAt(x, z), z];
   };
   for (let i = b.from; i < Math.min(b.to, route.count - BARRIER_STEP); i += BARRIER_STEP) {

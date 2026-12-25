@@ -9,6 +9,7 @@ import {
   RenderPipeline,
   type RenderTarget,
   type Node,
+  Color,
   SRGBColorSpace,
   Scene,
   Vector3,
@@ -75,7 +76,10 @@ export interface WorldFrame {
   readonly shade: number;
 }
 
+const FLOODLIGHT = new Color('#fff1dc');
+
 export class SceneRenderer {
+  private floodlit = false;
   readonly scene = new Scene();
   readonly camera = new PerspectiveCamera(55, 1, 0.12, 6000);
   readonly noise = createNoiseTexture();
@@ -183,6 +187,7 @@ export class SceneRenderer {
   setStage(stage: Stage): void {
     setBiome(stage.spec.biome);
     this.landscape.setStage(stage);
+    this.floodlit = stage.spec.arena === true;
   }
 
   setCar(car: CarModel): void {
@@ -210,6 +215,13 @@ export class SceneRenderer {
     ENV.fogDensity.value = w.fog;
     this.sun.color.setRGB(...w.sunColor);
     this.sun.intensity = w.sunPower;
+    if (this.floodlit) {
+      // The masts of an arena light it from above when it gets dark.
+      this.sun.color.lerp(FLOODLIGHT, night);
+      this.sun.intensity += (1.5 - w.sunPower) * night;
+    }
+    // Light from many masts leaves no black shadows.
+    this.sun.shadow.intensity = this.floodlit ? 1 - 0.45 * night : 1;
     sunDirection(w, this.sunAt);
     this.scene.environmentIntensity = w.ambient;
     this.sky.apply(w, night);
@@ -255,7 +267,8 @@ export class SceneRenderer {
     const w = this.weather;
     if (w) {
       this.renderer.toneMappingExposure = w.exposure * dim;
-      this.scene.environmentIntensity = w.ambient + (Math.min(w.ambient, Math.max(0.3, w.ambient * 0.25)) - w.ambient) * shade;
+      const fill = this.floodlit ? 1 + 5 * ENV.night.value : 1;
+      this.scene.environmentIntensity = w.ambient * fill + (Math.min(w.ambient, Math.max(0.3, w.ambient * 0.25)) - w.ambient) * shade;
     }
     if (w) this.rain.update(w.rain, w.snow, target.velocity);
     if (dt > 0) {

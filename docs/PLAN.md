@@ -39,7 +39,9 @@ Done:
 - Damage: dents, scratches, cracked glass, bumpers, hood, doors, and wing that hang and then fall off, punctures, bent steering, lost wheels, engine failure. Two lost wheels or a dead engine end the run.
 - Marshal in work clothes with a flag, start lights, 3-2-1 start, finish, results, best time per stage and weather.
 - Driver and co-driver in the car, pace notes on screen and spoken by the browser's voices.
-- Animals crossing, road signs, minimap.
+- Animals crossing (stags, does, boars, camels), others grazing, road signs, minimap.
+- Downloaded people, animals, rocks, guardrails, stone bridges, and houses instead of hand-built ones.
+- A coherent snow stage: snow on trees, houses, rails, parked cars, and people; flakes that land on the lens and melt.
 - Checkpoints about every 800 m with times against the best run. Cutting costs 5 s; skipping a stretch or a checkpoint also puts the car back where it left the road.
 - Service parks at the start and finish, spectators who jump clear of the car, parked rally cars. Sponsors are invented.
 - Accidents in different places on every run, with a pace note, a warning triangle, and somebody waving.
@@ -58,7 +60,7 @@ To do:
 - [ ] A physical gamepad and rumble have never been tried
 - [ ] In-game benchmark comparing WebGPU and WebGL2
 - [ ] Licence: ask the user (MIT is the suggestion for code)
-- [ ] Fictional cars and an unbranded driver to replace the branded ones
+- [ ] Fictional cars to replace the branded ones
 
 ## Measured handling (flat ground, 0-100 km/h)
 

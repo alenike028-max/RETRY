@@ -1,6 +1,6 @@
 """Turns a downloaded person into a crew member with one-frame poses as actions.
 
-blender -b --factory-startup --python build_crew.py -- <driver|marshal> <scene.gltf> <out.glb>
+blender -b --factory-startup --python build_crew.py -- driver <scene.gltf> <out.glb>
 """
 import os
 import sys

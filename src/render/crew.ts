@@ -12,7 +12,7 @@ import {
 } from 'three/webgpu';
 import type { Model } from './assets';
 
-export type Pose = 'stand' | 'stop' | 'raise' | 'go' | 'drive' | 'drive_left' | 'drive_right' | 'codrive';
+export type Pose = 'stand' | 'show' | 'hold' | 'rest' | 'raise' | 'go' | 'drive' | 'drive_left' | 'drive_right' | 'codrive';
 
 /** Feet to crotch, the origin of the driver model. */
 export const LEG_LENGTH = 0.86;
@@ -76,7 +76,7 @@ export class Person {
     }
     this.mixer?.update(dt);
     if (this.arm) {
-      const lift = (this.wanted.raise ?? 0) * 3 + (this.wanted.stop ?? 0) * 1.5 + (this.wanted.go ?? 0) * 1.4;
+      const lift = (this.wanted.raise ?? 0) * 3 + ((this.wanted.show ?? 0) + (this.wanted.hold ?? 0)) * 1.5 + (this.wanted.go ?? 0) * 1.4;
       this.arm.rotation.x += (-lift - this.arm.rotation.x) * rate;
     }
   }

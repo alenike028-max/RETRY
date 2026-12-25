@@ -19,6 +19,7 @@ import { GhostCar } from '../render/ghostCar';
 import { LEG_LENGTH } from '../render/crew';
 import { LENS } from '../render/lens';
 import { stroke } from '../render/wipers';
+import { ENV } from '../render/environment';
 import { Marshal } from '../render/marshal';
 import { Gantry } from '../render/props';
 import { createRivalCar } from '../render/rivalCar';
@@ -805,7 +806,8 @@ export class Game {
         rig: this.rig,
         dt: moving ? dt : 0,
         // Eyes adjust to the darker cabin.
-        dim: phase === 'menu' || phase === 'intro' ? 0.76 : this.rig.view === 'cockpit' && session.car.spec.display ? 1.35 : 1,
+        // By night the title screen needs more light for the car to be seen at all.
+        dim: phase === 'menu' || phase === 'intro' ? 0.76 + ENV.night.value * 3.6 : this.rig.view === 'cockpit' && session.car.spec.display ? 1.35 : 1,
         car: {
           wheels: session.vehicle.wheels,
           damage: session.damage,
@@ -815,6 +817,8 @@ export class Game {
           gear: session.vehicle.drivetrain.gear,
           rpm: session.vehicle.drivetrain.rpm,
           lights: this.lights,
+          // Parked nose to nose with the marshal, full beams would burn them out.
+          beam: phase === 'menu' || phase === 'intro' ? 0.045 : 1,
           wiper: stroke(this.glass.phase),
           ahead,
         },
@@ -1066,7 +1070,7 @@ export class Game {
     const x = p.x + Math.sin(p.heading) * ahead - Math.cos(p.heading) * right;
     const z = p.z + Math.cos(p.heading) * ahead + Math.sin(p.heading) * right;
     marshal.root.position.set(x, stage.heightAt(x, z) + LEG_LENGTH, z);
-    marshal.root.rotation.y = p.heading + Math.PI - (menu ? -0.25 : 0.42);
+    marshal.root.rotation.y = p.heading + Math.PI - (menu ? -1.1 : 0.42);
     // Still, with the flag across the road, until the last second.
     if (!menu && (countdown.released || phase === 'replay')) marshal.signal(count === 0 ? 'go' : 'rest');
     else marshal.signal(menu ? 'show' : count === 1 ? 'raise' : 'hold');

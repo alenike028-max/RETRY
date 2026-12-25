@@ -33,8 +33,8 @@ describe('downloaded models', () => {
 
   it('the marshal has the poses of the start and is not dressed as a driver', () => {
     const { clips, nodes } = read('marshal');
-    for (const pose of ['stop', 'raise', 'go']) expect(clips).toContain(pose);
+    for (const pose of ['show', 'hold', 'raise', 'go', 'rest']) expect(clips).toContain(pose);
     expect(nodes).toContain('marshal');
-    expect(nodes).toContain('hand_R');
+    for (const bone of ['hand_R', 'head', 'chest']) expect(nodes).toContain(bone);
   });
 });

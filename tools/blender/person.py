@@ -69,8 +69,11 @@ def bind(body, rig):
     body.modifiers.new("rig", "ARMATURE").object = rig
 
 
-def read_person(path, drop=()):
-    """Loads a person whose arms are spread. Returns a mesh with hanging arms and its skeleton's joints."""
+def read_person(path, drop=(), shape=None):
+    """Loads a person whose arms are spread. Returns a mesh with hanging arms and its skeleton's joints.
+
+    `shape` may change the mesh first, while the arms are spread and the fingers still have their own groups.
+    """
     load(path)
     source = next(o for o in bpy.data.objects if o.type == "ARMATURE")
     # The skeleton is stored with +Y up.
@@ -87,6 +90,8 @@ def read_person(path, drop=()):
             part.vertex_groups.new(name=g.name)
         parts.append(part)
     body = join(parts, "person")
+    if shape:
+        shape(body, at)
     weights = np.zeros((len(body.data.vertices), len(ORDER)))
     column = [ORDER.index(owner(g.name)) for g in body.vertex_groups]
     for v in body.data.vertices:
@@ -150,7 +155,7 @@ def picture(material, size):
 
 
 def atlas(objects, name, width, height, size_of, dark=()):
-    """Gives the objects one material. `size_of` returns the side in pixels of a material's square. Materials in `dark` turn into black gloves."""
+    """Gives the objects one material, and returns where each old one went. `size_of` returns the side in pixels of a material's square. Materials in `dark` turn into black gloves."""
     wanted = {}
     for o in objects:
         for m in o.data.materials:
@@ -194,4 +199,4 @@ def atlas(objects, name, width, height, size_of, dark=()):
         mesh.uv_layers.active.data.foreach_set("uv", uv.ravel())
         mesh.materials.clear()
         mesh.materials.append(joint)
-    return joint
+    return place

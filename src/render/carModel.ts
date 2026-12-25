@@ -64,6 +64,8 @@ export interface CarFrame {
   readonly gear: number;
   readonly rpm: number;
   readonly lights: boolean;
+  /** Strength of the beams, from 0 to 1. */
+  readonly beam: number;
   /** Wiper travel, 0 parked to 1 fully across. */
   readonly wiper: number;
   /** Seconds since the last physics step. */
@@ -90,6 +92,7 @@ export class CarModel {
   private readonly painted = uniform(0);
   private readonly glass: MeshPhysicalNodeMaterial[] = [];
   private readonly beams: SpotLight[] = [];
+  private brightness = 260;
   private readonly lampPod = new Group();
   private readonly crew: { driver: Person; codriver: Person };
   private readonly display: DashDisplay | null = null;
@@ -151,7 +154,8 @@ export class CarModel {
     this.painted.value = setup.paint ? 1 : 0;
     this.lampPod.visible = setup.lamps;
     // The extra lamps throw the same two beams farther, wider, and brighter.
-    for (const beam of this.beams) [beam.intensity, beam.distance, beam.angle] = setup.lamps ? [760, 260, 0.5] : [260, 130, 0.42];
+    this.brightness = setup.lamps ? 760 : 260;
+    for (const beam of this.beams) [beam.distance, beam.angle] = setup.lamps ? [260, 0.5] : [130, 0.42];
     if (setup.paint) setRgb(this.paint.value, setup.paint);
     this.hubs.forEach((_, i) => this.fitRim(i, setup.rims, setup.rimColor));
   }
@@ -183,6 +187,7 @@ export class CarModel {
     this.lampGlow.value = lamps ? 1 : 0;
     // One headlight goes before the other.
     this.beams.forEach((beam, i) => {
+      beam.intensity = this.brightness * f.beam;
       beam.visible = lamps && !(i === 0 && f.damage.panels.front > 0.4);
     });
     if (this.steering) {

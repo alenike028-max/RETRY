@@ -1,7 +1,7 @@
 import { Quaternion, Vector3 } from 'three';
-import type { Group } from 'three/webgpu';
 import { CoDriverVoice } from '../audio/codriver';
-import { GameAudio } from '../audio/gameAudio';
+import { GameAudio, type SoundFrame } from '../audio/gameAudio';
+import { EARSHOT, loudnessAt, rivalEngine } from '../audio/rivalEngine';
 import type { DrivingMode } from '../physics/assists';
 import type { Action } from '../input/actions';
 import { type BindingId, DEFAULT_BINDINGS, rebind } from '../input/bindings';
@@ -22,12 +22,12 @@ import { stroke } from '../render/wipers';
 import { ENV } from '../render/environment';
 import { Marshal } from '../render/marshal';
 import { Gantry } from '../render/props';
-import { createRivalCar } from '../render/rivalCar';
+import { RivalCarView } from '../render/rivalCar';
 import { SceneRenderer } from '../render/sceneRenderer';
 import type { Profile } from '../state/profile';
 import { type GarageTab, type Notice, type Panel, type ReplayCamera, updateProfile, useGameStore } from '../state/store';
 import { handbrakeKey, taskText } from '../ui/lessons';
-import { noteText, weatherText } from '../ui/notes';
+import { noteText, troubleText, weatherText } from '../ui/notes';
 import { openingScene } from '../world/opening';
 import { initPhysics, PHYSICS_DT } from '../world/physicsWorld';
 import { Stage } from '../world/stage';
@@ -593,11 +593,11 @@ export class Game {
   }
 
   /** Every rival drives a different car from the player's. */
-  private rivalCars(plan: RunPlan): Promise<Group[]> {
+  private rivalCars(plan: RunPlan): Promise<RivalCarView[]> {
     const others = CARS.filter((c) => c.id !== plan.car);
     return Promise.all((plan.rivals ?? []).map(async (_, i) => {
       const model = others[i % others.length]?.model;
-      return createRivalCar(model ? await loadModel(model.replace('.glb', '_parked.glb')) : null);
+      return new RivalCarView(model ? await loadModel(model.replace('.glb', '_parked.glb')) : null);
     }));
   }
 
@@ -916,6 +916,19 @@ export class Game {
       this.audio.beep(!pass.ahead);
       set({ pass });
     }
+    for (const trouble of rivals.troubles()) {
+      this.newsFor = 4;
+      set({ pass: trouble });
+      this.voice.say(troubleText(trouble, language), language);
+    }
+    for (const [i, car] of rivals.cars.entries()) {
+      const view = session.rivalViews[i];
+      if (view) view.silent = car.stopped;
+      if (car.stopped && Math.random() < elapsed * 7 && car.pose.position.distanceToSquared(session.target.position) < 160 ** 2) {
+        this.eye.set((Math.random() - 0.5) * 0.8, 0.55, 1.4).applyQuaternion(car.pose.rotation).add(car.pose.position);
+        this.view.dust.spawn('steam', this.eye, this.look.set((Math.random() - 0.5) * 0.5, 1.4, (Math.random() - 0.5) * 0.5));
+      }
+    }
     if (rivals.catching(session.index, session.vehicle.speed)) this.voice.say(language === 'it' ? 'attenzione, auto lenta davanti' : 'caution, slow car ahead', language);
     this.raiseDust(session, rivals.cars, elapsed);
   }
@@ -1119,7 +1132,24 @@ export class Game {
         flat,
         level: 1,
       },
+      other: this.nearbyEngine(),
     });
+  }
+
+  /** The nearest rival's engine, as heard from the camera. */
+  private nearbyEngine(): SoundFrame['other'] {
+    const { camera } = this.view;
+    let nearest: RivalCarView | null = null;
+    let metres = EARSHOT;
+    for (const view of this.session?.rivalViews ?? []) {
+      const away = view.position.distanceTo(camera.position);
+      if (view.silent || !view.visible || away >= metres) continue;
+      [nearest, metres] = [view, away];
+    }
+    if (!nearest) return null;
+    this.eye.copy(nearest.position).sub(camera.position).normalize();
+    this.look.set(1, 0, 0).applyQuaternion(camera.quaternion);
+    return { engine: rivalEngine(nearest.speed, nearest.acceleration), loudness: loudnessAt(metres), pan: this.eye.dot(this.look) };
   }
 
   private async showGarageCar(): Promise<void> {

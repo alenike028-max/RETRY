@@ -6,10 +6,25 @@ import { RAPIER } from '../world/physicsWorld';
 import type { Stage } from '../world/stage';
 import { PoseBuffer } from './poseBuffer';
 
+/** Something that goes wrong for a driver. */
+export interface Mishap {
+  readonly kind: 'wide' | 'puncture' | 'retired';
+  /** How far along the stage, from 0 to 1. */
+  readonly at: number;
+  /** Seconds that it costs. */
+  readonly lost: number;
+}
+
+export interface Trouble {
+  readonly name: string;
+  readonly kind: Mishap['kind'];
+}
+
 export interface RivalPlan {
   readonly name: string;
-  /** Seconds for the whole stage. */
+  /** Seconds for the whole stage when nothing goes wrong. */
   readonly time: number;
+  readonly mishap?: Mishap | null;
   /** Seconds that this car starts before the player. Negative when it starts after. */
   readonly head: number;
 }
@@ -52,6 +67,12 @@ class RivalCar {
   speed = 0;
   /** Set once it has been passed or has passed. */
   inFront = false;
+  /** The mishap planned for this car has begun. */
+  inTrouble = false;
+  /** Seconds that the mishap has still to cost. */
+  private owed: number;
+  /** Side of the road where it ends up: 1 is left. */
+  private ditch = 1;
   private line: number;
   private pitch = 0;
   private fall = 0;
@@ -71,6 +92,7 @@ class RivalCar {
     /** Seconds between the first step and the player's start. */
     private readonly lead: number,
   ) {
+    this.owed = plan.mishap?.lost ?? 0;
     this.index = this.startIndex();
     this.line = this.across = plan.head > 0 ? 0 : 1.6;
     const { x, z, heading } = stage.poseAt(this.index);
@@ -93,6 +115,11 @@ class RivalCar {
     return this.body.translation();
   }
 
+  /** Out of the race, at the roadside. */
+  get stopped(): boolean {
+    return this.inTrouble && this.plan.mishap?.kind === 'retired' && this.speed < 0.5;
+  }
+
   step(dt: number, clock: number, player: PlayerPlace): void {
     const { stage, body } = this;
     const { route } = stage;
@@ -107,6 +134,7 @@ class RivalCar {
     this.index += (this.speed + clamp(dx * sin + dz * cos, -2, 2) * 2) * dt;
 
     const { speed, line } = this.decide(clock, player);
+    if (this.inTrouble && this.owed > 0) this.owed -= dt * clamp(1 - this.speed / Math.max(this.pace(this.index), 5), 0, 1);
     this.line += clamp(line - this.line, -3.2 * dt, 3.2 * dt) * clamp(this.speed / 6, 0, 1);
     const drift = clamp((this.line - this.across) * 2.5, -4, 4);
     const wanted = { x: sin * speed + cos * drift, z: cos * speed - sin * drift };
@@ -173,6 +201,20 @@ class RivalCar {
     // Cuts towards the inside of the bend ahead.
     let line = clamp(route.curvature(Math.max(0, index + 14)) * 40, -0.75, 0.75) * free;
 
+    const mishap = this.troubleAt(index);
+    if (mishap) {
+      const edge = this.ditch * (free + 1.7);
+      if (mishap.kind === 'retired') {
+        // Rolls onto the verge, then stands there for good.
+        const out = Math.abs(this.across - edge) < 0.5;
+        return { speed: this.stopped || out ? 0 : Math.min(speed, 6), line: edge };
+      }
+      if (this.owed > 0) {
+        if (mishap.kind === 'wide') return { speed: 3.5, line: edge };
+        speed *= 0.62;
+      }
+    }
+
     // Past the finish it parks on one side.
     const stop = stage.finish + 48 + this.place * 11;
     speed = Math.min(speed, Math.sqrt(Math.max(0, stop - index) * 8));
@@ -201,6 +243,19 @@ class RivalCar {
     return { speed, line };
   }
 
+  /** The mishap, once the car has reached its place. */
+  private troubleAt(index: number): Mishap | null {
+    const { plan: { mishap }, stage } = this;
+    if (!mishap) return null;
+    const at = stage.start + mishap.at * (stage.finish - stage.start);
+    if (!this.inTrouble && index >= at) {
+      this.inTrouble = true;
+      // The car runs out of road on the outside of the bend.
+      this.ditch = stage.route.curvature(Math.max(0, index)) > 0 ? -1 : 1;
+    }
+    return this.inTrouble ? mishap : null;
+  }
+
   /** Metres left of the road's middle where the crashed car stands. */
   private wreckAt(accident: number): number {
     if (this.known?.accident === accident) return this.known.across;
@@ -221,6 +276,7 @@ export class Rivals {
   private clock: number;
   private readonly warned = new Set<string>();
   private readonly news: Pass[] = [];
+  private readonly bad: Trouble[] = [];
 
   constructor(
     stage: Stage,
@@ -244,7 +300,9 @@ export class Rivals {
   step(dt: number, player: PlayerPlace): void {
     this.clock += dt;
     for (const car of this.cars) {
+      const fine = !car.inTrouble;
       car.step(dt, this.clock, player);
+      if (fine && car.inTrouble && car.plan.mishap) this.bad.push({ name: car.plan.name, kind: car.plan.mishap.kind });
       const gap = car.index - player.index;
       // A few metres of margin, so two cars side by side do not swap places over and over.
       if (Math.abs(gap) < 40 && (car.inFront ? gap < -3 : gap > 3)) {
@@ -272,6 +330,11 @@ export class Rivals {
     return this.news.splice(0);
   }
 
+  /** Who has run into trouble since the last call. */
+  troubles(): Trouble[] {
+    return this.bad.splice(0);
+  }
+
   /** Name of a slower car that the player is about to catch. Each car is announced once. */
   catching(index: number, speed: number): string | null {
     const car = this.cars.find((c) => c.index - index > 8 && c.index - index < 65 && speed > c.speed + 1 && !this.warned.has(c.plan.name));
@@ -292,7 +355,7 @@ export class Rivals {
 
   /** Clears the road where the player is about to be put back. */
   makeRoom(index: number): void {
-    for (const car of this.cars) if (Math.abs(car.index - index) < 12) car.moveTo(index + 18);
+    for (const car of this.cars) if (!car.stopped && Math.abs(car.index - index) < 12) car.moveTo(index + 18);
   }
 
   dispose(): void {

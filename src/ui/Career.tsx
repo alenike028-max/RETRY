@@ -151,7 +151,10 @@ function CupProgress({ state }: { state: CupState }) {
         <ol className="standings">
           {table.map((r) => (
             <li key={r.name} aria-current={r.me || undefined}>
-              <span>{r.me ? text.you : r.name}</span>
+              <span>
+                {r.me ? text.you : r.name}
+                {r.trouble && <small className="slower"> {text.troubleShort[r.trouble]}</small>}
+              </span>
               <span>{r === table[0] ? formatTime(r.time) : formatGap(r.time - (table[0]?.time ?? 0))}</span>
             </li>
           ))}

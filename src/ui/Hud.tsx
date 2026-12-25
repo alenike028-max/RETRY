@@ -4,7 +4,7 @@ import { useText } from './context';
 import { formatGap, formatTime, gearLabel, revFraction, speedKmh } from './format';
 import { NoteIcon } from './NoteIcon';
 import { NowPlaying } from './Music';
-import { noteText, weatherText } from './notes';
+import { noteText, troubleText, weatherText } from './notes';
 import { LessonCard } from './School';
 
 const SEGMENTS = 28;
@@ -241,6 +241,7 @@ function Banner() {
   const count = useGameStore((s) => s.count);
   const notice = useGameStore((s) => s.notice);
   const pass = useGameStore((s) => s.pass);
+  const language = useGameStore((s) => s.profile.language);
   const turning = useGameStore((s) => weatherText(s.weather, s.profile.language));
   return (
     <>
@@ -252,7 +253,7 @@ function Banner() {
         )}
       </div>
       <p className={notice || pass ? 'notice shown' : 'notice'} role="status">
-        {notice ? (notice === 'weather' ? turning : text.notice[notice]) : pass && `${pass.ahead ? text.passedBy : text.passed} ${pass.name}`}
+        {notice ? (notice === 'weather' ? turning : text.notice[notice]) : pass && ('kind' in pass ? troubleText(pass, language) : `${pass.ahead ? text.passedBy : text.passed} ${pass.name}`)}
       </p>
     </>
   );

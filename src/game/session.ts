@@ -1,12 +1,13 @@
 import type RAPIER_NS from '@dimforge/rapier3d-compat';
 import { Vector3 } from 'three';
-import { Group, type Object3D } from 'three/webgpu';
+import { Group } from 'three/webgpu';
 import { Damage, type DamageEvent, type DamageState, type Impact, ImpactTracker, PART_IDS, type PartId } from '../physics/damage';
 import { CAR } from '../physics/config';
 import type { SurfaceId } from '../physics/surfaces';
 import { type DriveInput, Vehicle } from '../physics/vehicle';
 import type { CarModel, LoosePiece } from '../render/carModel';
 import type { CameraTarget } from '../render/cameraRig';
+import type { RivalCarView } from '../render/rivalCar';
 import type { SceneRenderer } from '../render/sceneRenderer';
 import { addSectionColliders, addTileColliders } from '../world/colliders';
 import { createWorld, PHYSICS_DT, RAPIER } from '../world/physicsWorld';
@@ -43,7 +44,7 @@ export interface SessionOptions {
   readonly compound?: Compound;
   /** Multiplier for all damage. */
   readonly fragility?: number;
-  readonly rivals?: { readonly plans: readonly RivalPlan[]; readonly views: readonly Object3D[] } | undefined;
+  readonly rivals?: { readonly plans: readonly RivalPlan[]; readonly views: readonly RivalCarView[] } | undefined;
 }
 
 const HOLD: DriveInput = { steer: 0, throttle: 0, brake: 0, handbrake: 1 };
@@ -88,7 +89,8 @@ export class Session {
   private readonly compound: Compound;
   /** The other cars of a championship. In a replay they follow the tape instead. */
   readonly rivals: Rivals | null = null;
-  private readonly taped: { readonly view: Object3D; readonly track: GhostTrack }[] = [];
+  readonly rivalViews: readonly RivalCarView[];
+  private readonly taped: { readonly view: RivalCarView; readonly track: GhostTrack }[] = [];
 
   constructor(
     readonly stage: Stage,
@@ -101,6 +103,7 @@ export class Session {
     { damage, replay, rivals, fragility = 1, change = null, compound = 'mixed' }: SessionOptions = {},
   ) {
     this.replay = replay;
+    this.rivalViews = rivals?.views ?? [];
     this.change = change;
     this.compound = compound;
     this.weather = new WeatherBlend(weather);
@@ -233,6 +236,7 @@ export class Session {
     this.wildlife.update(live ? dt : 0);
     this.rivals?.update(alpha);
     for (const { view, track } of this.taped) view.visible = track.sample(this.driven + (alpha - 1) * PHYSICS_DT, view.position, view.quaternion);
+    for (const view of this.rivalViews) view.animate(dt);
     this.moveAlong();
     this.streamer.update(this.index, 3);
     if (!live) return;

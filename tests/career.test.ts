@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CUPS, type CupState, finishStage, jobsFor, newCup, parseCup, prizeOf, repair, SERVICE_MINUTES, standings, startStage } from '../src/game/cup';
+import { CUPS, type CupState, finishStage, jobsFor, mishapOf, newCup, parseCup, prizeOf, repair, SERVICE_MINUTES, standings, startStage } from '../src/game/cup';
 import { buyUpgrade, fitted, priceOf, rewardFor } from '../src/game/economy';
 import { parTime } from '../src/game/pace';
 import { MAX_LEVEL, STOCK_SETUP, UPGRADES } from '../src/game/cars';
@@ -101,6 +101,41 @@ describe('cups', () => {
     const state = finishStage(startStage(fresh()), 200, clean);
     expect(parseCup(JSON.parse(JSON.stringify(state)))).toEqual(state);
     for (const bad of [null, 5, {}, { ...state, id: 'x' }, { ...state, times: ['a'] }, { ...state, damage: { engine: 'x' } }, { ...state, next: 99 }]) expect(parseCup(bad)).toBeNull();
+  });
+});
+
+describe('rivals in trouble', () => {
+  const seeds = Array.from({ length: 120 }, (_, i) => i + 1);
+  const all = seeds.flatMap((seed) => [0, 1, 2, 3, 4, 5, 6].map((rival) => mishapOf(newCup(cup.id, 'yfour', seed), rival, 0)));
+
+  it('go wide, get punctures, and retire, but usually do neither', () => {
+    const share = (kind: string): number => all.filter((m) => m?.kind === kind).length / all.length;
+    expect(share('wide')).toBeGreaterThan(0.1);
+    expect(share('puncture')).toBeGreaterThan(0.03);
+    expect(share('retired')).toBeGreaterThan(0.02);
+    expect(all.filter((m) => m === null).length / all.length).toBeGreaterThan(0.6);
+  });
+
+  it('lose places in the standings, and the most by retiring', () => {
+    for (const seed of seeds) {
+      const state = finishStage(startStage(newCup(cup.id, 'yfour', seed)), 1, clean);
+      const table = standings(state);
+      const before = standings({ ...state, mishaps: undefined });
+      for (const row of table.filter((r) => !r.me)) {
+        const old = before.find((r) => r.name === row.name)?.time ?? 0;
+        if (row.trouble) expect(row.time).toBeGreaterThan(old + 3);
+        else expect(row.time).toBe(old);
+      }
+      const retired = table.findIndex((r) => r.trouble === 'retired');
+      if (retired >= 0) expect(table.slice(retired).every((r) => r.trouble === 'retired')).toBe(true);
+    }
+  });
+
+  it('does not change a cup begun before they existed', () => {
+    const old: CupState = { ...newCup(cup.id, 'yfour', 7), mishaps: undefined };
+    expect([0, 1, 2, 3, 4, 5, 6].every((r) => mishapOf(old, r, 0) === null)).toBe(true);
+    expect(parseCup(JSON.parse(JSON.stringify(old)))).toEqual(old);
+    expect(parseCup(JSON.parse(JSON.stringify(newCup(cup.id, 'yfour', 7))))?.mishaps).toBe(true);
   });
 });
 

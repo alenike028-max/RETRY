@@ -5,7 +5,7 @@ import type { WeatherId } from '../world/weather';
 import { CARS, type CarId } from './cars';
 import { type Forecast, forecastFor } from './forecast';
 import { parTime } from './pace';
-import type { RivalPlan } from './rivals';
+import type { Mishap, RivalPlan } from './rivals';
 
 export interface Cup {
   readonly id: string;
@@ -67,6 +67,8 @@ export interface CupState {
   readonly damage: DamageState;
   /** The weather can turn during a stage. Cups begun before this existed do not have it. */
   readonly changing?: boolean;
+  /** Rivals can make mistakes. Cups begun before this existed do not have it. */
+  readonly mishaps?: boolean | undefined;
 }
 
 export const cupById = (id: string): Cup | undefined => CUPS.find((c) => c.id === id);
@@ -74,7 +76,7 @@ export const cupById = (id: string): Cup | undefined => CUPS.find((c) => c.id ==
 export const isOver = (state: CupState): boolean => state.next >= (cupById(state.id)?.stages.length ?? 0);
 
 export function newCup(id: string, car: CarId, seed: number): CupState {
-  return { id, car, seed, next: 0, times: [], penalty: 0, retries: RETRIES, started: false, serviced: true, damage: new Damage().save(), changing: true };
+  return { id, car, seed, next: 0, times: [], penalty: 0, retries: RETRIES, started: false, serviced: true, damage: new Damage().save(), changing: true, mishaps: true };
 }
 
 /** The forecast for a stage of the cup: the next one, unless another is given. */
@@ -93,11 +95,33 @@ export function startStage(state: CupState): CupState {
 
 /** `time` is null after a retirement. */
 export function finishStage(state: CupState, time: number | null, damage: DamageState): CupState {
-  const slowest = Math.max(...RIVALS.map((_, i) => rivalTime(state, i, state.next)));
-  return { ...state, next: state.next + 1, times: [...state.times, time ?? slowest + RETIRED], started: false, serviced: false, damage };
+  return { ...state, next: state.next + 1, times: [...state.times, time ?? retiredTime(state, state.next)], started: false, serviced: false, damage };
+}
+
+/** What goes wrong for a rival on a stage, or null. The same every time it is asked. */
+export function mishapOf(state: CupState, rival: number, stage: number): Mishap | null {
+  if (!state.mishaps) return null;
+  const random = seededRandom(state.seed * 6007 + rival * 211 + stage * 29);
+  random();
+  const [luck, place, size] = [random(), random(), random()];
+  if (luck < 0.05) return { kind: 'retired', at: 0.3 + place * 0.5, lost: 0 };
+  if (luck < 0.13) return { kind: 'puncture', at: 0.3 + place * 0.2, lost: 18 + size * 12 };
+  if (luck < 0.31) return { kind: 'wide', at: 0.3 + place * 0.5, lost: 5 + size * 7 };
+  return null;
+}
+
+/** A driver who stops is given the slowest rival's time and more, then starts the next stage. */
+function retiredTime(state: CupState, stage: number): number {
+  return Math.max(...RIVALS.map((_, i) => cleanTime(state, i, stage))) + RETIRED;
 }
 
 function rivalTime(state: CupState, rival: number, stage: number): number {
+  const mishap = mishapOf(state, rival, stage);
+  return mishap?.kind === 'retired' ? retiredTime(state, stage) : cleanTime(state, rival, stage) + (mishap?.lost ?? 0);
+}
+
+/** A rival's time when nothing goes wrong. */
+function cleanTime(state: CupState, rival: number, stage: number): number {
   const cup = cupById(state.id);
   const leg = cup?.stages[stage];
   const spec = STAGES.find((s) => s.id === leg?.stage);
@@ -113,20 +137,25 @@ const ON_ROAD = [[6, 7], [5, 14], [3, 24], [0, -9]] as const;
 
 /** The other cars on the stage about to be driven, with the times they have in the standings. */
 export function rivalsOf(state: CupState): RivalPlan[] {
-  return ON_ROAD.map(([rival, head]) => ({ name: RIVALS[rival] ?? '', time: rivalTime(state, rival, state.next), head }));
+  return ON_ROAD.map(([rival, head]) => ({ name: RIVALS[rival] ?? '', time: cleanTime(state, rival, state.next), head, mishap: mishapOf(state, rival, state.next) }));
 }
 
 export interface Standing {
   readonly name: string;
   readonly time: number;
   readonly me: boolean;
+  /** What went wrong on the last stage driven. */
+  readonly trouble: Mishap['kind'] | null;
 }
 
 /** Everyone's total so far, fastest first. */
 export function standings(state: CupState): Standing[] {
   const total = (times: readonly number[]): number => times.reduce((a, b) => a + b, 0);
-  const rivals = RIVALS.map((name, i) => ({ name, me: false, time: total(state.times.map((_, stage) => rivalTime(state, i, stage))) }));
-  return [...rivals, { name: '', me: true, time: total(state.times) + state.penalty }].sort((a, b) => a.time - b.time);
+  const rivals = RIVALS.map((name, i) => ({
+    name, me: false, time: total(state.times.map((_, stage) => rivalTime(state, i, stage))),
+    trouble: state.next > 0 ? (mishapOf(state, i, state.next - 1)?.kind ?? null) : null,
+  }));
+  return [...rivals, { name: '', me: true, trouble: null, time: total(state.times) + state.penalty }].sort((a, b) => a.time - b.time);
 }
 
 export function prizeOf(cup: Cup, place: number): number {
@@ -194,7 +223,7 @@ export function parseCup(value: unknown): CupState | null {
     if (![engine, panels.front, panels.rear, panels.left, panels.right].every(isNumber) || wheels.length !== 4) return null;
     if (!wheels.every((w) => isNumber(w.level) && isNumber(w.toe)) || !PART_IDS.every((id) => isNumber(parts[id].level))) return null;
     const { id, car, seed, next, times, penalty, retries, started, serviced, damage } = s;
-    return { id, car, seed, next, times, penalty, retries, started, serviced, damage, ...(s.changing === true && { changing: true }) };
+    return { id, car, seed, next, times, penalty, retries, started, serviced, damage, ...(s.changing === true && { changing: true }), ...(s.mishaps === true && { mishaps: true }) };
   } catch {
     return null;
   }

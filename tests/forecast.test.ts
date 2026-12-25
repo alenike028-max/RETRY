@@ -64,7 +64,8 @@ describe('forecast', () => {
     if (!old) throw new Error();
     expect(outlookOf(old)).toBeNull();
     expect(rivalsOf(cup)[0]?.time).toBeGreaterThan(rivalsOf(old)[0]?.time ?? Infinity);
-    const table = standings(finishStage(cup, 100, new Damage().save()));
+    const calm = { ...cup, mishaps: undefined };
+    const table = standings(finishStage(calm, 100, new Damage().save()));
     expect(table.find((r) => r.name === rivalsOf(cup)[0]?.name)?.time).toBeCloseTo(rivalsOf(cup)[0]?.time ?? 0);
   });
 });

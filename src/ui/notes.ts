@@ -1,6 +1,7 @@
 import type { PaceNote } from '../world/route';
 import type { WeatherId } from '../world/weather';
-import type { Language } from './i18n';
+import type { Trouble } from '../game/rivals';
+import { type Language, STRINGS } from './i18n';
 
 const FEATURES = {
   it: { jump: 'attenzione, salto', crest: 'dosso', bridge: 'ponte', ford: 'attenzione, guado', narrow: 'strettoia', animals: 'pericolo, animali', accident: 'pericolo, auto ferma' },
@@ -12,6 +13,11 @@ export function weatherText(weather: WeatherId, language: Language): string {
   const it = { sun: 'Torna il sereno', sunset: 'Si fa chiaro', rain: 'Inizia a piovere', snow: 'Inizia a nevicare', fog: 'Sta arrivando la nebbia', wind: 'Si alza il vento', night: 'Sta calando il buio' };
   const en = { sun: 'The sky is clearing', sunset: 'It is getting light', rain: 'It is starting to rain', snow: 'It is starting to snow', fog: 'Fog is coming in', wind: 'The wind is picking up', night: 'It is getting dark' };
   return (language === 'it' ? it : en)[weather];
+}
+
+/** News of a rival's mistake. */
+export function troubleText({ name, kind }: Trouble, language: Language): string {
+  return STRINGS[language].trouble[kind].replace('{name}', name);
 }
 
 /** What the co-driver says. */

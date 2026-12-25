@@ -148,6 +148,41 @@ describe('rivals on the road', () => {
     world.free();
   });
 
+  it.each([['wide', 9], ['puncture', 22]] as const)('loses time after a mistake: %s', (kind, lost) => {
+    const { stage, rivals, run, world } = setUp([plan({ mishap: { kind, at: 0.4, lost } })]);
+    const news: unknown[] = [];
+    let finish = 0;
+    let t = 0;
+    let furthest = 0;
+    run(225, () => far, () => {
+      t += PHYSICS_DT;
+      const [car] = rivals.cars;
+      if (!car) return;
+      news.push(...rivals.troubles());
+      furthest = Math.max(furthest, Math.abs(car.across) - stage.route.half(Math.max(0, car.index)));
+      if (!finish && car.index >= stage.finish) finish = t;
+    });
+    expect(Math.abs(finish - 180 - lost)).toBeLessThan(10);
+    expect(news).toEqual([{ name: 'Rossi', kind }]);
+    if (kind === 'wide') expect(furthest).toBeGreaterThan(0);
+    world.free();
+  }, 30_000);
+
+  it('stops at the roadside when it retires, leaving room to pass', () => {
+    const { stage, rivals, run, world } = setUp([plan({ mishap: { kind: 'retired', at: 0.4, lost: 0 } })]);
+    run(110, () => far);
+    const [car] = rivals.cars;
+    if (!car) throw new Error();
+    expect(car.stopped).toBe(true);
+    expect(car.index).toBeLessThan(stage.finish - 200);
+    expect(Math.abs(car.across)).toBeGreaterThan(stage.route.half(car.index) - 0.6);
+    const at = car.index;
+    rivals.makeRoom(at);
+    run(3, () => ({ index: at - 10, across: 0, speed: 20 }));
+    expect(car.index).toBeCloseTo(at, 0);
+    world.free();
+  }, 30_000);
+
   it('takes the times and drivers from the championship', () => {
     const cup = newCup('appennino', 'yfour', 77);
     const plans = rivalsOf(cup);

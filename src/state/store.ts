@@ -3,7 +3,7 @@ import type { Duel } from '../online/duel';
 import type { AwardId } from '../game/awards';
 import type { ShotKind } from '../game/director';
 import { FREE, type GameEvent } from '../game/event';
-import type { Pass } from '../game/rivals';
+import type { Pass, Trouble } from '../game/rivals';
 import type { LessonNews, LessonView } from '../game/school';
 import type { Trick } from '../game/style';
 import type { FinishedRun } from '../online/leaderboard';
@@ -125,7 +125,7 @@ export interface GameState {
   /** Nearest rival, with metres ahead of the player; negative when behind. */
   near: { readonly name: string; readonly gap: number } | null;
   /** An overtaking that just happened. */
-  pass: Pass | null;
+  pass: Pass | Trouble | null;
   /** The lesson being driven. */
   lesson: LessonView | null;
   lessonNews: LessonNews | null;

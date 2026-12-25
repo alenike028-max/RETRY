@@ -9,6 +9,8 @@ const CRASHES = [0.12, 0.35, 0.65, 1] as const;
 export interface SoundFrame {
   readonly engine: EngineInput;
   readonly ground: GroundInput;
+  /** Another car nearby. `pan` goes from -1, left, to 1, right. */
+  readonly other: { readonly engine: EngineInput; readonly loudness: number; readonly pan: number } | null;
 }
 
 /** Engine, road, weather, and impacts. Everything is computed, so there are no recordings to license. */
@@ -22,6 +24,7 @@ export class GameAudio {
   private bay!: { filter: BiquadFilterNode; gain: GainNode };
   private engine: AudioWorkletNode | null = null;
   private ground: AudioWorkletNode | null = null;
+  private other: { readonly node: AudioWorkletNode; readonly filter: BiquadFilterNode; readonly gain: GainNode; readonly pan: StereoPannerNode } | null = null;
   private last: SoundFrame | null = null;
   private hushed = true;
   private samples: { crashes: AudioBuffer[]; splash: AudioBuffer; landing: AudioBuffer; wiper: AudioBuffer } | null = null;
@@ -115,6 +118,29 @@ export class GameAudio {
     this.engine?.port.postMessage(frame.engine);
     const scrape = Math.max(frame.ground.scrape, this.contact.rubbing(c.currentTime));
     this.ground?.port.postMessage({ ...frame.ground, scrape } satisfies GroundInput);
+    this.hearOther(c, frame);
+  }
+
+  private hearOther(c: AudioContext, { other, ground: { inside } }: SoundFrame): void {
+    // Made when first needed: most runs have no other cars.
+    if (other && !this.other && this.engine) {
+      const node = new AudioWorkletNode(c, 'retry-engine', { numberOfInputs: 0, outputChannelCount: [2] });
+      const filter = c.createBiquadFilter();
+      filter.type = 'lowpass';
+      const gain = c.createGain();
+      gain.gain.value = 0;
+      const pan = c.createStereoPanner();
+      node.connect(filter).connect(gain).connect(pan).connect(this.world);
+      this.other = { node, filter, gain, pan };
+    }
+    if (!this.other) return;
+    const set = (p: AudioParam, v: number): void => void p.setTargetAtTime(v, c.currentTime, 0.06);
+    set(this.other.gain.gain, (other?.loudness ?? 0) * (inside ? 0.55 : 0.9));
+    if (!other) return;
+    // Air and the cabin take the high notes away.
+    set(this.other.filter.frequency, (700 + 8000 * other.loudness) * (inside ? 0.35 : 1));
+    set(this.other.pan.pan, other.pan * 0.85);
+    this.other.node.port.postMessage(other.engine);
   }
 
   /** Fades every continuous sound, for menus and pauses. */
@@ -123,6 +149,7 @@ export class GameAudio {
     this.hushed = true;
     this.engine?.port.postMessage({ ...this.last.engine, level: 0 } satisfies EngineInput);
     this.ground?.port.postMessage({ ...this.last.ground, level: 0 } satisfies GroundInput);
+    if (this.context) this.other?.gain.gain.setTargetAtTime(0, this.context.currentTime, 0.06);
   }
 
   /** Start signal. */

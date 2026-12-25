@@ -105,6 +105,29 @@ function squares(c: Context, low: number, high: number): void {
   }
 }
 
+/** Tongues of fire that start at the nose. */
+function flames(c: Context, base: number, height: number): void {
+  c.beginPath();
+  c.moveTo(2.2, base);
+  for (let i = 0; i < 6; i++) {
+    const x = 1.75 - i * 0.5;
+    const tip = height * (1 - i * 0.09) * (i % 2 ? 0.62 : 1);
+    c.bezierCurveTo(x + 0.3, base + tip * 0.25, x + 0.2, base + tip * 0.9, x - 0.45, base + tip);
+    c.bezierCurveTo(x - 0.12, base + tip * 0.6, x - 0.2, base + tip * 0.2, x - 0.28, base + tip * 0.18);
+  }
+  c.bezierCurveTo(-1.6, base + 0.05, -1.9, base, -2.1, base);
+  c.fill();
+}
+
+const bolt = (c: Context, y: number, tall: number): void =>
+  shape(c, [[1.9, y + tall * 0.1], [0.35, y + tall * 0.55], [0.5, y + tall * 0.2], [-1.05, y + tall * 0.62], [-0.85, y + tall * 0.24], [-2.2, y + tall * 0.7], [-2.2, y + tall * 0.38], [-0.45, y - tall * 0.12], [-0.65, y + tall * 0.24], [0.85, y - tall * 0.1], [0.7, y + tall * 0.2]]);
+
+/** A row of mountains, higher towards the back. */
+function peaks(c: Context, base: number, height: number): void {
+  const tops = [[1.75, 0.3], [1.2, 0.5], [0.6, 0.42], [-0.1, 0.72], [-0.8, 0.6], [-1.5, 1]] as const;
+  shape(c, [[2.2, base], ...tops.flatMap(([x, h]): Point[] => [[x, base + height * h], [x - 0.32, base + height * h * 0.52]]), [-2.2, base + height * 0.8], [-2.2, base]]);
+}
+
 const SIDES: Readonly<Record<Graphic, (c: Context) => void>> = {
   none: () => undefined,
   stripes: (c) => {
@@ -127,6 +150,9 @@ const SIDES: Readonly<Record<Graphic, (c: Context) => void>> = {
     c.bezierCurveTo(-0.4, -0.45, 0.8, -0.42, 2.2, -0.24);
     c.fill();
   },
+  flames: (c) => flames(c, -0.5, 0.75),
+  bolt: (c) => bolt(c, -0.18, 0.75),
+  peaks: (c) => peaks(c, -0.55, 1.2),
 };
 
 const TOPS: Readonly<Record<Graphic, (c: Context) => void>> = {
@@ -146,6 +172,16 @@ const TOPS: Readonly<Record<Graphic, (c: Context) => void>> = {
       c.quadraticCurveTo(0.3, s * 0.8, 2.2, s * 0.55);
       c.fill();
     }
+  },
+  flames: (c) => {
+    flames(c, 0, 0.8);
+    c.scale(1, -1);
+    flames(c, 0, 0.8);
+  },
+  bolt: (c) => bolt(c, -0.3, 1.1),
+  peaks: (c) => {
+    c.translate(0, -1);
+    peaks(c, 0, 1.1);
   },
 };
 

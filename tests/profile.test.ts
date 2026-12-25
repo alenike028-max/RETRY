@@ -57,6 +57,6 @@ describe('music settings', () => {
   it('keeps the number, name, and graphics of each car, within limits', () => {
     const setup = (change: object) => parseProfile(JSON.stringify({ setups: { rx20: change } }), 'it').setups.rx20;
     expect(setup({ number: 46, name: 'A. Fina', graphic: 'wave', accent: '#123456' })).toMatchObject({ number: 46, name: 'A. Fina', graphic: 'wave', accent: '#123456' });
-    expect(setup({ number: 5000, name: 'x'.repeat(50), graphic: 'flames', accent: 'red' })).toMatchObject({ number: null, name: 'x'.repeat(14), graphic: 'none', accent: '#ff5a2b' });
+    expect(setup({ number: 5000, name: 'x'.repeat(50), graphic: 'lava', accent: 'red' })).toMatchObject({ number: null, name: 'x'.repeat(14), graphic: 'none', accent: '#ff5a2b' });
   });
 });

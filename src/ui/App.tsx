@@ -8,6 +8,7 @@ import { GameContext, useGame, useText } from './context';
 import { formatGap, formatTime } from './format';
 import { LostTime } from './LostTime';
 import { Podium } from './Podium';
+import { PrizeName } from './Career';
 import { Garage } from './Garage';
 import { Hud } from './Hud';
 import { Challenge, Invitation, Verdict } from './Duel';
@@ -217,6 +218,7 @@ function Results() {
         {payout?.awards.map((id) => (
           <p key={id} className="won">
             {text.awardWon}: <strong>{text.award[id][0]}</strong>, +{AWARDS.find((a) => a.id === id)?.credits} {text.creditsUnit}
+            <PrizeName id={id} />
           </p>
         ))}
         {payout?.place && (

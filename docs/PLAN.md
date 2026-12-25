@@ -42,6 +42,7 @@ Done:
 - Free look with the mouse while driving, from outside and in the cockpit.
 - Marshal in work clothes with a flag, start lights, 3-2-1 start, finish, results, best time per stage and weather.
 - Driver and co-driver in the car, pace notes on screen and spoken by a recorded, natural voice in Italian and English over a helmet intercom. The co-driver also comments on crashes, spins, damage, splits, jumps, drifts, and a record in sight, when the notes leave time for it.
+- 21 awards. Five of them also open a prize for the garage: two rims and three graphics (`PRIZES` in `awards.ts`).
 - In the cockpit the driver's arms, in suit and gloves, hold the wheel and turn with it. The right hand takes the handbrake lever and pulls it.
 - Animals crossing (stags, does, boars, camels), others grazing, road signs, minimap.
 - Downloaded people, animals, rocks, guardrails, stone bridges, and houses instead of hand-built ones.
@@ -65,7 +66,7 @@ Done:
 - Credits for driving, spent on upgrades. Players from before credits keep the upgrades they had fitted.
 - Three championships against seven computed rivals. Damage lasts until the service park, where time is limited.
 - Replay with trackside, helicopter, drone, on-board, and free cameras, slow motion, and photos. Stages only, and only the run just driven.
-- Live gap to the ghost, style points for drifts and jumps, and 18 awards with credits.
+- Live gap to the ghost, style points for drifts and jumps, and awards with credits.
 - Rivals on the road in championships: four of the seven start before or after the player, can be passed, and appear in the replay. Their wheels turn, their engines are heard, and they run wide, puncture, or retire.
 - Service park with the damaged car on show, a running clock, and suggested work.
 - Mechanics in team colours who lean over cars and carry tyres.

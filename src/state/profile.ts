@@ -1,6 +1,6 @@
 import { parseCode } from '../../server/stageCode';
 import { AWARDS, type Stats } from '../game/awards';
-import { CARS, type CarId, type CarSetup, type Chassis, CHASSIS, CHASSIS_RANGE, GRAPHICS, LONGEST_NAME, MAX_LEVEL, STOCK_SETUP, type UpgradeId, UPGRADES } from '../game/cars';
+import { CARS, type CarId, type CarSetup, type Chassis, CHASSIS, CHASSIS_RANGE, GRAPHICS, LONGEST_NAME, MAX_LEVEL, RIM_STYLES, STOCK_SETUP, type UpgradeId, UPGRADES } from '../game/cars';
 import { type CupState, parseCup } from '../game/cup';
 import { FIRST_CREDITS, fitted, type Levels } from '../game/economy';
 import { type Bindings, DEFAULT_BINDINGS, parseBindings } from '../input/bindings';
@@ -189,7 +189,7 @@ function parseSetup(value: unknown): CarSetup {
   const hex = (v: unknown): v is string => typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v);
   return {
     paint: hex(s.paint) ? s.paint : null,
-    rims: (['original', 'five', 'multi', 'disc'] as const).find((r) => r === s.rims) ?? 'original',
+    rims: RIM_STYLES.find((r) => r === s.rims) ?? 'original',
     rimColor: hex(s.rimColor) ? s.rimColor : STOCK_SETUP.rimColor,
     levels: parseLevels(s.levels),
     chassis: parseChassis(s.chassis),

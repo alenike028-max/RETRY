@@ -862,7 +862,8 @@ export class Game {
     const awards = this.giveAwards({
       finished: finished !== null, stage: spec.id, custom: isCustom(spec.id), open, weather, car: plan.car, simcade, daily: event.kind === 'daily', metres,
       damaged: Math.max(engine, ...Object.values(panels), ...wheels.map((w) => (w.attached && !w.flat ? w.level : 1))) > 0.02,
-      wheels: wheels.filter((w) => w.attached).length, beatGhost, topSpeed: session.topSpeed,
+      wheels: wheels.filter((w) => w.attached).length, flats: wheels.filter((w) => w.attached && w.flat).length,
+      lampsOut: session.damage.lamps.filter((l) => l >= 1).length, beatGhost, topSpeed: session.topSpeed,
       longestAir: session.style.longestAir, bestDrift: session.style.bestDrift, style,
     });
     const canReplay = !open && session.tape.length > 3;

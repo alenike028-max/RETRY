@@ -1,6 +1,6 @@
 import { type CSSProperties, useEffect, useState } from 'react';
 import { dayOf, untilNext } from '../../server/daily';
-import { AWARDS } from '../game/awards';
+import { type AwardId, AWARDS, prizeFor } from '../game/awards';
 import { carById } from '../game/cars';
 import { bestJobs, type Cup, cupById, type CupState, CUPS, isOver, type JobId, jobsFor, lateness, outlookOf, prizeOf, SERVICE_MINUTES, standings } from '../game/cup';
 import { challengeOf } from '../game/event';
@@ -46,12 +46,27 @@ function Awards() {
         {AWARDS.map(({ id, credits }) => (
           <li key={id} className={won.includes(id) ? 'done' : ''}>
             <strong>{text.award[id][0]}</strong>
-            <span>{text.award[id][1]}</span>
+            <span>
+              {text.award[id][1]}
+              <PrizeName id={id} />
+            </span>
             <em>{won.includes(id) ? '✓' : `+${credits}`}</em>
           </li>
         ))}
       </ul>
     </section>
+  );
+}
+
+export function PrizeName({ id }: { id: AwardId }) {
+  const text = useText();
+  const prize = prizeFor(id);
+  if (!prize) return null;
+  const name = prize.kind === 'rims' ? `${text.rims} ${text.rim[prize.item]}` : `${text.graphicPrize} ${text.decalStyle[prize.item]}`;
+  return (
+    <b className="prize">
+      {text.prize}: {name}
+    </b>
   );
 }
 

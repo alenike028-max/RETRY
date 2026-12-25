@@ -3,16 +3,16 @@ import type { Tune } from '../physics/vehicle';
 
 export type CarId = 'yfour' | 'rx20' | 'tr3' | 'hfour' | 'retry4';
 export type UpgradeId = 'engine' | 'brakes' | 'tyres' | 'suspension' | 'weight';
-export type RimStyle = 'original' | 'five' | 'multi' | 'disc';
+export type RimStyle = 'original' | 'five' | 'multi' | 'disc' | 'turbine' | 'star';
 
 export const UPGRADES: readonly UpgradeId[] = ['engine', 'brakes', 'tyres', 'suspension', 'weight'];
-export type Graphic = 'none' | 'stripes' | 'slash' | 'check' | 'wave';
-export const GRAPHICS: readonly Graphic[] = ['none', 'stripes', 'slash', 'check', 'wave'];
+export type Graphic = 'none' | 'stripes' | 'slash' | 'check' | 'wave' | 'flames' | 'bolt' | 'peaks';
+export const GRAPHICS: readonly Graphic[] = ['none', 'stripes', 'slash', 'check', 'wave', 'flames', 'bolt', 'peaks'];
 /** What can be opened by hand in the service park. */
 export type Opening = 'hood' | 'door_l' | 'door_r';
 export const OPENINGS: readonly Opening[] = ['hood', 'door_l', 'door_r'];
 export const LONGEST_NAME = 14;
-export const RIM_STYLES: readonly RimStyle[] = ['original', 'five', 'multi', 'disc'];
+export const RIM_STYLES: readonly RimStyle[] = ['original', 'five', 'multi', 'disc', 'turbine', 'star'];
 export const MAX_LEVEL = 3;
 
 export type Point = readonly [x: number, y: number, z: number];

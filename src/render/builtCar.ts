@@ -211,6 +211,23 @@ export function createRim(style: RimStyle, out: number): Group {
     }
     return join();
   }
+  if (style === 'turbine') {
+    // Broad blades, each leaning like a fan's.
+    for (let i = 0; i < 9; i++) {
+      add(new BoxGeometry(0.012, r * 0.84, 0.085).rotateY(out * 0.5).translate(0, r * 0.56, 0).rotateX((i / 9) * Math.PI * 2), alloy, face - out * 0.018);
+    }
+    return join();
+  }
+  if (style === 'star') {
+    // Pairs of thin spokes that meet at the rim.
+    for (let i = 0; i < 6; i++) {
+      for (const lean of [-0.2, 0.2]) {
+        add(new BoxGeometry(0.026, r, 0.024).translate(0, r / 2, 0).rotateX((i / 6) * Math.PI * 2 + lean), alloy, face - out * 0.004);
+      }
+      add(new CylinderGeometry(0.02, 0.02, 0.03, 10).rotateZ(Math.PI / 2).translate(0, r * 0.86, 0).rotateX((i / 6) * Math.PI * 2), alloy, face);
+    }
+    return join();
+  }
   const spokes = style === 'multi' ? 12 : 5;
   for (let i = 0; i < spokes; i++) {
     const spoke = new BoxGeometry(0.028, r, style === 'multi' ? 0.02 : 0.062).translate(0, r / 2, 0).rotateX((i / spokes) * Math.PI * 2);

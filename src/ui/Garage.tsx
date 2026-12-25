@@ -1,5 +1,6 @@
 import type { CSSProperties } from 'react';
 import { carById, CARS, CHASSIS, CHASSIS_RANGE, GRAPHICS, LONGEST_NAME, MAX_LEVEL, OPENINGS, PAINTS, type PresetId, presetOf, PRESETS, RIM_COLORS, RIM_STYLES, statsFor, UPGRADES } from '../game/cars';
+import { isOpen, PRIZES } from '../game/awards';
 import { bestKey } from '../game/bestKey';
 import { LAMPS_PRICE, priceOf } from '../game/economy';
 import { FREE } from '../game/event';
@@ -169,9 +170,7 @@ function Cars() {
         </div>
         <div className="options">
           {GRAPHICS.map((g) => (
-            <button key={g} type="button" aria-pressed={setup.graphic === g} onClick={() => game?.changeSetup({ graphic: g })}>
-              {text.decalStyle[g]}
-            </button>
+            <Extra key={g} item={g} on={setup.graphic === g} label={text.decalStyle[g]} pick={() => game?.changeSetup({ graphic: g })} />
           ))}
         </div>
         {(setup.graphic !== 'none' || setup.name !== '') && (
@@ -185,9 +184,7 @@ function Cars() {
         <h2>{text.rims}</h2>
         <div className="options">
           {RIM_STYLES.map((r) => (
-            <button key={r} type="button" aria-pressed={setup.rims === r} onClick={() => game?.changeSetup({ rims: r })}>
-              {text.rim[r]}
-            </button>
+            <Extra key={r} item={r} on={setup.rims === r} label={text.rim[r]} pick={() => game?.changeSetup({ rims: r })} />
           ))}
         </div>
         {setup.rims !== 'original' && (
@@ -199,6 +196,18 @@ function Cars() {
         )}
       </aside>
     </div>
+  );
+}
+
+/** A rim or graphic. Prizes stay locked until their award is won. */
+function Extra({ item, on, label, pick }: { item: string; on: boolean; label: string; pick: () => void }) {
+  const text = useText();
+  const open = useGameStore((s) => isOpen(item, s.profile.awards));
+  const prize = PRIZES.find((p) => p.item === item);
+  return (
+    <button type="button" aria-pressed={on} disabled={!open && !on} title={!open && prize ? `${text.unlockWith} “${text.award[prize.award][0]}”` : undefined} onClick={pick}>
+      {open ? label : `${label} 🔒`}
+    </button>
   );
 }
 

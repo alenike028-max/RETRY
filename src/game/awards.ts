@@ -1,6 +1,6 @@
 import { STAGES } from '../world/stages';
 import { WEATHER_IDS } from '../world/weather';
-import { CARS } from './cars';
+import { CARS, type Graphic, type RimStyle } from './cars';
 
 /** What a player has done over all runs. */
 export interface Stats {
@@ -26,6 +26,10 @@ export interface RunFacts {
   readonly damaged: boolean;
   /** Wheels still on the car. */
   readonly wheels: number;
+  /** Flat tyres among them. */
+  readonly flats: number;
+  /** Broken headlights. */
+  readonly lampsOut: number;
   readonly beatGhost: boolean;
   /** m/s. */
   readonly topSpeed: number;
@@ -47,6 +51,9 @@ export const AWARDS = [
   award('first', 300, (r) => r.finished),
   award('clean', 600, (r) => r.finished && !r.damaged),
   award('tripod', 1000, (r) => r.finished && r.wheels === 3),
+  award('flat', 800, (r) => r.finished && r.flats > 0),
+  award('dark', 900, (r) => r.finished && r.weather === 'night' && r.lampsOut > 0),
+  award('ice', 1000, (r) => r.finished && r.weather === 'snow' && r.simcade && !r.damaged),
   award('hunter', 500, (r) => r.finished && r.beatGhost),
   award('daily', 500, (r) => r.finished && r.daily),
   award('purist', 600, (r) => r.finished && r.simcade),
@@ -66,6 +73,22 @@ export const AWARDS = [
 
 export type Award = (typeof AWARDS)[number];
 export type AwardId = Award['id'];
+
+/** Extras for the garage that only an award opens. */
+export const PRIZES = [
+  { award: 'flat', kind: 'rims', item: 'turbine' },
+  { award: 'tripod', kind: 'rims', item: 'star' },
+  { award: 'showman', kind: 'graphic', item: 'flames' },
+  { award: 'dark', kind: 'graphic', item: 'bolt' },
+  { award: 'ice', kind: 'graphic', item: 'peaks' },
+] as const satisfies readonly { award: AwardId; kind: 'rims' | 'graphic'; item: RimStyle | Graphic }[];
+
+export type Prize = (typeof PRIZES)[number];
+
+export const prizeFor = (award: AwardId): Prize | null => PRIZES.find((p) => p.award === award) ?? null;
+
+/** Whether a rim or graphic may be used. */
+export const isOpen = (item: string, awards: readonly string[]): boolean => PRIZES.every((p) => p.item !== item || awards.includes(p.award));
 
 const add = (list: readonly string[], item: string): readonly string[] => (list.includes(item) ? list : [...list, item]);
 

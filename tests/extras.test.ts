@@ -158,7 +158,7 @@ describe('style points', () => {
 describe('awards', () => {
   const run: RunFacts = {
     finished: true, stage: 'mulini', custom: false, open: false, weather: 'sun', car: 'yfour', simcade: false, daily: false, metres: 3000,
-    damaged: true, wheels: 4, beatGhost: false, topSpeed: 30, longestAir: 0, bestDrift: 0, style: 0,
+    damaged: true, wheels: 4, flats: 0, lampsOut: 0, beatGhost: false, topSpeed: 30, longestAir: 0, bestDrift: 0, style: 0,
   };
   const ids = (r: Partial<RunFacts>, stats = NO_STATS, awards: string[] = [], trophies = {}): string[] => {
     const facts = { ...run, ...r };

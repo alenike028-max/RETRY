@@ -72,6 +72,9 @@ const ABREAST = 2.25;
 /** Most a driver can change the car's speed, in m/s². This is also how hard it resists being pushed. */
 const GRIP = 11;
 const GRAVITY = 9.81;
+/** m/s² in the first metres from a standstill, and how many metres that lasts. */
+const LAUNCH = 6.5;
+const LAUNCH_ROAD = 90;
 
 const clamp = (v: number, least: number, most: number): number => Math.min(most, Math.max(least, v));
 const wrap = (a: number): number => Math.atan2(Math.sin(a), Math.cos(a));
@@ -104,6 +107,8 @@ class RivalCar {
   private fall = 0;
   /** Side chosen to go around the player: 1 is left. 0 when there is nobody near. */
   private side = 0;
+  /** Where it stood before the go signal. */
+  private readonly from: number;
   private readonly turn = new Quaternion();
   private readonly tilt = new Quaternion();
 
@@ -119,7 +124,7 @@ class RivalCar {
     private readonly lead: number,
   ) {
     this.owed = plan.mishap?.lost ?? 0;
-    this.index = this.startIndex();
+    this.from = this.index = this.startIndex();
     this.line = this.across = plan.lane ?? (plan.grid !== undefined ? (plan.grid % 2 === 0 ? ASIDE : -ASIDE) : plan.head > 0 ? 0 : 1.6);
     const { x, z, heading } = stage.poseAt(this.index);
     const at = { x: x + Math.cos(heading) * this.across, z: z - Math.sin(heading) * this.across };
@@ -229,13 +234,29 @@ class RivalCar {
     return ((2 / Math.max(seconds, 1e-3)) * (times.at(-1) ?? 1)) / plan.time;
   }
 
+  /** Speed that the engine and the road allow just after the go signal. 0 once the launch is over. */
+  private launch(index: number): number {
+    const gone = Math.max(0, index - this.from);
+    if (this.plan.head > 0 || gone > LAUNCH_ROAD) return 0;
+    return Math.min(Math.sqrt(2 * LAUNCH * (gone + 0.6)), this.pace(index + 30));
+  }
+
+  /** Seconds that the car is ahead of its own time, as after a quick start. */
+  private early(clock: number, index: number): number {
+    const { times, plan, stage } = this;
+    const done = times[clamp(Math.floor(index - stage.start), 0, times.length - 1)] ?? 0;
+    return (done * plan.time) / (times.at(-1) ?? 1) - (clock + plan.head);
+  }
+
   private decide(clock: number, player: PlayerPlace): { speed: number; line: number } {
     const { stage, index } = this;
     const { route } = stage;
     if (clock < -this.plan.head) return { speed: 0, line: this.line };
     if (this.plan.lane !== undefined) return this.inLane(clock, this.plan.lane, player);
     const free = Math.max(0.3, route.half(Math.max(0, index + 8)) - ROOM);
-    let speed = Math.max(this.pace(index), 5);
+    // What the launch gains is given back little by little, so nobody sees it.
+    const ease = 1 - 0.05 * clamp(this.early(clock, index), 0, 1);
+    let speed = Math.max(this.pace(index) * ease, 5, this.launch(index));
     // Cuts towards the inside of the bend ahead.
     let line = clamp(route.curvature(Math.max(0, index + 14)) * 40, -0.75, 0.75) * free;
 
@@ -299,7 +320,7 @@ class RivalCar {
     const half = route.half(Math.max(0, index + 6));
     const free = Math.max(0.3, half - ROOM);
     const line = clamp((lane * half) / stage.spec.halfWidth + clamp(route.curvature(Math.max(0, index + 12)) * 30, -0.8, 0.8), -free, free);
-    const top = Math.min(speed, this.pace(index) + 4);
+    const top = Math.max(Math.min(speed, this.pace(index) + 4), index < stage.finish ? this.launch(index) : 0);
     if (gap < -20 || gap > 5 || Math.abs(line - player.across) >= ABREAST) return { speed: top, line };
     // Goes past on the side with more room, and stays behind until it is clear.
     const side = player.across > 0 ? -1 : 1;
@@ -343,7 +364,7 @@ export class Rivals {
   private readonly bad: Trouble[] = [];
 
   constructor(
-    stage: Stage,
+    private readonly stage: Stage,
     private readonly world: RAPIER_NS.World,
     private readonly scene: { add(o: Object3D): void; remove(o: Object3D): void },
     plans: readonly RivalPlan[],
@@ -383,11 +404,13 @@ export class Rivals {
       car.limit = Infinity;
       car.flanked = false;
       if (car.plan.grid === undefined) continue;
+      // At a crashed car both columns squeeze through on one side, in single file.
+      const file = this.stage.roadside.accidentNear(car.index + 25, 45) !== undefined;
       for (const other of this.cars) {
         if (other === car || other.inTrouble) continue;
         const gap = other.index - car.index;
-        if (Math.abs(gap) < 7) car.flanked = true;
-        if (gap > 0 && gap < 25 && Math.abs(other.across - car.across) < 1.9) car.limit = Math.min(car.limit, Math.max(0, other.speed + (gap - 7) * 0.9));
+        if (Math.abs(gap) < 9) car.flanked = true;
+        if (gap > 0 && gap < 25 && (file || Math.abs(other.across - car.across) < 2.5)) car.limit = Math.min(car.limit, Math.max(0, other.speed + (gap - 7) * 1.4));
       }
     }
   }

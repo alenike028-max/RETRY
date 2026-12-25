@@ -64,6 +64,29 @@ describe('rivals on the road', () => {
     world.free();
   });
 
+  it.each([['on a grid', { grid: 0 }], ['behind the player', { head: -1 }], ['in a lane', { lane: 1.8 }]] as const)('launches as hard as a rally car can: %s', (_, how) => {
+    const { rivals, run, world } = setUp([plan(how)]);
+    const [car] = rivals.cars;
+    const from = car?.index ?? 0;
+    run(3 - (car?.plan.head ?? 0), () => far);
+    // The player's car reaches 100 km/h on gravel in 4.4 s, which is 28 m in the first three.
+    expect((car?.index ?? 0) - from).toBeGreaterThan(24);
+    expect((car?.index ?? 0) - from).toBeLessThan(34);
+    expect(car?.speed).toBeGreaterThan(16);
+    world.free();
+  });
+
+  it('gives back what the launch gained, so the standings stay true', () => {
+    const { stage, rivals, run, world } = setUp([plan({ grid: 0, time: 170 })]);
+    let [t, finish] = [0, 0];
+    run(180, () => far, () => {
+      t += PHYSICS_DT;
+      if (!finish && (rivals.cars[0]?.index ?? 0) >= stage.finish) finish = t;
+    });
+    expect(Math.abs(finish - 170)).toBeLessThan(1.5);
+    world.free();
+  }, 30_000);
+
   it('is seen leaving during the countdown', () => {
     const { stage, world } = setUp([]);
     const times = timesAlong(spec, 'sun');

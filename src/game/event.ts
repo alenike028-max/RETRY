@@ -62,7 +62,7 @@ export function planRun(event: GameEvent, profile: Profile, random: () => number
   const lesson = event.kind === 'school' ? LESSONS.find((l) => l.id === event.lesson) : undefined;
   if (lesson) {
     const { spec } = lesson;
-    return { event, spec, weather: spec.weather, car: profile.car, setup: profile.setups[profile.car], mode: null, luck: 1, damage: undefined, change: null, compound: 'mixed', key: `school:${lesson.id}` };
+    return { event, spec, weather: spec.weather, car: profile.car, setup: profile.setups[profile.car], mode: lesson.mode ?? null, luck: 1, damage: undefined, change: null, compound: 'mixed', key: `school:${lesson.id}` };
   }
   if (event.kind === 'duel') {
     const { stage, weather, mode, luck, change, id } = event.duel;

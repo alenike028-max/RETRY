@@ -1,3 +1,5 @@
+import { planRun } from '../src/game/event';
+import { defaultProfile } from '../src/state/profile';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { LESSONS, type LessonId, type LessonMoment, Trainer } from '../src/game/school';
 import { StyleJudge } from '../src/game/style';
@@ -122,6 +124,12 @@ describe('rally school', () => {
     expect(t.news().at(-1)).toBe('finished');
   });
 
+  it('teaches drifting in the mode that lets the car slide', () => {
+    const profile = { ...defaultProfile('it'), mode: 'arcade' as const };
+    expect(planRun({ kind: 'school', lesson: 'drift' }, profile, Math.random).mode).toBe('simcade');
+    expect(planRun({ kind: 'school', lesson: 'notes' }, profile, Math.random).mode).toBeNull();
+  });
+
   it('has a quiet road for every lesson', () => {
     for (const l of LESSONS) {
       const stage = new Stage(l.spec, l.spec.frozen === true, 7);
@@ -149,12 +157,12 @@ describe('rally school', () => {
     let next = 0;
     const t = attempt('drift', 200, (time, _, road, speed, slip, bend) => {
       if (time > next && Math.abs(bend) > 0.012 && speed > 12) {
-        until = time + 1.8;
+        until = time + 2.6;
         next = time + 4;
       }
       if (time > until) return road;
       // Swing the tail out, then hold it there with the throttle.
-      if (time < until - 1.45 && Math.abs(slip) < 0.3) return { steer: -Math.sign(bend), throttle: 0.2, handbrake: 1 };
+      if (time < until - 2.1 && Math.abs(slip) < 0.3) return { steer: -Math.sign(bend), throttle: 0.2, handbrake: 1 };
       return { ...road, throttle: 1, brake: 0 };
     });
     expect(t.finished).toBe(true);

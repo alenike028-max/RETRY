@@ -211,6 +211,7 @@ export class Vehicle {
     this.updateWheels(dt, throttle, brake, input.handbrake, assists);
     this.applyAero();
     this.applyStability(input.steer, assists);
+    if (input.handbrake < 0.3) this.straighten(assists);
 
     this.body.resetForces(true);
     this.body.resetTorques(true);
@@ -396,7 +397,8 @@ export class Vehicle {
 
       let drive = driveTorque;
       if (assists.tractionControl > 0 && wheel.grounded) {
-        const cap = holdTorque * (1.9 - assists.tractionControl);
+        const busy = Math.min(1, Math.abs(velLat) / Math.max(Math.abs(velLong), LOW_SPEED_REFERENCE) / surface.slipPeakLat);
+        const cap = holdTorque * (1.9 - assists.tractionControl) * (1 - assists.cornering * busy);
         drive = clamp(drive, -cap, cap);
       }
       const other = spins[i ^ 1] ?? 0;
@@ -478,6 +480,15 @@ export class Vehicle {
     const yawRate = this.angular.dot(this.up);
     const excess = yawRate - clamp(yawRate, Math.min(target, 0) - 0.15, Math.max(target, 0) + 0.15);
     this.torque.addScaledVector(this.up, -excess * CAR.inertia.y * 6 * assists.stability);
+  }
+
+  /** Pulls the nose back towards the direction of travel once the slide is wider than the mode allows. */
+  private straighten({ slide, straighten }: Assists): void {
+    const over = Math.abs(this.slideAngle) - slide;
+    if (over <= 0 || this.speed < LOW_SPEED_REFERENCE || !this.wheels.some((w) => w.grounded)) return;
+    const side = Math.sign(this.slideAngle);
+    const growing = Math.max(0, -this.angular.dot(this.up) * side);
+    this.torque.addScaledVector(this.up, side * CAR.inertia.y * straighten * Math.min(14, over * 55 + growing * 6));
   }
 
   private surfaceHeight(x: number, z: number, y: number): number {

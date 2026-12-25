@@ -1,4 +1,5 @@
 import type { PaceNote } from '../world/route';
+import type { DrivingMode } from '../physics/assists';
 import type { StageSpec } from '../world/stages';
 
 export type LessonId = 'handbrake' | 'drift' | 'notes' | 'braking' | 'jumps' | 'snow' | 'exam';
@@ -28,6 +29,8 @@ export interface Lesson {
   readonly credits: number;
   /** Open only after all the others. */
   readonly last?: boolean;
+  /** Set when the lesson only makes sense in one driving mode. */
+  readonly mode?: DrivingMode;
 }
 
 const ROAD: StageSpec = {
@@ -41,7 +44,8 @@ export const LESSONS: readonly Lesson[] = [
     tasks: [{ goal: 'speed', amount: 50, times: 1 }, { goal: 'spin', amount: 90, times: 1 }, { goal: 'spin', amount: 150, times: 2 }],
   },
   {
-    id: 'drift', credits: 400, spec: { ...ROAD, seed: 8, halfWidth: 5.6, twist: 0.45 },
+    // Arcade keeps the car from sliding.
+    id: 'drift', credits: 400, mode: 'simcade', spec: { ...ROAD, seed: 8, halfWidth: 5.6, twist: 0.45 },
     tasks: [{ goal: 'drift', amount: 30, times: 3 }, { goal: 'drift', amount: 100, times: 1 }],
   },
   {

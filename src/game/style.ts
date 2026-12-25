@@ -14,6 +14,8 @@ const SPIN = 1.35;
 const SLOWEST = 8;
 /** Seconds before a slide or a flight counts, and before a finished slide is paid. */
 const LEAST_DRIFT = 0.6;
+/** Points for each radian of slide and metre of road. */
+const WORTH = 17;
 const LEAST_AIR = 0.35;
 const SETTLE = 0.35;
 
@@ -49,7 +51,7 @@ export class StyleJudge {
     if (onRoad && speed > SLOWEST && angle > SLIDE) {
       this.slide += dt;
       this.straight = 0;
-      this.worth += angle * speed * dt * 10;
+      this.worth += angle * speed * dt * WORTH;
       if (this.slide > LEAST_DRIFT) this.current = { kind: 'drift', points: Math.round(this.worth) };
     } else if (this.slide > 0 && (this.straight += dt) > SETTLE) {
       if (this.slide > LEAST_DRIFT) {

@@ -26,7 +26,7 @@ export interface Weather {
 }
 
 const DRY: Weather['grip'] = { asphalt: 1, gravel: 1, mud: 1, snow: 1, grass: 1, sand: 1, water: 1 };
-const SOAKED: Weather['grip'] = { asphalt: 0.7, gravel: 0.86, mud: 0.78, snow: 0.85, grass: 0.78, sand: 1.08, water: 1 };
+const SOAKED: Weather['grip'] = { asphalt: 0.76, gravel: 0.9, mud: 0.84, snow: 0.88, grass: 0.84, sand: 1.05, water: 1 };
 
 const SUN: Weather = {
   grip: DRY, rain: 0, snow: 0, wet: 0, fog: 0.0011, fogColor: [0.62, 0.72, 0.82], cloud: 0.3,

@@ -80,7 +80,7 @@ The game is live at https://retry-peach.vercel.app and updates on every push to 
 
 To do:
 
-- [ ] Handling feedback from the user
+- [ ] More handling feedback from the user. On 2026-12-25 they asked for an easier Arcade and a Simcade that slides less; both were retuned.
 - [ ] A physical gamepad and rumble have never been tried
 - [ ] In-game benchmark comparing WebGPU and WebGL2
 - [ ] Licence: ask the user (MIT is the suggestion for code)
@@ -90,6 +90,8 @@ To do:
 
 | Asphalt | Gravel | Mud | Snow |
 |---|---|---|---|
-| 3.9 s | 4.7 s | 6.0 s | 8.0 s |
+| 3.9 s | 4.4 s | 5.2 s | 6.1 s |
+
+Widest slide in a long bend with the throttle and the steering held down: under 11° in Arcade on every surface and in every weather, 14° to 42° in Simcade on loose ground. `tests/handling.test.ts` keeps it so.
 
 These come from simulation only. Expect to tune the handling by feel.

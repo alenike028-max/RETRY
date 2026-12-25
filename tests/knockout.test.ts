@@ -1,7 +1,7 @@
 import { Group } from 'three';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { FREE, planRun } from '../src/game/event';
-import { ARENA, bracket, finalists, finishHeat, type KnockoutState, newKnockout, opponentOf, opponentTime, outcome, parseKnockout, PRIZES, ROUNDS, startHeat } from '../src/game/knockout';
+import { ARENA, ARENAS, bracket, finalists, finishHeat, type KnockoutState, newKnockout, opponentOf, opponentTime, outcome, parseKnockout, PRIZES, ROUNDS, startHeat } from '../src/game/knockout';
 import { timesAlong } from '../src/game/pace';
 import { Rivals } from '../src/game/rivals';
 import { defaultProfile, parseProfile } from '../src/state/profile';
@@ -159,10 +159,11 @@ describe('the arena', () => {
       expect(Math.abs(s.y - near.height)).toBeLessThan(0.3);
     }
   });
-  it('keeps the opponent in its lane, and on time', () => {
+  it.each(ARENAS.map((a) => [a.name, a] as const))('keeps the opponent in its lane, and on time: %s', (_, spec) => {
+    const stage = new Stage(spec, false);
     const world = createWorld();
-    const time = (timesAlong(ARENA, 'sun').at(-1) ?? 0) * 1.1;
-    const rivals = new Rivals(stage, world, { add: () => undefined, remove: () => undefined }, [{ name: 'Rossi', time, head: 0, lane: LANE }], timesAlong(ARENA, 'sun'), () => new Group());
+    const time = (timesAlong(spec, 'sun').at(-1) ?? 0) * 1.1;
+    const rivals = new Rivals(stage, world, { add: () => undefined, remove: () => undefined }, [{ name: 'Rossi', time, head: 0, lane: LANE }], timesAlong(spec, 'sun'), () => new Group());
     const [car] = rivals.cars;
     let finish = 0;
     for (let t = 0; t < time + 6; t += PHYSICS_DT) {

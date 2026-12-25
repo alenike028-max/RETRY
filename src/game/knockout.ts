@@ -1,6 +1,6 @@
 import { seededRandom } from '../world/noise';
 import { LANE } from '../world/route';
-import type { StageSpec } from '../world/stages';
+import { type StageSpec, weatherOn } from '../world/stages';
 import type { WeatherId } from '../world/weather';
 import { CARS, type CarId } from './cars';
 import { RIVALS } from './cup';
@@ -15,15 +15,46 @@ export const ARENA: StageSpec = {
   weather: 'night', calm: true, arena: true,
 };
 
-/** Every road that the arena can be laid out as. */
+/** Every place that the knock-out visits. The first is the only one in events begun before there were levels. */
 export const ARENAS: readonly StageSpec[] = [
   ARENA,
-  { ...ARENA, seed: 3, surfaces: [[0, 'gravel'], [0.5, 'asphalt']] },
-  { ...ARENA, seed: 7, surfaces: [[0, 'asphalt'], [0.5, 'mud'], [0.8, 'asphalt']] },
-  { ...ARENA, seed: 29, surfaces: [[0, 'mud'], [0.35, 'gravel']] },
-  { ...ARENA, seed: 41, surfaces: [[0, 'gravel'], [0.3, 'asphalt'], [0.65, 'gravel']] },
-  { ...ARENA, seed: 64, surfaces: [[0, 'asphalt'], [0.6, 'gravel']] },
+  {
+    ...ARENA, name: 'Catino delle Dune', location: 'Merzouga, Marocco', length: 1300, seed: 3, biome: 'desert', weather: 'sun',
+    surfaces: [[0, 'sand'], [0.45, 'gravel'], [0.75, 'sand']], features: ['jump', 'narrow', 'crest', 'jump'], twist: 0.45,
+  },
+  {
+    ...ARENA, name: 'Stadio del Ghiaccio', location: 'Rovaniemi, Finlandia', length: 1100, seed: 7, biome: 'nordic', weather: 'snow', frozen: true,
+    surfaces: [[0, 'snow']], features: ['narrow', 'crest', 'narrow'], twist: 0.5,
+  },
+  {
+    ...ARENA, name: 'Conca delle Cime', location: 'Dolomiti, Italia', length: 1400, seed: 29, biome: 'alpine', weather: 'sunset',
+    surfaces: [[0, 'asphalt'], [0.7, 'gravel']], features: ['narrow', 'crest', 'narrow', 'jump'], twist: 0.8,
+  },
+  {
+    ...ARENA, name: 'Fossa del Drago', location: 'Galles, Regno Unito', length: 1000, seed: 41, biome: 'moor', weather: 'rain',
+    surfaces: [[0, 'mud'], [0.4, 'gravel'], [0.7, 'mud']], features: ['jump', 'narrow', 'jump'], twist: 0.55,
+  },
+  {
+    ...ARENA, name: 'Anello delle Lanterne', location: 'Langhe, Italia', length: 1200, seed: 64, biome: 'forest', weather: 'night',
+    surfaces: [[0, 'gravel'], [0.5, 'asphalt']], features: ['narrow', 'jump', 'crest', 'narrow'], twist: 0.7,
+  },
+  {
+    ...ARENA, name: 'Pista delle Betulle', location: 'Jyväskylä, Finlandia', length: 1500, seed: 77, biome: 'nordic', weather: 'sun',
+    surfaces: [[0, 'gravel']], features: ['jump', 'narrow', 'jump', 'crest', 'jump'], twist: 0.35,
+  },
+  {
+    ...ARENA, name: 'Cava Rossa', location: 'Ouarzazate, Marocco', length: 1100, seed: 90, biome: 'desert', weather: 'sunset',
+    surfaces: [[0, 'gravel'], [0.35, 'sand'], [0.6, 'gravel']], features: ['crest', 'narrow', 'jump', 'narrow'], twist: 0.75,
+  },
 ];
+
+const SKIES: Readonly<Record<StageSpec['biome'], readonly WeatherId[]>> = {
+  forest: ['sun', 'sunset', 'night', 'rain'],
+  desert: ['sun', 'wind', 'sunset', 'night'],
+  nordic: ['sun', 'fog', 'night', 'sunset'],
+  alpine: ['sun', 'sunset', 'snow', 'fog'],
+  moor: ['rain', 'fog', 'rain', 'sunset'],
+};
 
 /** What the arena keeps of the usual damage: its walls are always a metre away. */
 export const ARENA_DAMAGE = 0.35;
@@ -77,10 +108,24 @@ export const newKnockout = (car: CarId, seed: number, level?: LevelId): Knockout
 
 type Entry = Pick<KnockoutState, 'seed' | 'level'>;
 
-const arenaIn = ({ seed, level }: Entry, round: number): StageSpec => (level ? ARENAS[(seed + round) % ARENAS.length] : undefined) ?? ARENA;
+/** Where a round is driven, and in what weather. No place comes twice. */
+export function heatAt({ seed, level }: Entry, round: number): { readonly spec: StageSpec; readonly weather: WeatherId } {
+  if (!level) return { spec: ARENA, weather: ROUNDS[round]?.weather ?? 'night' };
+  const random = seededRandom(seed * 2237 + 5);
+  random();
+  const left = [...ARENAS];
+  let spec = ARENA;
+  let luck = 0;
+  for (let i = 0; i <= round; i++) {
+    spec = left.splice(Math.floor(random() * left.length), 1)[0] ?? ARENA;
+    luck = random();
+  }
+  const skies = [...SKIES[spec.biome], spec.weather];
+  return { spec, weather: weatherOn(spec, skies[Math.floor(luck * skies.length)] ?? spec.weather) };
+}
 
 /** The arena of the next heat. */
-export const arenaOf = (state: KnockoutState): StageSpec => arenaIn(state, state.next);
+export const arenaOf = (state: KnockoutState): StageSpec => heatAt(state, state.next).spec;
 
 export const knockoutPrize = (won: number, level: LevelId = 'rookie'): number => Math.round((PRIZES[won] ?? 0) * RULES[level].prize);
 
@@ -123,7 +168,8 @@ function rivalTime(entry: Entry, round: number, name: Entrant): number {
   if (!rules) return 0;
   const random = seededRandom(seed * 7919 + rival * 131 + round * 17);
   random();
-  return parTime(arenaIn(entry, round), rules.weather) * (rules.pace + RULES[level].pace + rival * STEP + random() * LUCK);
+  const { spec, weather } = heatAt(entry, round);
+  return parTime(spec, weather) * (rules.pace + RULES[level].pace + rival * STEP + random() * LUCK);
 }
 
 /** Every heat of the three rounds, as far as they have been driven. */

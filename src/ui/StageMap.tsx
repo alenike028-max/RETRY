@@ -37,8 +37,8 @@ const known = new Map<string, StageShape>();
 
 export function useStageShape(spec: StageSpec): StageShape {
   return useMemo(() => {
-    const shape = known.get(spec.id) ?? outline(spec);
-    known.set(spec.id, shape);
+    const shape = known.get(`${spec.id}:${spec.seed}`) ?? outline(spec);
+    known.set(`${spec.id}:${spec.seed}`, shape);
     return shape;
   }, [spec]);
 }
@@ -67,7 +67,7 @@ export function PaintedMap({ spec, pieces }: { spec: StageSpec; pieces: readonly
 export function StageMap({ spec }: { spec: StageSpec }) {
   const { path, viewBox, start, end, size } = useStageShape(spec);
   return (
-    <svg viewBox={viewBox} className="stage-map" aria-hidden="true" key={spec.id}>
+    <svg viewBox={viewBox} className="stage-map" aria-hidden="true" key={`${spec.id}:${spec.seed}`}>
       <path d={path} pathLength={1} className={spec.endless ? 'endless' : ''} />
       <circle cx={start[0]} cy={start[1]} r={size * 0.014} className="start" />
       {!spec.endless && <circle cx={end[0]} cy={end[1]} r={size * 0.014} />}

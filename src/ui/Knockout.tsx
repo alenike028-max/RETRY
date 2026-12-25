@@ -1,86 +1,93 @@
 import { useState } from 'react';
 import { carById } from '../game/cars';
-import { bracket, knockoutPrize, opponentOf, outcome, ROUNDS } from '../game/knockout';
+import { bracket, heatAt, type KnockoutState, knockoutPrize, newKnockout, opponentOf, outcome, ROUNDS } from '../game/knockout';
 import type { LevelId } from '../game/legs';
 import { useGameStore } from '../state/store';
-import { Difficulty } from './Career';
+import { Difficulty, newSeed } from './Career';
 import { useGame, useText } from './context';
 import { formatTime } from './format';
+import { Scene } from './Scene';
 
-/** The knock-out on the career page: the invitation, or its bracket. */
+/** The knock-out on the career page: three places, one for each round, and under them who meets whom. */
 export function Knockout() {
   const text = useText();
   const game = useGame();
-  const state = useGameStore((s) => s.profile.knockout);
-  const car = useGameStore((s) => carById(s.profile.car).name);
+  const saved = useGameStore((s) => s.profile.knockout);
+  const car = useGameStore((s) => s.profile.car);
   const best = useGameStore((s) => s.profile.trophies.arena);
-  const [level, setLevel] = useState<LevelId>(state?.level ?? 'pro');
+  const [level, setLevel] = useState<LevelId>(saved?.level ?? 'pro');
+  const [seed, setSeed] = useState(newSeed);
   const [leaving, setLeaving] = useState(false);
-  const end = state && outcome(state);
-  const round = state && !end ? ROUNDS[state.next] : undefined;
+  const end = saved && outcome(saved);
+  // Before entering, the places of the next entry are shown.
+  const state = saved ?? newKnockout(car, seed, level);
+  const drawn = (
+    <button type="button" onClick={() => setSeed(newSeed())}>
+      {text.otherStages}
+    </button>
+  );
   return (
-    <section className="card knockout">
-      <h1>{text.knockout}</h1>
-      <p className="quiet">{text.knockoutNote}</p>
-      {!state && (
-        <>
-          <Difficulty value={level} onChange={setLevel} />
-          <p>
-            {text.firstPrize}: {knockoutPrize(3, level)} {text.creditsUnit}. {text.cupCar}: {car}
+    <section className="knockout" aria-label={text.knockout}>
+      {(!saved || end) && (
+        <header className="card">
+          <div>
+            <Difficulty value={level} onChange={setLevel} />
+          </div>
+          {!saved && drawn}
+        </header>
+      )}
+      <Bracket state={state} open={saved !== null} />
+      <footer className="card">
+        <p>
+          {end
+            ? <strong className="record">{text.finalPlace}: {end.place}°, +{end.prize} {text.creditsUnit}</strong>
+            : saved
+              ? <strong>{text.against} {opponentOf(saved)}</strong>
+              : <strong>{text.firstPrize}: {knockoutPrize(3, level).toLocaleString()} {text.creditsUnit}</strong>}
+          <span className="quiet">
+            {carById(state.car).name}
+            {saved?.level && `, ${text.difficultyName[saved.level]}`}
             {best !== undefined && `. ${text.bestPlace}: ${best}°`}
-          </p>
-          <div className="knockout-actions">
-            <button type="button" className="primary" onClick={() => game?.startKnockout(level)}>
-              {text.enter}
-            </button>
-          </div>
-        </>
-      )}
-      {state && (
-        <>
-          <Bracket />
-          {end && (
-            <p className="record">
-              {text.finalPlace}: {end.place}°, +{end.prize} {text.creditsUnit}
-            </p>
-          )}
-          <div className="knockout-actions">
-            {end ? (
-              <button type="button" className="primary" onClick={() => game?.startKnockout(level)}>
-                {text.newKnockout}
-              </button>
-            ) : (
-              <button type="button" className="primary" onClick={() => void game?.play({ kind: 'knockout' })}>
-                {text.driveHeat}
-              </button>
-            )}
-            {round && (
-              <span>
-                {text.against} {opponentOf(state)}, {text.weather[round.weather].toLowerCase()}. {carById(state.car).name}{state.level && `, ${text.difficultyName[state.level]}`}
-              </span>
-            )}
-            <button type="button" className="leave" onClick={() => (end || leaving ? game?.leaveKnockout() : setLeaving(true))} onBlur={() => setLeaving(false)}>
-              {end ? text.otherCups : leaving ? text.confirmDelete : text.leaveCup}
-            </button>
-          </div>
-          {!end && state.retries > 0 && <p className="quiet">{text.knockoutRetries}</p>}
-        </>
-      )}
+            {saved && !end && saved.retries > 0 && `. ${text.knockoutRetries}`}
+          </span>
+        </p>
+        {saved && (
+          <button type="button" className="leave" onClick={() => (end || leaving ? game?.leaveKnockout() : setLeaving(true))} onBlur={() => setLeaving(false)}>
+            {end ? text.otherStages : leaving ? text.confirmDelete : text.leaveCup}
+          </button>
+        )}
+        {saved && !end ? (
+          <button type="button" className="primary" onClick={() => void game?.play({ kind: 'knockout' })}>
+            {text.driveHeat}
+          </button>
+        ) : (
+          <button type="button" className="primary" onClick={() => game?.startKnockout(level, saved ? newSeed() : seed)}>
+            {saved ? text.newKnockout : text.enter}
+          </button>
+        )}
+      </footer>
+      <p className="quiet">{text.knockoutNote}</p>
     </section>
   );
 }
 
-function Bracket() {
+function Bracket({ state, open }: { state: KnockoutState; open: boolean }) {
   const text = useText();
-  const state = useGameStore((s) => s.profile.knockout);
-  if (!state) return null;
+  const over = outcome(state) !== null;
   return (
     <div className="bracket">
       {bracket(state).map((heats, i) => {
-        const id = ROUNDS[i]?.id ?? 'final';
+        const { spec, weather } = heatAt(state, i);
+        const ground = [...new Set(spec.surfaces.map(([, s]) => text.surfaces[s]))].join(', ').toLowerCase();
         return (
-          <div key={id}>
-            <h2>{text.round[id]}</h2>
+          <div key={i} aria-current={open && !over && i === state.next ? 'step' : undefined}>
+            <Scene spec={spec}>
+              <h2>{text.round[ROUNDS[i]?.id ?? 'final']}</h2>
+              <strong>{spec.name}</strong>
+              <p>
+                {spec.location}. {(spec.length / 1000).toFixed(1)} km, {ground}, {text.weather[weather].toLowerCase()}
+              </p>
+            </Scene>
             <ul>
               {heats.map((heat, n) => (
                 <li key={n} className={heat.drivers.includes('me') ? 'mine' : ''}>

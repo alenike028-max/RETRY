@@ -439,8 +439,8 @@ export class Game {
     updateProfile({ cup: newCup(id, get().profile.car, seed, level) });
   }
 
-  startKnockout(level: LevelId): void {
-    updateProfile({ knockout: newKnockout(get().profile.car, 1 + Math.floor(Math.random() * 1e6), level) });
+  startKnockout(level: LevelId, seed: number): void {
+    updateProfile({ knockout: newKnockout(get().profile.car, seed, level) });
   }
 
   leaveKnockout(): void {

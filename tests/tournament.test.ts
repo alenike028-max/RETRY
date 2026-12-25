@@ -3,7 +3,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { COUNTDOWN, Countdown } from '../src/game/countdown';
 import { CUPS, cupById, finishStage, legsOf, newCup, parseCup, prizeOf, rivalsOf, standings, startStage } from '../src/game/cup';
 import { planRun } from '../src/game/event';
-import { ARENAS, arenaOf, newKnockout, opponentTime, parseKnockout } from '../src/game/knockout';
+import { ARENAS, arenaOf, heatAt, newKnockout, opponentTime, parseKnockout } from '../src/game/knockout';
 import { LEVELS, type LevelId, RULES } from '../src/game/legs';
 import { parTime, timesAlong } from '../src/game/pace';
 import { GRID_PLAYER, Rivals } from '../src/game/rivals';
@@ -179,20 +179,44 @@ describe('the knock-out', () => {
     expect(new Set([0, 1, 2].map((next) => arenaOf({ ...state, next }).seed)).size).toBe(3);
     expect(arenaOf(newKnockout('yfour', 8))).toBe(ARENAS[0]);
   });
+  it('visits many places, each with its own ground and sky', () => {
+    expect(ARENAS.length).toBeGreaterThanOrEqual(8);
+    expect(new Set(ARENAS.map((a) => a.name)).size).toBe(ARENAS.length);
+    expect(new Set(ARENAS.map((a) => a.biome)).size).toBe(5);
+    expect(new Set(ARENAS.map((a) => a.surfaces[0]?.[1])).size).toBeGreaterThanOrEqual(5);
+    const skies = new Set<string>();
+    for (const seed of SEEDS) for (const next of [0, 1, 2]) {
+      const { spec, weather } = heatAt(newKnockout('yfour', seed, 'pro'), next);
+      expect(weatherOn(spec, weather)).toBe(weather);
+      if (spec.biome === 'desert') expect(['rain', 'snow']).not.toContain(weather);
+      skies.add(weather);
+    }
+    expect(skies.size).toBeGreaterThanOrEqual(6);
+    expect(heatAt(newKnockout('yfour', 8), 2)).toEqual({ spec: ARENAS[0], weather: 'night' });
+  });
+  it('drives in the place and weather that the bracket shows', () => {
+    const knockout = newKnockout('yfour', 8, 'pro');
+    const plan = planRun({ kind: 'knockout' }, { ...defaultProfile('it'), knockout }, Math.random);
+    expect(plan).toMatchObject(heatAt(knockout, 0));
+  });
   it('is harder at the higher levels', () => {
     const paces = LEVELS.map((l) => {
       const s = newKnockout('yfour', 8, l);
-      return opponentTime(s) / parTime(arenaOf(s), 'sun');
+      return opponentTime(s) / parTime(arenaOf(s), heatAt(s, 0).weather);
     });
     expect(paces).toEqual([...paces].sort((a, b) => b - a));
     const saved = newKnockout('yfour', 8, 'legend');
     expect(parseKnockout(JSON.parse(JSON.stringify(saved)))).toEqual(saved);
     expect(parseKnockout({ ...saved, level: 'god' })).toBeNull();
   });
-  it.each(ARENAS.map((a) => [a.seed, a] as const))('has a fair arena %i', (_, spec) => {
+  it.each(ARENAS.map((a) => [a.name, a] as const))('has a fair arena: %s', (_, spec) => {
     const { route, start, finish } = new Stage(spec, false);
     for (let i = start; i < finish; i++) expect(Math.abs(route.curvature(i))).toBeLessThan(1 / 28);
     expect(route.notes.some((n) => n.kind === 'hairpin')).toBe(false);
     expect(route.features.filter((f) => f.kind === 'narrow').length).toBeGreaterThanOrEqual(1);
+    for (const f of route.features.filter((x) => x.kind === 'narrow')) expect(route.half((f.from + f.to) / 2)).toBeGreaterThan(2.6);
+    const time = parTime(spec, spec.weather);
+    expect(time).toBeGreaterThan(40);
+    expect(time).toBeLessThan(110);
   });
 });

@@ -9,10 +9,7 @@ export function School() {
   const game = useGame();
   const passed = useGameStore((s) => s.profile.lessons);
   return (
-    <section className="card school">
-      <h1>
-        {text.school} <small>{passed.length} / {LESSONS.length}</small>
-      </h1>
+    <section className="card school" aria-label={text.school}>
       <p className="quiet">{text.schoolNote}</p>
       <ul>
         {LESSONS.map(({ id, credits, last }) => {

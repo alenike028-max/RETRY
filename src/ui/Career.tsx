@@ -1,44 +1,88 @@
-import { type CSSProperties, useEffect, useState } from 'react';
+import { type CSSProperties, type ReactNode, useEffect, useMemo, useState } from 'react';
 import { dayOf, untilNext } from '../../server/daily';
 import { type AwardId, AWARDS, prizeFor } from '../game/awards';
 import { carById } from '../game/cars';
-import { bestJobs, cupById, type CupState, CUPS, isOver, type JobId, jobsFor, lateness, legsOf, newCup, outlookOf, prizeOf, SERVICE_MINUTES, standings } from '../game/cup';
-import { challengeOf } from '../game/event';
+import { bestJobs, type Cup, cupById, type CupState, CUPS, isOver, type JobId, jobsFor, lateness, legsOf, newCup, outlookOf, prizeOf, SERVICE_MINUTES, standings } from '../game/cup';
+import { challengeOf, type GameEvent } from '../game/event';
+import { ARENAS, outcome, ROUNDS } from '../game/knockout';
 import { type Leg, LEVELS, type LevelId } from '../game/legs';
+import { LESSONS } from '../game/school';
 import { useGameStore } from '../state/store';
 import { stageById } from '../world/customStage';
+import type { StageSpec } from '../world/stages';
 import { NeedsAccount } from './Account';
 import { useGame, useText } from './context';
 import { formatGap, formatTime } from './format';
 import { StageRanking } from './Leaderboard';
 import { Knockout } from './Knockout';
+import { Scene } from './Scene';
+import { sceneOf } from './scenes';
 import { School } from './School';
 import { Choice } from './Settings';
 import { StageMap } from './StageMap';
 import { Tyres } from './Tyres';
 
+const SECTIONS = ['cup', 'knockout', 'daily', 'school', 'awards'] as const;
+type Section = (typeof SECTIONS)[number];
+
+/** The section open last, and the run after which it was chosen. */
+let open: { readonly section: Section; readonly after: GameEvent | null } = { section: 'cup', after: null };
+
+/** Coming back from a run opens the section that it belongs to. */
+function sectionAfter(event: GameEvent): Section {
+  const own = SECTIONS.find((s) => s === event.kind);
+  if (own && open.after !== event) open = { section: own, after: event };
+  return open.section;
+}
+
 export function Career() {
+  const event = useGameStore((s) => s.event);
   const cup = useGameStore((s) => s.profile.cup);
   const guest = useGameStore((s) => s.player === null);
-  if (guest) {
-    return (
-      <div className="career-page">
-        <NeedsAccount />
-        <School />
-        <Awards />
-      </div>
-    );
-  }
-  // While the car is in the service park it takes the place of the first card.
-  const serving = cup && !isOver(cup) && !cup.serviced;
+  const [section, setSection] = useState<Section>(() => sectionAfter(event));
+  const choose = (next: Section): void => {
+    open = { section: next, after: event };
+    setSection(next);
+  };
+  // The car in the service park stands beside the list of jobs.
+  const serving = !guest && section === 'cup' && cup && !isOver(cup) && !cup.serviced;
+  const closed = guest && section !== 'school' && section !== 'awards';
   return (
-    <div className={serving ? 'career-page serving' : 'career-page'}>
-      {serving ? <div aria-hidden /> : <DailyCard />}
-      {cup ? <CupProgress key={cup.next} state={cup} /> : <CupList />}
-      {serving && <DailyCard />}
-      <Knockout />
-      <School />
-      <Awards />
+    <div className="career-page">
+      <SectionStrip value={section} onChange={choose} />
+      <div className={serving ? 'career-detail serving' : 'career-detail'} key={section}>
+        {closed ? <NeedsAccount /> : section === 'cup' ? cup ? <CupProgress key={cup.next} state={cup} /> : <CupList /> : section === 'knockout' ? <Knockout /> : section === 'daily' ? <DailyCard /> : section === 'school' ? <School /> : <Awards />}
+      </div>
+    </div>
+  );
+}
+
+/** The five parts of the career, each with a picture and how it stands. */
+function SectionStrip({ value, onChange }: { value: Section; onChange: (section: Section) => void }) {
+  const text = useText();
+  const { cup, knockout, daily, lessons, awards } = useGameStore((s) => s.profile);
+  const guest = useGameStore((s) => s.player === null);
+  const { date } = useToday();
+  const challenge = challengeOf(date);
+  const locked = guest ? text.withAccount : null;
+  const leg = cup && !isOver(cup) ? legsOf(cup)[cup.next] : undefined;
+  const heat = knockout && !outcome(knockout) ? ROUNDS[knockout.next] : undefined;
+  const parts: Readonly<Record<Section, { readonly name: string; readonly state: string; readonly spec: StageSpec }>> = {
+    cup: { name: text.cups, state: locked ?? (cup ? `${cupById(cup.id)?.name ?? ''}, ${Math.min(cup.next + 1, legsOf(cup).length)} / ${legsOf(cup).length}` : text.chooseCup), spec: stageById(leg?.stage ?? 'lupo') },
+    knockout: { name: text.knockout, state: locked ?? (heat ? text.round[heat.id] : text.chooseKnockout), spec: ARENAS[1] ?? challenge.spec },
+    daily: { name: text.daily, state: locked ?? (daily?.date === date ? `${text.best}: ${formatTime(daily.time)}` : `+1000 ${text.creditsUnit}`), spec: challenge.spec },
+    school: { name: text.school, state: `${lessons.length} / ${LESSONS.length}`, spec: stageById('mulini') },
+    awards: { name: text.awards, state: `${awards.length} / ${AWARDS.length}`, spec: stageById('borgo') },
+  };
+  return (
+    <div className="career-strip" role="tablist" aria-label={text.career}>
+      {SECTIONS.map((id) => (
+        <button key={id} type="button" role="tab" aria-selected={value === id} onClick={() => onChange(id)}>
+          <Scene spec={parts[id].spec} />
+          <strong>{parts[id].name}</strong>
+          <span>{parts[id].state}</span>
+        </button>
+      ))}
     </div>
   );
 }
@@ -48,10 +92,7 @@ function Awards() {
   const won = useGameStore((s) => s.profile.awards);
   const metres = useGameStore((s) => s.profile.stats.metres);
   return (
-    <section className="card awards">
-      <h1>
-        {text.awards} <small>{won.length} / {AWARDS.length}</small>
-      </h1>
+    <section className="card awards" aria-label={text.awards}>
       <p className="quiet">
         {text.driven}: {Math.floor(metres / 1000)} km
       </p>
@@ -102,28 +143,33 @@ function DailyCard() {
   const { spec, weather, car } = challengeOf(date);
   const best = daily?.date === date ? daily.time : null;
   return (
-    <section className="daily card">
-      <h1>{text.daily}</h1>
-      <p className="quiet">{text.dailyNote}</p>
-      <StageMap spec={spec} />
-      <p>
-        <strong>{spec.name}</strong>, {spec.length / 1000} km, {text.weather[weather].toLowerCase()}
-      </p>
-      <p>
-        {carById(car).name}, {text.standard}
-      </p>
-      <p className="facts">
-        <span>
-          {text.best}: {best === null ? text.none : formatTime(best)}
-        </span>
-        <span>
-          {text.nextIn} {left}
-        </span>
-      </p>
-      <button type="button" className="primary" onClick={() => void game?.play({ kind: 'daily', date })}>
-        {best === null ? `${text.play} (+1000 ${text.creditsUnit})` : text.again}
-      </button>
-      <StageRanking stage={spec.id} weather={weather} mode="arcade" daily={date} />
+    <section className="daily" aria-label={text.daily}>
+      <Scene spec={spec} className="daily-view">
+        <div>
+          <h1>{spec.name}</h1>
+          <p>
+            {spec.location}. {spec.length / 1000} km, {text.weather[weather].toLowerCase()}. {carById(car).name}, {text.standard}
+          </p>
+        </div>
+        <footer>
+          <p>
+            {text.best}: <strong>{best === null ? text.none : formatTime(best)}</strong>
+            <span>
+              {text.nextIn} {left}
+            </span>
+          </p>
+          <button type="button" className="primary" onClick={() => void game?.play({ kind: 'daily', date })}>
+            {best === null ? `${text.play} (+1000 ${text.creditsUnit})` : text.again}
+          </button>
+        </footer>
+      </Scene>
+      <div>
+        <div className="card">
+          <StageMap spec={spec} />
+        </div>
+        <StageRanking stage={spec.id} weather={weather} mode="arcade" daily={date} />
+        <p className="quiet">{text.dailyNote}</p>
+      </div>
     </section>
   );
 }
@@ -139,15 +185,21 @@ export function Difficulty({ value, onChange }: { value: LevelId; onChange: (lev
   );
 }
 
-const newSeed = (): number => 1 + Math.floor(Math.random() * 1e6);
+export const newSeed = (): number => 1 + Math.floor(Math.random() * 1e6);
 
-function LegText({ leg }: { leg: Leg }) {
+/** One stage of a championship: its picture, name, and what to expect. */
+function LegRow({ leg, children }: { leg: Leg; children?: ReactNode }) {
   const text = useText();
-  const { name, length } = stageById(leg.stage);
+  const spec = stageById(leg.stage);
   return (
     <>
-      {name}, {length / 1000} km, {text.weather[leg.weather].toLowerCase()}
-      {leg.start && leg.start !== 'classic' && <em>, {text.startKind[leg.start]}</em>}
+      <Scene spec={spec} className="glimpse" />
+      <strong>{spec.name}</strong>
+      <span className="quiet">
+        {spec.length / 1000} km, {text.weather[leg.weather].toLowerCase()}
+        {leg.start && leg.start !== 'classic' && <em>{text.startKind[leg.start]}</em>}
+      </span>
+      {children}
     </>
   );
 }
@@ -156,44 +208,64 @@ function CupList() {
   const text = useText();
   const [level, setLevel] = useState<LevelId>('pro');
   const [seed, setSeed] = useState(newSeed);
-  const game = useGame();
-  const trophies = useGameStore((s) => s.profile.trophies);
   const car = useGameStore((s) => carById(s.profile.car).name);
+  const posters = useMemo(() => {
+    const shown = new Set<string>();
+    return CUPS.map((cup) => {
+      const legs = legsOf(newCup(cup.id, 'yfour', seed, level));
+      const specs = legs.map((l) => stageById(l.stage));
+      // No picture comes twice, if the draw allows it.
+      const cover = specs.find((s) => !shown.has(sceneOf(s))) ?? stageById('mulini');
+      shown.add(sceneOf(cover));
+      return { cup, legs, cover };
+    });
+  }, [seed, level]);
   return (
-    <section className="card">
-      <h1>{text.cups}</h1>
-      <p className="quiet">{text.cupsNote}</p>
-      <Difficulty value={level} onChange={setLevel} />
-      <button type="button" className="reroll" onClick={() => setSeed(newSeed())}>
-        {text.otherStages}
-      </button>
-      <ul className="cup-list">
-        {CUPS.map((cup) => (
-          <li key={cup.id}>
-            <div>
-              <strong>{cup.name}</strong>
-              <ol className="cup-route quiet">
-                {legsOf(newCup(cup.id, 'yfour', seed, level)).map((leg) => (
-                  <li key={leg.stage}>
-                    <LegText leg={leg} />
-                  </li>
-                ))}
-              </ol>
-              <span>
-                {text.firstPrize}: {prizeOf(cup, 1, level)} {text.creditsUnit}
-                {trophies[cup.id] ? `. ${text.bestPlace}: ${String(trophies[cup.id])}°` : ''}
-              </span>
-            </div>
-            <button type="button" onClick={() => game?.startCup(cup.id, seed, level)}>
-              {text.enter}
-            </button>
-          </li>
+    <section className="cup-choice" aria-label={text.cups}>
+      <header className="card">
+        <div>
+          <Difficulty value={level} onChange={setLevel} />
+        </div>
+        <button type="button" onClick={() => setSeed(newSeed())}>
+          {text.otherStages}
+        </button>
+      </header>
+      <ul>
+        {posters.map(({ cup, legs, cover }) => (
+          <Poster key={cup.id} cup={cup} legs={legs} cover={cover} level={level} seed={seed} />
         ))}
       </ul>
       <p className="quiet">
-        {text.cupCar}: {car}
+        {text.cupCar}: {car}. {text.cupsNote}
       </p>
     </section>
+  );
+}
+
+function Poster({ cup, legs, cover, level, seed }: { cup: Cup; legs: readonly Leg[]; cover: StageSpec; level: LevelId; seed: number }) {
+  const text = useText();
+  const game = useGame();
+  const best = useGameStore((s) => s.profile.trophies[cup.id]);
+  return (
+    <li className="poster">
+      <Scene spec={cover}>
+        <h2>{cup.name}</h2>
+        <p>
+          {prizeOf(cup, 1, level).toLocaleString()} {text.creditsUnit}
+          {best !== undefined && `. ${text.bestPlace}: ${best}°`}
+        </p>
+      </Scene>
+      <ol className="legs">
+        {legs.map((leg) => (
+          <li key={leg.stage}>
+            <LegRow leg={leg} />
+          </li>
+        ))}
+      </ol>
+      <button type="button" className="primary" onClick={() => game?.startCup(cup.id, seed, level)}>
+        {text.enter}
+      </button>
+    </li>
   );
 }
 
@@ -208,65 +280,65 @@ function CupProgress({ state }: { state: CupState }) {
   const table = standings(state);
   const place = table.findIndex((r) => r.me) + 1;
   return (
-    <section className="card">
-      <h1>{cup.name}</h1>
-      <p className="quiet">
-        {carById(state.car).name}
-        {state.level && `, ${text.difficultyName[state.level]}`}
-      </p>
-      <CupStages state={state} />
-      {state.next > 0 && (
-        <ol className="standings">
-          {table.map((r) => (
-            <li key={r.name} aria-current={r.me || undefined}>
-              <span>
-                {r.me ? text.you : r.name}
-                {r.trouble && <small className="slower"> {text.troubleShort[r.trouble]}</small>}
-              </span>
-              <span>{r === table[0] ? formatTime(r.time) : formatGap(r.time - (table[0]?.time ?? 0))}</span>
-            </li>
-          ))}
-        </ol>
-      )}
-      {over && (
-        <p className="record">
-          {text.finalPlace}: {place}°, +{prizeOf(cup, place, state.level)} {text.creditsUnit}
+    <section className="cup-progress" aria-label={cup.name}>
+      <header>
+        <h1>{cup.name}</h1>
+        <p className="quiet">
+          {carById(state.car).name}
+          {state.level && `, ${text.difficultyName[state.level]}`}
         </p>
+        <button type="button" className="leave" onClick={() => (over || leaving ? game?.leaveCup() : setLeaving(true))} onBlur={() => setLeaving(false)}>
+          {over ? text.otherCups : leaving ? text.confirmDelete : text.leaveCup}
+        </button>
+      </header>
+      <ol className="legs route">
+        {legsOf(state).map((l, i) => {
+          const time = state.times[i];
+          return (
+            <li key={i} aria-current={i === state.next ? 'step' : undefined} className={time === undefined ? '' : 'driven'}>
+              <LegRow leg={l}>{time !== undefined && <b>{formatTime(time)}</b>}</LegRow>
+            </li>
+          );
+        })}
+      </ol>
+      {state.next > 0 && (
+        <div className="card">
+          <ol className="standings">
+            {table.map((r) => (
+              <li key={r.name} aria-current={r.me || undefined}>
+                <span>
+                  {r.me ? text.you : r.name}
+                  {r.trouble && <small className="slower"> {text.troubleShort[r.trouble]}</small>}
+                </span>
+                <span>{r === table[0] ? formatTime(r.time) : formatGap(r.time - (table[0]?.time ?? 0))}</span>
+              </li>
+            ))}
+          </ol>
+          {over && (
+            <p className="record">
+              {text.finalPlace}: {place}°, +{prizeOf(cup, place, state.level)} {text.creditsUnit}
+            </p>
+          )}
+        </div>
       )}
-      {!over && !state.serviced && <Service state={state} />}
-      {!over && state.serviced && (
-        <>
-          {leg && <Tyres spec={stageById(leg.stage)} weather={leg.weather} forecast={outlookOf(state)} />}
-          <button type="button" className="primary" onClick={() => void game?.play({ kind: 'cup' })}>
-            {text.driveStage} {state.next + 1}
-          </button>
-          <p className="quiet">
-            {text.retriesLeft}: {state.retries}. {text.retriesNote}
-          </p>
-        </>
+      {!over && (
+        <div className="card">
+          {!state.serviced && <Service state={state} />}
+          {state.serviced && (
+            <>
+              {leg && <StageMap spec={stageById(leg.stage)} />}
+              {leg && <Tyres spec={stageById(leg.stage)} weather={leg.weather} forecast={outlookOf(state)} />}
+              <button type="button" className="primary" onClick={() => void game?.play({ kind: 'cup' })}>
+                {text.driveStage} {state.next + 1}
+              </button>
+              <p className="quiet">
+                {text.retriesLeft}: {state.retries}. {text.retriesNote}
+              </p>
+            </>
+          )}
+        </div>
       )}
-      <button type="button" className="leave" onClick={() => (over || leaving ? game?.leaveCup() : setLeaving(true))} onBlur={() => setLeaving(false)}>
-        {over ? text.otherCups : leaving ? text.confirmDelete : text.leaveCup}
-      </button>
     </section>
-  );
-}
-
-function CupStages({ state }: { state: CupState }) {
-  return (
-    <ol className="cup-stages">
-      {legsOf(state).map((leg, i) => {
-        const time = state.times[i];
-        return (
-          <li key={i} aria-current={i === state.next ? 'step' : undefined}>
-            <span>
-              {i + 1}. <LegText leg={leg} />
-            </span>
-            <span>{time === undefined ? '' : formatTime(time)}</span>
-          </li>
-        );
-      })}
-    </ol>
   );
 }
 

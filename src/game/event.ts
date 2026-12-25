@@ -10,7 +10,7 @@ import { bestKey } from './bestKey';
 import { type CarId, type CarSetup, STOCK_SETUP } from './cars';
 import { legsOf, outlookOf, rivalsOf } from './cup';
 import { type Change, forecastFor } from './forecast';
-import { arenaOf, ARENAS, heatRival, outcome, ROUNDS } from './knockout';
+import { ARENAS, heatAt, heatRival, outcome } from './knockout';
 import type { RaceSetup } from '../online/party';
 import type { Runner } from './remotes';
 import { holdOf } from './legs';
@@ -98,12 +98,11 @@ export function planRun(event: GameEvent, profile: Profile, random: () => number
     };
   }
   const { cup, knockout } = profile;
-  const round = knockout && !outcome(knockout) ? ROUNDS[knockout.next] : undefined;
-  if (event.kind === 'knockout' && knockout && round) {
-    const spec = arenaOf(knockout);
+    if (event.kind === 'knockout' && knockout && !outcome(knockout)) {
+    const { spec, weather } = heatAt(knockout, knockout.next);
     return {
-      event, spec, weather: round.weather, car: knockout.car, setup: profile.setups[knockout.car], mode: null, luck: knockout.seed + knockout.next, damage: undefined,
-      rivals: [heatRival(knockout)], change: null, compound: 'mixed', key: bestKey(spec === ARENAS[0] ? spec.id : `${spec.id}-${spec.seed}`, round.weather),
+      event, spec, weather, car: knockout.car, setup: profile.setups[knockout.car], mode: null, luck: knockout.seed + knockout.next, damage: undefined,
+      rivals: [heatRival(knockout)], change: null, compound: 'mixed', key: bestKey(spec === ARENAS[0] ? spec.id : `${spec.id}-${spec.seed}`, weather),
       ...(knockout.level && knockout.level !== 'rookie' && { start: { hold: holdOf(knockout.seed + knockout.next), place: null } }),
     };
   }

@@ -1,6 +1,7 @@
 """Helpers shared by the asset scripts. Blender frame: -Y forward, +Z up, +X left."""
 import sys
 
+import bmesh
 import bpy
 import numpy as np
 from mathutils import Matrix, Vector
@@ -75,6 +76,84 @@ def shrink_images(limit, large=(), large_limit=2048):
         scale = cap / max(image.size)
         if scale < 1:
             image.scale(max(1, int(image.size[0] * scale)), max(1, int(image.size[1] * scale)))
+
+
+def islands(mesh, co):
+    """Number of the loose piece that each vertex belongs to. Vertices at the same place count as joined."""
+    _, same = np.unique(np.round(co, 4), axis=0, return_inverse=True)
+    same = same.ravel()
+    edges = np.empty(len(mesh.edges) * 2, np.int64)
+    mesh.edges.foreach_get("vertices", edges)
+    edges = same[edges.reshape(-1, 2)]
+    root = np.arange(same.max() + 1)
+    while True:
+        low = root[edges].min(1)
+        nearer = root.copy()
+        np.minimum.at(nearer, root[edges[:, 0]], low)
+        np.minimum.at(nearer, root[edges[:, 1]], low)
+        nearer = nearer[nearer]
+        if (nearer == root).all():
+            break
+        root = nearer
+    return root[same]
+
+
+def by_island(obj, rule):
+    """Divides an object into parts. `rule` gets each loose piece's low and high corner and returns a name or None."""
+    mesh = obj.data
+    co = points(obj)
+    label = islands(mesh, co)
+    part = {i: rule(co[label == i].min(0), co[label == i].max(0)) for i in np.unique(label)}
+    faces = [part[label[f.vertices[0]]] for f in mesh.polygons]
+    out = {}
+    for name in sorted({f for f in faces if f}):
+        out[name] = bpy.data.objects.new("piece", mesh.copy())
+        bpy.context.scene.collection.objects.link(out[name])
+        bm = bmesh.new()
+        bm.from_mesh(mesh)
+        bmesh.ops.delete(bm, geom=[f for f, n in zip(bm.faces, faces) if n != name], context="FACES")
+        bm.to_mesh(out[name].data)
+        bm.free()
+    return out
+
+
+def fill_boxes(name, boxes):
+    """Paints over parts of an image. Boxes are left, right, top, bottom as parts of the image."""
+    image = next(i for i in bpy.data.images if i.name.startswith(name))
+    w, h = image.size
+    data = np.empty(w * h * 4, np.float32)
+    image.pixels.foreach_get(data)
+    data = data.reshape(h, w, 4)
+    for left, right, top, bottom in boxes:
+        rows, columns = slice(int(h * (1 - bottom)), int(h * (1 - top))), slice(int(w * left), int(w * right))
+        data[rows, columns] = np.median(data[rows, columns].reshape(-1, 4), axis=0)
+    image.pixels.foreach_set(data.ravel())
+    image.pack()
+
+
+def erase_sponsor():
+    """Removes a drinks brand from the Lancia."""
+    fill_boxes("Paint_base", ((0.425, 0.72, 0.322, 0.362), (0.832, 0.862, 0.37, 0.585)))
+
+
+def erase_rings():
+    """Removes the maker's badge from the Audi: painted on the wings, modelled on the grille and the tailgate."""
+    fill_boxes("a3MI_1443010001_008_base", ((0.48, 0.645, 0.032, 0.145),))
+    for word in ("SM_Bumper_F_101_MI_Exhaust_012", "Trunk_101_MI_1443010001_016"):
+        obj = next(o for o in bpy.data.objects if o.type == "MESH" and word in o.name)
+        co = points(obj) @ np.array(obj.matrix_world)[:3, :3].T * 100 + np.array(obj.matrix_world)[:3, 3] * 100
+        label = islands(obj.data, co)
+        gone = set()
+        for i in np.unique(label):
+            lo, hi = co[label == i].min(0), co[label == i].max(0)
+            if abs(lo[0] + hi[0]) < 0.02 and 0.15 < hi[0] - lo[0] < 0.3 and 0.04 < hi[2] - lo[2] < 0.12 and lo[2] > 0.5 and (label == i).sum() > 500:
+                gone |= set(np.nonzero(label == i)[0].tolist())
+        print("RINGS", word, len(gone))
+        bm = bmesh.new()
+        bm.from_mesh(obj.data)
+        bmesh.ops.delete(bm, geom=[v for v in bm.verts if v.index in gone], context="VERTS")
+        bm.to_mesh(obj.data)
+        bm.free()
 
 
 def colour_copies():

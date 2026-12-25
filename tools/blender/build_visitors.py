@@ -7,11 +7,10 @@ import sys
 from pathlib import Path
 
 import bpy
-import numpy as np
 from mathutils import Matrix, Vector
 
 sys.path.insert(0, str(Path(__file__).parent))
-from common import args, bake, centre, export, join, load, points, shrink_images  # noqa: E402
+from common import args, bake, centre, erase_rings, erase_sponsor, export, join, load, points, shrink_images  # noqa: E402
 
 GROUND = -0.46
 CIVIL = {"Hatchback": "hatchback", "minivan": "van", "Offroad": "offroad", "Pickup": "pickup"}
@@ -42,6 +41,7 @@ def lighten(obj, budget):
 
 def rally(source, budgets, tyre, paint, glass, scale):
     load(source)
+    (erase_sponsor if paint == "Paint" else erase_rings)()
     groups = {}
     for o in [o for o in bpy.data.objects if o.type == "MESH"]:
         material = o.data.materials[0].name if o.data.materials else ""
@@ -64,20 +64,6 @@ def rally(source, budgets, tyre, paint, glass, scale):
     car = join(list(parts.values()), "car")
     car.data.transform(Matrix.Translation((-(lo[0] + hi[0]) / 2, -(lo[1] + hi[1]) / 2, GROUND - lo[2])))
     return [car]
-
-
-def erase_sponsor():
-    """Paints over a drinks brand on the Lancia. Boxes are left, right, top, bottom as parts of the image."""
-    image = next(i for i in bpy.data.images if i.name.startswith("Paint_base"))
-    w, h = image.size
-    data = np.empty(w * h * 4, np.float32)
-    image.pixels.foreach_get(data)
-    data = data.reshape(h, w, 4)
-    for left, right, top, bottom in ((0.425, 0.72, 0.322, 0.362), (0.832, 0.862, 0.37, 0.585)):
-        rows, columns = slice(int(h * (1 - bottom)), int(h * (1 - top))), slice(int(w * left), int(w * right))
-        data[rows, columns] = np.median(data[rows, columns].reshape(-1, 4), axis=0)
-    image.pixels.foreach_set(data.ravel())
-    image.pack()
 
 
 def civil(source):
@@ -120,7 +106,6 @@ def main():
     kind, source, out = args()
     if kind == "lancia":
         cars = rally(source, LANCIA, "Tire", "Paint", ("glass",), 1)
-        erase_sponsor()
     elif kind == "audi":
         cars = rally(source, AUDI, "a3MI_ChangeA_Tyre1", "a3MI_1443010001_008", ("a3MI_Glass_In_WindowGlass1",), 100)
     else:

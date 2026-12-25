@@ -1,14 +1,16 @@
 """Splits a car into the named parts the game animates and breaks.
 
-blender -b --python build_cars.py -- <i20|yaris> <scene.gltf> <out.glb>
+blender -b --python build_cars.py -- <i20|yaris|audi|lancia> <scene.gltf> <out.glb>
 """
+import json
 import os
 import sys
 
 sys.path.insert(0, os.path.dirname(__file__))
 import bmesh
 import bpy
-from common import args, bake, centre, export, flat_axis, frame_with_z, join, load, points, set_frame, shrink_images
+import numpy as np
+from common import args, bake, by_island, centre, erase_rings, erase_sponsor, export, flat_axis, frame_with_z, join, load, points, set_frame, shrink_images
 from mathutils import Matrix, Vector
 
 # Physics axle positions in the vehicle frame.
@@ -96,14 +98,165 @@ def islands_in(obj, test):
     return found
 
 
+# Audi: (word in the object's name, word in its material, part, share of triangles to keep). First match wins.
+AUDI = (
+    ("", "logo", None, 0), ("", "glass_light", None, 0), ("Caliper", "", None, 0), ("Brake_101", "", None, 0), ("", "tinfoil", None, 0),
+    ("", "glass_in", "glass", 1),
+    ("Body_Bones", "", "column", 0.7),
+    ("Tyre_101", "", "wheel", 1), ("Disc_Scale", "", "wheel", 1),
+    ("Hood_", "", "hood", 0.8), ("Spoiler_", "", "wing", 0.7),
+    ("Door_FL", "", "door_l", 0.8), ("SideMirror_L", "", "door_l", 0.6), ("Door_FR", "", "door_r", 0.8), ("SideMirror_R", "", "door_r", 0.6),
+    ("Bumper_F", "1443", "bumper_front", 0.8), ("Bumper_F", "", "bumper_front", 0.4), ("Bumper_B", "", "bumper_rear", 0.8),
+    ("Diffuser_B", "", "bumper_rear", 0.8), ("Exhaust_101", "", "bumper_rear", 0.8),
+    ("Light_B", "", "lights_rear", 0.5), ("Light_F", "", "lights_front", 0.5), ("Trunk", "light1", "lights_rear", 0.5),
+    ("Trunk", "cabin1", "shell", 0.15), ("Engine", "1443", "shell", 1), ("Engine", "", "shell", 0.05), ("Suspension", "", "shell", 0.2),
+    ("SM_Body", "cabin_plastic_c", "interior", 0.35), ("SM_Body", "cabin1", "interior", 0.35), ("SM_Body", "cabin", "interior", 0.45),
+    ("SM_Body", "dashboard", "interior", 1), ("SM_Body", "changea", None, 0), ("", "", "shell", 0.8),
+)
+# Uniform scale, or one for each axis, that brings the axles to where the physics has them.
+SCALE = {"audi": (95.8, 95.8, 95.8), "lancia": (1.09, 1.026, 1.026)}
+
+
+def place(kind, obj, share=1.0):
+    """Bakes an object at the car's final size, with fewer triangles."""
+    if share < 1:
+        weld = obj.modifiers.new("weld", "WELD")
+        weld.merge_threshold = max(obj.dimensions) * 1e-5
+        obj.modifiers.new("light", "DECIMATE").ratio = share
+    out = bake(obj)
+    out.data.transform(Matrix.Diagonal((*SCALE[kind], 1)))
+    return out
+
+
+def corner(obj):
+    mid = centre(obj)
+    return ("f" if mid.y < 0 else "r") + ("l" if mid.x > 0 else "r")
+
+
+def audi_parts():
+    groups = {}
+    for obj in [o for o in bpy.data.objects if o.type == "MESH"]:
+        material = obj.data.materials[0].name.lower()
+        part, share = next((p, s) for word, stuff, p, s in AUDI if word in obj.name and stuff in material)
+        if part is None:
+            continue
+        if part == "wheel":
+            share = 0.38 if "rim" in material else 1
+        obj = place("audi", obj, share)
+        if part == "wheel":
+            part = ("rim_" if "rim" in material else "tire_") + corner(obj)
+        elif part == "column":
+            # Wipers, the steering column, and the wheel share a bone.
+            size = points(obj).max(0) - points(obj).min(0)
+            if size[0] > 1:
+                for name, blade in by_island(obj, lambda lo, hi: "wiper_a" if lo[0] + hi[0] < -0.1 else "wiper_b").items():
+                    groups.setdefault(name, []).append(blade)
+                continue
+            part = "interior" if size[1] > 0.2 else "steering"
+        groups.setdefault(part, []).append(obj)
+    return groups
+
+
+def lancia_role(lo, hi, material):
+    """Which part a loose piece belongs to, from its box in metres. The left side is +X."""
+    side = "l" if lo[0] > 0 else "r"
+    if material == "Black":
+        if hi[0] - lo[0] < 0.4 and lo[0] > 0.1 and -0.7 < lo[1] < -0.55 and hi[1] < -0.3 and lo[2] > 0.6:
+            return "steering"
+        return "shell" if lo[1] < -0.95 or lo[2] < 0.3 else "interior"
+    if material == "detail_1" and lo[1] > -0.95 and hi[1] < -0.78 and lo[2] > 0.86 and hi[2] < 0.98 and hi[0] - lo[0] > 0.05:
+        return "wiper_a" if lo[0] + hi[0] < 0 else "wiper_b"
+    if min(abs(lo[0]), abs(hi[0])) > 0.5 and lo[0] * hi[0] > 0 and lo[1] > -0.86 and hi[1] < 0.3 and lo[2] > 0.27 and hi[2] < 1.28:
+        return "door_" + side
+    if lo[2] > 0.73 and hi[2] < 0.9 and hi[1] < -0.88 and lo[1] > -1.91:
+        return "hood"
+    if hi[1] < -1.45 and hi[2] < 0.57:
+        return "bumper_front"
+    if lo[1] > 1.4 and hi[2] < 0.58:
+        return "bumper_rear"
+    if lo[1] > 1.1 and lo[2] > 1.1:
+        return "wing"
+    return "shell"
+
+
+def lancia_parts():
+    groups = {}
+
+    def add(part, obj):
+        groups.setdefault(part, []).append(obj)
+
+    for obj in [o for o in bpy.data.objects if o.type == "MESH"]:
+        name, material = obj.name, obj.data.materials[0].name
+        if material in ("LightBump", "LightBump_rear", "Logo", "Number", "Shield_2", "Red_Suns", "Legend", "Legion", "Alpha_mask") or "Heating" in name:
+            continue
+        if name.startswith("rim F.001"):
+            whole = bake(obj)
+            for part, half in by_island(whole, lambda lo, hi: "rim_rl" if lo[0] + hi[0] > 0 else "rim_rr").items():
+                add(part, place("lancia", half, 0.35))
+        elif name.startswith("rim"):
+            wheel = place("lancia", obj, 0.4)
+            add("rim_" + corner(wheel), wheel)
+        elif name.startswith("Tire"):
+            wheel = place("lancia", obj)
+            add("tire_" + corner(wheel), wheel)
+        elif material == "glass":
+            add("glass", place("lancia", obj))
+        elif material == "Cube":
+            add("interior", place("lancia", obj))
+        elif name.startswith("Exhaust"):
+            add("bumper_rear", place("lancia", obj))
+        elif material in ("Light", "Light_Rear", "Chrome_Detail"):
+            def lamp(lo, hi, material=material):
+                if lo[1] > 1.4:
+                    return "lights_rear"
+                return "lights_front" if hi[1] < -1.7 and material != "Light_Rear" else "shell"
+            for part, piece in by_island(bake(obj), lamp).items():
+                add(part, place("lancia", piece, 0.6))
+        else:
+            for part, piece in by_island(bake(obj), lambda lo, hi, m=material: lancia_role(lo, hi, m)).items():
+                add(part, place("lancia", piece, 1 if material == "Paint" else 0.75))
+    return groups
+
+
+NAMES = {
+    "a3MI_1443010001_008": "paint", "Paint": "paint", "a3MI_ChangeA_Tyre1": "tire", "Tire": "tire", "a3MI_ChangeA_Rim1": "rim_alloy", "material": "rim_alloy",
+    "a3MI_Exhaust1": "trim", "Black": "cabin_black", "detail_1": "trim", "Chrome_Detail": "chrome",
+}
+
+
+def cut_out(path):
+    """Marks stickers and grilles as cut out, so that they do not need sorting like glass."""
+    with open(path, "rb") as f:
+        data = f.read()
+    size = int.from_bytes(data[12:16], "little")
+    head = json.loads(data[20:20 + size])
+    for material in head["materials"]:
+        if material.get("alphaMode") == "BLEND" and "glass" not in material["name"]:
+            if "light" in material["name"]:
+                material.pop("alphaMode")
+            else:
+                material.update(alphaMode="MASK", alphaCutoff=0.5)
+    text = json.dumps(head, separators=(",", ":")).encode()
+    text += b" " * (-len(text) % 4)
+    rest = data[20 + size:]
+    with open(path, "wb") as f:
+        f.write(data[:8] + (20 + len(text) + len(rest)).to_bytes(4, "little") + len(text).to_bytes(4, "little") + data[16:20] + text + rest)
+
+
 def main():
     kind, source, out = args()
     load(source)
-    groups = {}
-    for obj in [o for o in bpy.data.objects if o.type == "MESH"]:
-        part = role(kind, obj)
-        if part:
-            groups.setdefault(part, []).append(bake(obj))
+    if kind in SCALE:
+        (erase_sponsor if kind == "lancia" else erase_rings)()
+        groups = audi_parts() if kind == "audi" else lancia_parts()
+        for m in bpy.data.materials:
+            m.name = NAMES.get(m.name, m.name.lower())
+    else:
+        groups = {}
+        for obj in [o for o in bpy.data.objects if o.type == "MESH"]:
+            part = role(kind, obj)
+            if part:
+                groups.setdefault(part, []).append(bake(obj))
     parts = {name: join(objects, "part_" + name) for name, objects in groups.items()}
 
     if kind == "yaris":
@@ -132,6 +285,10 @@ def main():
             parts[part + c].data.transform(Matrix.Scale(RADIUS / radius, 4))
 
     wheel = parts["steering"]
+    if kind == "lancia":
+        # Round again after widening the car.
+        mid = centre(wheel)
+        wheel.data.transform(Matrix.Translation(mid) @ Matrix.Diagonal((SCALE[kind][1] / SCALE[kind][0], 1, 1, 1)) @ Matrix.Translation(-mid))
     axis = flat_axis(wheel)
     if axis.y < 0:
         axis.negate()
@@ -146,9 +303,12 @@ def main():
 
     for name, obj in parts.items():
         obj.name = obj.data.name = name
-        print("PART", name, len(obj.data.polygons), [m.name for m in obj.data.materials])
-    shrink_images(1024, ("body_baseColor", "car_paint", "cockpit_baseColor", "cabin2"))
+        p = points(obj)
+        print("PART", name, len(obj.data.polygons), p.min(0).round(2).tolist(), p.max(0).round(2).tolist(), [m.name for m in obj.data.materials])
+    shrink_images(1024, ("body_baseColor", "car_paint", "cockpit_baseColor", "cabin2", "1443010001", "Paint_base", "detail_1"))
     export(out, list(parts.values()))
+    if kind in SCALE:
+        cut_out(out)
 
 
 main()

@@ -1,7 +1,7 @@
 import type { DashPlace } from '../render/cockpit';
 import type { Tune } from '../physics/vehicle';
 
-export type CarId = 'rx20' | 'yfour' | 'retry4';
+export type CarId = 'yfour' | 'rx20' | 'tr3' | 'hfour' | 'retry4';
 export type UpgradeId = 'engine' | 'brakes' | 'tyres' | 'suspension' | 'weight';
 export type RimStyle = 'original' | 'five' | 'multi' | 'disc';
 
@@ -41,6 +41,18 @@ export const CARS: readonly CarSpec[] = [
     tune: { power: 1, brake: 1, grip: 1, mass: 1, spring: 1 }, power: 380,
     eye: [0.35, 0.56, -0.28], hips: [0.36, -0.12, -0.42],
     display: { at: [0.3405, 0.358, 0.396], width: 0.092, lean: 0.4 },
+  },
+  {
+    id: 'tr3', name: 'TR-3 Rallycross', model: 'audi.glb', base: [1, 1, 1], spread: 0.4,
+    tune: { power: 1.2, brake: 1.06, grip: 1.01, mass: 1.06, spring: 1.12 }, power: 455,
+    eye: [0.33, 0.62, -0.24], hips: [0.34, -0.17, -0.47],
+    display: { at: [0.33, 0.423, 0.484], width: 0.15, lean: 0.1 },
+  },
+  {
+    id: 'hfour', name: 'H-Four Classic', model: 'lancia.glb', base: [0.5, 0.5, 0.5], spread: 0.35,
+    tune: { power: 0.9, brake: 0.92, grip: 0.97, mass: 0.93, spring: 0.92 }, power: 340,
+    eye: [0.35, 0.69, 0.05], hips: [0.35, -0.08, -0.12],
+    display: { at: [0.35, 0.45, 0.585], width: 0.12, lean: 0.25 },
   },
   {
     // No cabin to sit in, so the inside view starts at the windscreen.

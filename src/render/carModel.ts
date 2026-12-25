@@ -108,7 +108,9 @@ export class CarModel {
       node.traverse((o) => {
         if (!(o instanceof Mesh)) return;
         const material = o.material as Material;
-        const key = `${material.uuid}:${/^(lights|bumper)/.test(name) ? name : ''}`;
+        // Rims are coloured on their own, even where they share a material with the cabin.
+        const own = /^(lights|bumper)/.test(name) ? name : name.startsWith('rim') ? 'rim' : '';
+        const key = `${material.uuid}:${own}`;
         let mine = materials.get(key);
         if (!mine) materials.set(key, (mine = this.dress(material as MeshStandardNodeMaterial, name, model !== null)));
         o.material = mine;
@@ -343,7 +345,7 @@ export class CarModel {
       if (!(o instanceof Mesh)) return;
       o.castShadow = true;
       const material = o.material as MeshStandardNodeMaterial;
-      if (material.name === 'rim' || style === 'original') material.color.set(colour);
+      if (material.name === 'rim' || (style === 'original' && material.name !== 'cabin_black')) material.color.set(colour);
     });
   }
 
@@ -415,7 +417,10 @@ export class CarModel {
       m.opacity = Math.max(source.opacity, 0.55);
       m.roughness = 0.08;
     }
-    if (source.alphaTest > 0) m.alphaTest = source.alphaTest;
+    if (source.alphaTest > 0 && map) {
+      m.alphaTest = source.alphaTest;
+      m.opacityNode = texture(map, uv()).a;
+    }
 
     if (/^lights/.test(part)) {
       const rear = part.endsWith('rear');
@@ -460,9 +465,10 @@ export class CarModel {
 function finishOf(name: string, roughness: number, metalness: number): [number, number] {
   if (/tire/.test(name)) return [0.92, 0];
   if (/rim|disc|exhaust|caliper|suspension/.test(name)) return [0.4, 0.6];
-  if (/mirrors/.test(name)) return [0.05, 1];
+  if (/mirror/.test(name)) return [0.05, 1];
+  if (name === 'chrome') return [0.12, 1];
   if (/engine|dynamic/.test(name)) return [0.55, 0.35];
-  if (/cockpit|cabin|steer|internal|int$|dials/.test(name)) return [0.82, 0.05];
-  if (/carbon|grill|external/.test(name)) return [0.45, 0.15];
+  if (/cockpit|cabin|cube|stitches|steer|internal|int$|dials/.test(name)) return [0.82, 0.05];
+  if (/carbon|grill|grid|^trim$|external/.test(name)) return [0.45, 0.15];
   return [roughness, metalness];
 }

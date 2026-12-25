@@ -44,7 +44,7 @@ Done:
 - Service parks at the start and finish, spectators who jump clear of the car, parked rally cars. Sponsors are invented.
 - Accidents in different places on every run, with a pace note, a warning triangle, and somebody waving.
 - Restart from the line at any time (Backspace, on-screen button, pause menu).
-- Title screen with a random stage and weather at each visit, 3D garage (three cars, upgrades, paint, rims), stage selection, pause menu, settings behind a cog (rebindable keys, graphics, credits).
+- Title screen with a random stage and weather at each visit, 3D garage (five cars, upgrades, paint, rims), stage selection, pause menu, settings behind a cog (rebindable keys, graphics, credits).
 - Rain, snow, mud, and water on the lens, with wipers in the cockpit view. The dashboard shows gear and speed.
 - Sound computed from physical models on the audio thread: engine, turbo, gearbox, tyres on each surface, weather, impacts.
 - Radio with five stations, tech house by default, of freely licensed music, streamed from the Internet Archive.

@@ -39,7 +39,7 @@ export function defaultProfile(browserLanguage: string): Profile {
   return {
     language: detectLanguage(browserLanguage),
     car: 'yfour',
-    setups: { rx20: STOCK_SETUP, yfour: STOCK_SETUP, retry4: STOCK_SETUP },
+    setups: Object.fromEntries(CARS.map((c) => [c.id, STOCK_SETUP])) as Record<CarId, CarSetup>,
     stage: STAGES[0]?.id ?? OPEN_WORLD.id,
     weather: 'sun',
     mode: 'arcade',

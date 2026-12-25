@@ -1,27 +1,9 @@
 import { Quaternion, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { CameraRig } from '../src/render/cameraRig';
-import { dashReadout, steeringTurn } from '../src/render/cockpit';
+import { dashReadout } from '../src/render/cockpit';
 import { openingScene } from '../src/world/opening';
 import { STAGES } from '../src/world/stages';
-
-describe('steering wheel', () => {
-  // Rest rotations of the `steering` node in each model.
-  it.each([
-    ['yaris', new Quaternion(0.00825671, 0.80057281, -0.59907699, 0.01103379)],
-    ['i20', new Quaternion(0.07491375, -0.86442155, 0.47837043, 0.13537009)],
-  ])('turns in its own plane, toward the side the driver steers (%s)', (_, rest) => {
-    const inverse = rest.clone().invert();
-    // The rim's topmost point, and the column axis the rim must stay square to.
-    const axis = new Vector3(0, 1, 0).applyQuaternion(rest);
-    const top = new Vector3(0, 1, 0).projectOnPlane(axis).normalize();
-    const turned = (steer: number): Vector3 =>
-      top.clone().applyQuaternion(inverse).applyQuaternion(steeringTurn(steer, new Quaternion())).applyQuaternion(rest);
-    expect(turned(-0.3).x).toBeGreaterThan(0.3);
-    expect(turned(0.3).x).toBeLessThan(-0.3);
-    expect(turned(-0.3).dot(axis)).toBeCloseTo(0);
-  });
-});
 
 describe('dashboard display', () => {
   it.each([

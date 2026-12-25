@@ -58,7 +58,7 @@ export interface MiniMap {
   readonly marks: readonly { readonly x: number; readonly y: number; readonly kind: NoteKind }[];
 }
 
-export type Notice = 'wheel' | 'puncture' | 'engine' | 'penalty' | 'cut' | 'back' | 'record' | 'voiceOn' | 'voiceOff';
+export type Notice = 'wheel' | 'puncture' | 'engine' | 'penalty' | 'cut' | 'back' | 'record' | 'voiceOn' | 'voiceOff' | 'weather';
 
 /** A checkpoint that was just reached. */
 export interface Split {
@@ -77,6 +77,8 @@ export interface GameState {
   inRun: boolean;
   profile: Profile;
   weather: WeatherId;
+  /** Decides the forecast of the next run. Changes after each run. */
+  outlook: number;
   /** Signed, in m/s. */
   speed: number;
   gear: number;
@@ -146,6 +148,7 @@ export const useGameStore = create<GameState>(() => ({
   inRun: false,
   profile: loadProfile(),
   weather: 'sun',
+  outlook: 1 + Math.floor(Math.random() * 1e6),
   speed: 0,
   gear: 1,
   rpm: 0,

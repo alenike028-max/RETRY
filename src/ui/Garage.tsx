@@ -6,7 +6,7 @@ import { FREE } from '../game/event';
 import type { WeatherChoice } from '../state/profile';
 import { useGameStore } from '../state/store';
 import { isCustom, newPlan, stageById } from '../world/customStage';
-import { OPEN_WORLD, STAGES, type StageSpec } from '../world/stages';
+import { OPEN_WORLD, STAGES, type StageSpec, weatherOn } from '../world/stages';
 import { WEATHER_IDS } from '../world/weather';
 import { useGame, useText } from './context';
 import { formatTime } from './format';
@@ -15,6 +15,8 @@ import { codeOf } from '../../server/stageCode';
 import { Career } from './Career';
 import { StageBuilder } from './StageBuilder';
 import { Choice } from './Settings';
+import { Tyres } from './Tyres';
+import { forecastFor } from '../game/forecast';
 import { StageMap, useStageShape } from './StageMap';
 
 const ALL_STAGES = [...STAGES, OPEN_WORLD];
@@ -175,6 +177,8 @@ function Stages() {
   const stage = stageById(profile.stage);
   const open = stage.endless === true;
   const custom = isCustom(stage.id);
+  const outlook = useGameStore((s) => s.outlook);
+  const sky = profile.weather === 'random' ? null : weatherOn(stage, profile.weather);
   const weathers: readonly WeatherChoice[] = [...WEATHER_IDS, 'random'];
   return (
     <div className="stages-page">
@@ -218,6 +222,15 @@ function Stages() {
             </button>
           ))}
         </div>
+        {!open && (
+          <Choice
+            label={text.changing}
+            value={profile.changing ? 'on' : 'off'}
+            options={[['on', text.yes], ['off', text.no]]}
+            onChange={(v) => game?.setChanging(v === 'on')}
+          />
+        )}
+        <Tyres spec={stage} weather={open ? null : sky} forecast={profile.changing && !open && sky ? forecastFor(stage, sky, outlook) : null} />
         {inRun && <p className="quiet restarts">{text.restarts}</p>}
         <Choice
           label={text.driving}
@@ -240,7 +253,7 @@ function Stages() {
           />
         )}
       </section>
-      {!open && profile.weather !== 'random' && <StageRanking stage={stage.id} weather={profile.weather} mode={profile.mode} />}
+      {!open && !profile.changing && profile.weather !== 'random' && <StageRanking stage={stage.id} weather={profile.weather} mode={profile.mode} />}
     </div>
   );
 }
@@ -248,7 +261,7 @@ function Stages() {
 function StageFacts({ spec }: { spec: StageSpec }) {
   const text = useText();
   const weather = useGameStore((s) => s.profile.weather);
-  const best = useGameStore((s) => s.profile.bests[bestKey(spec.id, weather)]);
+  const best = useGameStore((s) => s.profile.bests[bestKey(spec.id, weather, s.profile.changing)]);
   const { bends } = useStageShape(spec);
   const surfaces = [...new Set(spec.surfaces.map(([, s]) => text.surfaces[s]))].join(', ');
   return (

@@ -234,7 +234,7 @@ function Results() {
           {text.menu}
         </button>
       </section>
-      {finished && <RunRanking run={finished} />}
+      {finished?.ranked && <RunRanking run={finished} />}
     </main>
   );
 }

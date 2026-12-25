@@ -21,13 +21,13 @@ import type { Damage, PartId } from '../physics/damage';
 import type { WheelState } from '../physics/vehicle';
 import type { Model } from './assets';
 import { buildCar, createRim } from './builtCar';
-import { DashDisplay, PART_AXIS, steeringTurn } from './cockpit';
+import { DashDisplay, steeringTurn } from './cockpit';
 import { Person } from './crew';
 import { ENV, setRgb } from './environment';
+import { WiperRig } from './wipers';
 
 const CORNERS = ['fl', 'fr', 'rl', 'rr'] as const;
 const AXLE_Y = -0.14;
-const WIPER_SWEEP = 1.75;
 const MAX_DENT = 0.34;
 
 /** Where each part turns when it comes loose, in the vehicle frame. */
@@ -78,7 +78,8 @@ export class CarModel {
   private readonly dents: Dent[] = [];
   private readonly steering: Object3D | null;
   private readonly steeringRest = new Quaternion();
-  private readonly wipers: { object: Object3D; rest: Quaternion }[] = [];
+  /** Null on the stand-in car, which has no wipers. */
+  readonly wipers: WiperRig | null = null;
   private readonly brakeGlow = uniform(0);
   private readonly lampGlow = uniform(0);
   private readonly dirt = uniform(0);
@@ -127,11 +128,11 @@ export class CarModel {
       this.steeringRest.copy(this.steering.quaternion);
       this.root.add(this.steering);
     }
-    for (const name of ['wiper_a', 'wiper_b']) {
-      const object = this.parts.get(name);
-      if (!object) continue;
-      this.wipers.push({ object, rest: object.quaternion.clone() });
-      this.root.add(object);
+    const arms = ['wiper_a', 'wiper_b'].flatMap((name) => this.parts.get(name) ?? []);
+    const glass = this.parts.get('glass');
+    if (glass && arms.length > 0) {
+      this.wipers = new WiperRig(glass, arms);
+      this.root.add(...this.wipers.blades.map((b) => b.root));
     }
     if (model && spec.display) {
       this.display = new DashDisplay(spec.display);
@@ -180,10 +181,7 @@ export class CarModel {
       this.steering.quaternion.copy(this.steeringRest).multiply(steeringTurn(f.steer, this.turn));
     }
     this.display?.update(f);
-    this.wipers.forEach(({ object, rest }) => {
-      this.turn.setFromAxisAngle(PART_AXIS, f.wiper * WIPER_SWEEP);
-      object.quaternion.copy(rest).multiply(this.turn);
-    });
+    this.wipers?.pose(f.wiper);
     const left = Math.max(0, -f.steer);
     const right = Math.max(0, f.steer);
     this.crew.driver.pose({ drive: 1 - left - right, drive_left: left, drive_right: right });

@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { dayOf, untilNext } from '../../server/daily';
 import { AWARDS } from '../game/awards';
 import { carById } from '../game/cars';
-import { type Cup, cupById, type CupState, CUPS, isOver, type JobId, jobsFor, lateness, prizeOf, SERVICE_MINUTES, standings } from '../game/cup';
+import { type Cup, cupById, type CupState, CUPS, isOver, type JobId, jobsFor, lateness, outlookOf, prizeOf, SERVICE_MINUTES, standings } from '../game/cup';
 import { challengeOf } from '../game/event';
 import { useGameStore } from '../state/store';
 import { stageById } from '../world/customStage';
@@ -11,6 +11,7 @@ import { formatGap, formatTime } from './format';
 import { StageRanking } from './Leaderboard';
 import { School } from './School';
 import { StageMap } from './StageMap';
+import { Tyres } from './Tyres';
 
 const nameOf = (stage: string): string => stageById(stage).name;
 
@@ -138,6 +139,7 @@ function CupProgress({ state }: { state: CupState }) {
   const cup = cupById(state.id);
   if (!cup) return null;
   const over = isOver(state);
+  const leg = cup.stages[state.next];
   const table = standings(state);
   const place = table.findIndex((r) => r.me) + 1;
   return (
@@ -163,6 +165,7 @@ function CupProgress({ state }: { state: CupState }) {
       {!over && !state.serviced && <Service state={state} />}
       {!over && state.serviced && (
         <>
+          {leg && <Tyres spec={stageById(leg.stage)} weather={leg.weather} forecast={outlookOf(state)} />}
           <button type="button" className="primary" onClick={() => void game?.play({ kind: 'cup' })}>
             {text.driveStage} {state.next + 1}
           </button>

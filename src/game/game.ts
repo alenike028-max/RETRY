@@ -17,6 +17,7 @@ import { CarModel } from '../render/carModel';
 import { GhostCar } from '../render/ghostCar';
 import { LEG_LENGTH } from '../render/crew';
 import { LENS } from '../render/lens';
+import { stroke } from '../render/wipers';
 import { Marshal } from '../render/marshal';
 import { Gantry } from '../render/props';
 import { createRivalCar } from '../render/rivalCar';
@@ -24,10 +25,11 @@ import { SceneRenderer } from '../render/sceneRenderer';
 import type { Profile } from '../state/profile';
 import { type GarageTab, type Notice, type Panel, type ReplayCamera, updateProfile, useGameStore } from '../state/store';
 import { handbrakeKey, taskText } from '../ui/lessons';
-import { noteText } from '../ui/notes';
+import { noteText, weatherText } from '../ui/notes';
 import { openingScene } from '../world/opening';
 import { initPhysics, PHYSICS_DT } from '../world/physicsWorld';
 import { Stage } from '../world/stage';
+import type { WeatherId } from '../world/weather';
 import { CROSSING } from '../world/fauna';
 import { CUSTOM } from '../../server/stageCode';
 import { isCustom, stageById } from '../world/customStage';
@@ -47,6 +49,8 @@ import { type Lesson, LESSONS, SCHOOL_DAMAGE, Trainer } from './school';
 import { Session } from './session';
 import { styleCredits } from './style';
 import type { Tape } from './tape';
+import { Windscreen } from './windscreen';
+import type { Compound } from './tyres';
 
 const HUD_INTERVAL = 1 / 30;
 /** Seconds on the roof or side before the car is put back on the road. */
@@ -114,7 +118,9 @@ export class Game {
   private splitFor = 0;
   private lights = false;
   private wipersOn = false;
-  private wiperPhase = 0;
+  /** The weather last seen, to notice when it turns. */
+  private sky: WeatherId = 'sun';
+  private glass = new Windscreen();
   /** Seconds since a wheel last touched the ground. */
   private airborne = 0;
   private mud = 0;
@@ -395,6 +401,20 @@ export class Game {
     if (inRun) void this.play(FREE);
   }
 
+  /** Tyres are fitted on the line, so a run under way starts again. */
+  chooseTyres(compound: Compound): void {
+    if (get().profile.compound === compound) return;
+    updateProfile({ compound });
+    this.stale = true;
+    if (get().inRun && this.event.kind === 'free') void this.play(FREE);
+  }
+
+  setChanging(changing: boolean): void {
+    updateProfile({ changing });
+    this.stale = true;
+    if (get().inRun && this.event.kind === 'free') void this.play(FREE);
+  }
+
   /** Changes a stage of the player's own. The run starts only when they press play. */
   editStage(code: string): void {
     updateProfile({ stage: CUSTOM + code, weather: stageById(CUSTOM + code).weather });
@@ -513,7 +533,7 @@ export class Game {
     // Let the browser draw the loading screen first.
     await new Promise((r) => setTimeout(r, 40));
     const { profile } = get();
-    const plan = again?.plan ?? planRun(this.event, profile, Math.random);
+    const plan = again?.plan ?? planRun(this.event, profile, Math.random, get().outlook);
     const { spec, weather, setup } = plan;
     const open = spec.endless === true;
     const species = [...new Set(CROSSING[spec.biome])];
@@ -526,7 +546,7 @@ export class Game {
     this.session = new Session(new Stage(spec, weather === 'snow', plan.luck), car, setup, weather, this.view, {
       crash: (strength) => this.crashed(strength),
       damage: (events) => this.damaged(events),
-    }, herd, { damage: plan.damage, replay: again?.tape, rivals, fragility: plan.event.kind === 'school' ? SCHOOL_DAMAGE : 1 });
+    }, herd, { damage: plan.damage, replay: again?.tape, rivals, change: plan.change, compound: plan.compound, fragility: plan.event.kind === 'school' ? SCHOOL_DAMAGE : 1 });
     const lesson = again ? undefined : LESSONS.find((l) => plan.event.kind === 'school' && l.id === plan.event.lesson);
     this.trainer = lesson ? new Trainer(lesson, this.session.stage.route.notes) : null;
     this.lessonOver = 0;
@@ -534,6 +554,10 @@ export class Game {
     this.rig.eye.set(...car.spec.eye);
     this.lights = weather === 'night' || weather === 'fog' || weather === 'rain';
     this.wipersOn = weather === 'rain' || weather === 'snow';
+    this.sky = weather;
+    this.glass = new Windscreen();
+    // The car has been waiting outside.
+    this.glass.snow = weather === 'snow' ? 0.35 : 0;
     this.mud = this.dirt = this.jolt = this.overturnedFor = 0;
     this.drive = IDLE;
     this.placeGates(this.session);
@@ -662,7 +686,7 @@ export class Game {
     const finished =
       phase === 'finished' && !open
         ? {
-            stage: spec.id, weather, mode: this.runMode, car: plan.car, time: session.time, splits: get().splits.map((s) => s.time),
+            ranked: plan.change === null, stage: spec.id, weather, mode: this.runMode, car: plan.car, time: session.time, splits: get().splits.map((s) => s.time),
             ghost: encodeGhost(session.ghost.frames), daily: event.kind === 'daily' ? event.date : undefined,
           }
         : null;
@@ -698,6 +722,7 @@ export class Game {
     // The next visit to the title screen starts from the line again.
     this.stale = true;
     set({
+      outlook: 1 + Math.floor(Math.random() * 1e6),
       phase, record, finished, time: session.time, distance: session.distance, count: null, inRun: false, canReplay,
       payout: { credits, prize: won?.prize ?? 0, place: won?.place ?? null, style, awards },
     });
@@ -757,7 +782,6 @@ export class Game {
     this.updateGlass(session, moving ? dt : 0);
     session.car.showDriver(this.rig.view !== 'cockpit' || phase === 'menu' || phase === 'intro');
     session.car.setDirt(this.dirt);
-    const sweep = this.wiperPhase < 1 ? this.wiperPhase : 2 - this.wiperPhase;
     this.view.renderWorld(
       {
         vehicle: session.vehicle,
@@ -775,7 +799,7 @@ export class Game {
           gear: session.vehicle.drivetrain.gear,
           rpm: session.vehicle.drivetrain.rpm,
           lights: this.lights,
-          wiper: sweep,
+          wiper: stroke(this.glass.phase),
           ahead,
         },
       },
@@ -908,6 +932,7 @@ export class Game {
     // The other lessons need the voice for what to do.
     const reading = !this.trainer || this.trainer.lesson.id === 'notes';
     if (reading && due.length > 0) this.voice.say(due.map((n) => noteText(n, profile.language)).join('. '), profile.language);
+    if (session.weather.id !== this.sky) this.weatherTurned(session);
     this.overturnedFor = session.vehicle.overturned ? this.overturnedFor + elapsed : 0;
     if (this.trainer) this.followLesson(session, this.trainer, elapsed);
     else this.judge(session);
@@ -921,6 +946,17 @@ export class Game {
     if (session.course.finished) this.end('finished');
     else if (session.damage.retired && this.trainer) this.endLesson(session, this.trainer.lesson, 'retired');
     else if (session.damage.retired) this.end('retired');
+  }
+
+  private weatherTurned({ weather: { id }, stage }: Session): void {
+    this.sky = id;
+    if (id === 'rain' || id === 'night' || id === 'fog') this.lights = true;
+    if (id === 'rain' || id === 'snow') this.wipersOn = true;
+    if (stage.spec.endless) return;
+    const { language } = get().profile;
+    set({ weather: id });
+    this.notify('weather');
+    this.voice.say(weatherText(id, language), language);
   }
 
   private smoke({ target, damage }: Session): void {
@@ -953,11 +989,13 @@ export class Game {
       this.audio.splash(pace);
       // The first splash covers the glass at once.
       this.mud = Math.min(1, this.mud + 0.25 * pace);
+      this.glass.splash(0.25 * pace);
       this.water = 1.6 * pace;
       LENS.mudSeed.value = Math.random();
     }
     this.wasWet = wet;
     this.mud = Math.min(1, this.mud + splash * dt);
+    this.glass.splash(splash * dt);
     this.dirt = Math.min(0.85, this.dirt + splash * dt * 0.06);
     if (get().weather === 'rain') this.dirt = Math.max(0, this.dirt - dt * 0.004);
   }
@@ -969,22 +1007,23 @@ export class Game {
     const { view } = this.rig;
     const inside = view === 'cockpit';
     const { rain, snow } = session.weather.now;
-    const running = this.wipersOn || this.wiperPhase > 0;
-    if (running) {
-      const stroke = Math.floor(this.wiperPhase);
-      this.wiperPhase += dt * 1.9;
-      if (inside && Math.floor(this.wiperPhase) !== stroke) this.audio.wipe();
-      if (this.wiperPhase >= 2) this.wiperPhase = this.wipersOn ? this.wiperPhase - 2 : 0;
-      if (inside) this.mud = Math.max(0, this.mud - dt * 0.5);
-    }
+    const { glass } = this;
+    if (glass.update(dt, { rain, snow, wipers: this.wipersOn }) && inside) this.audio.wipe();
+    this.mud = Math.max(0, this.mud - dt * 0.09);
     this.water = Math.max(0, this.water - dt * 0.7);
-    this.mud = Math.max(0, this.mud - dt * (inside ? 0.01 : 0.09));
     // Outside views get a lighter touch, so the road stays readable.
-    LENS.water.value = Math.min(1, rain * (inside ? 1 : 0.25) + snow * (inside ? 0.2 : 0.05) + this.water * 0.7);
+    LENS.water.value = Math.min(1, (inside ? glass.water + snow * 0.15 : rain * 0.25 + snow * 0.05) + this.water * 0.7);
     LENS.flakes.value = snow * (inside ? 1 : 0.5);
-    LENS.mud.value = this.mud * (inside ? 1 : 0.7);
-    LENS.swept.value = inside && running ? 1 : 0;
-    LENS.phase.value = this.wiperPhase;
+    LENS.snow.value = glass.snow;
+    LENS.mud.value = inside ? glass.mud : this.mud * 0.7;
+    LENS.mudSwept.value = glass.mudSwept;
+    LENS.idle.value = glass.idle;
+    LENS.before.value = glass.idle > 0 ? 0 : glass.before;
+    LENS.inside.value = inside && session.car.wipers ? 1 : 0;
+    LENS.phase.value = glass.phase;
+    // Drops run down slowly, and are blown up the glass at speed.
+    const speed = Math.abs(session.vehicle.speed);
+    LENS.run.value += dt * (inside ? 0.35 - Math.min(1.1, speed * 0.03) : 0.5);
     LENS.shock.value = Math.max(0, LENS.shock.value - dt * 1.6);
   }
 

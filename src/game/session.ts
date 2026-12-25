@@ -15,6 +15,8 @@ import type { Pose, Stage } from '../world/stage';
 import { type Chunk, Streamer } from '../world/streamer';
 import { type Weather, WeatherBlend, type WeatherId } from '../world/weather';
 import { type CarSetup, tuneFor } from './cars';
+import type { Change } from './forecast';
+import { type Compound, compoundGrip } from './tyres';
 import { Countdown, COUNTDOWN } from './countdown';
 import { Course, type CourseEvent } from './course';
 import { Debris } from './debris';
@@ -37,6 +39,8 @@ export interface SessionOptions {
   readonly damage?: DamageState | undefined;
   /** Shows this run again instead of simulating a new one. */
   readonly replay?: Tape | undefined;
+  readonly change?: Change | null;
+  readonly compound?: Compound;
   /** Multiplier for all damage. */
   readonly fragility?: number;
   readonly rivals?: { readonly plans: readonly RivalPlan[]; readonly views: readonly Object3D[] } | undefined;
@@ -79,6 +83,9 @@ export class Session {
   /** Seconds spent driving, without penalties. */
   driven = 0;
   private readonly replay: Tape | undefined;
+  /** Still to come. */
+  private change: Change | null;
+  private readonly compound: Compound;
   /** The other cars of a championship. In a replay they follow the tape instead. */
   readonly rivals: Rivals | null = null;
   private readonly taped: { readonly view: Object3D; readonly track: GhostTrack }[] = [];
@@ -91,9 +98,11 @@ export class Session {
     private readonly view: SceneRenderer,
     private readonly events: SessionEvents,
     herd: Herd,
-    { damage, replay, rivals, fragility = 1 }: SessionOptions = {},
+    { damage, replay, rivals, fragility = 1, change = null, compound = 'mixed' }: SessionOptions = {},
   ) {
     this.replay = replay;
+    this.change = change;
+    this.compound = compound;
     this.weather = new WeatherBlend(weather);
     this.damage = new Damage(fragility, damage);
     this.pace = new PaceCaller(stage.route.notes);
@@ -125,7 +134,7 @@ export class Session {
         view.add(model);
         this.taped.push({ view: model, track: new GhostTrack(recorder.frames) });
       });
-    } else this.rivals = new Rivals(stage, this.world, view, rivals.plans, timesAlong(stage.spec, weather), (i) => rivals.views[i] ?? new Group(), COUNTDOWN);
+    } else this.rivals = new Rivals(stage, this.world, view, rivals.plans, timesAlong(stage.spec, weather, change), (i) => rivals.views[i] ?? new Group(), COUNTDOWN);
   }
 
   get distance(): number {
@@ -227,7 +236,12 @@ export class Session {
     this.moveAlong();
     this.streamer.update(this.index, 3);
     if (!live) return;
-    if (this.stage.spec.endless) this.changeWeather(dt);
+    if (this.stage.spec.endless) this.drawWeather(dt);
+    else if (this.change && this.distance >= this.change.at * this.stage.spec.length) {
+      this.weather.go(this.change.to, 14);
+      this.change = null;
+    }
+    if (this.weather.moving) this.changeWeather(dt);
     this.gust += dt;
     const { wind } = this.weather.now;
     const blow = wind * (0.75 + 0.45 * Math.sin(this.gust * 0.7) * Math.sin(this.gust * 0.31 + 1));
@@ -352,23 +366,26 @@ export class Session {
   }
 
   /** The open world drifts from one weather to the next. */
-  private changeWeather(dt: number): void {
+  private drawWeather(dt: number): void {
     this.nextWeather -= dt;
     if (this.nextWeather <= 0 && !this.weather.moving) {
       const options = OPEN_WEATHERS.filter((w) => w !== this.weather.id);
       this.weather.go(options[Math.floor(Math.random() * options.length)] ?? 'sun', 14);
       this.nextWeather = 60 + Math.random() * 60;
     }
-    if (!this.weather.moving) return;
+  }
+
+  private changeWeather(dt: number): void {
     this.weather.update(dt);
     const { now } = this.weather;
-    this.stage.snowy = now.snow > 0.6;
-    this.view.applyWeather(now, now.snow, !this.weather.moving);
+    const { frozen } = this.stage.spec;
+    this.stage.snowy = frozen === true || now.snow > 0.6;
+    this.view.applyWeather(now, frozen ? 1 : now.snow, !this.weather.moving);
     this.applyConditions(now);
   }
 
   private applyConditions(w: Weather): void {
-    for (const [surface, grip] of Object.entries(w.grip)) this.vehicle.conditions[surface as SurfaceId] = grip;
+    for (const [surface, grip] of Object.entries(w.grip)) this.vehicle.conditions[surface as SurfaceId] = grip * compoundGrip(this.compound, surface as SurfaceId, w.wet);
   }
 
   private addChunk(chunk: Chunk): void {

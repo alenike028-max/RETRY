@@ -65,6 +65,19 @@ const it = {
   power: 'Potenza',
   weight: 'Peso',
   upgrades: 'Migliorie',
+  changing: 'Meteo variabile',
+  yes: 'Sì',
+  no: 'No',
+  forecast: 'Durante la prova',
+  compound: 'Gomme',
+  advice: 'Il tecnico consiglia',
+  compounds: {
+    mixed: ['Miste', 'Vanno bene ovunque.'],
+    hard: ['Dure', 'Le migliori su asfalto asciutto, scivolano su neve e fango.'],
+    soft: ['Morbide', 'Mordono su ghiaia e sabbia, meno su asfalto.'],
+    wet: ['Pioggia', 'Tengono sul bagnato, sull’asciutto sono lente.'],
+    studs: ['Chiodate', 'Fatte per neve e ghiaccio, pessime su asfalto.'],
+  },
   upgrade: { engine: 'Motore', brakes: 'Freni', tyres: 'Gomme', suspension: 'Assetto', weight: 'Alleggerimento' },
   level: 'livello',
   paint: 'Colore',
@@ -228,7 +241,7 @@ const it = {
   notice: {
     wheel: 'Hai perso una ruota', puncture: 'Gomma forata', engine: 'Motore danneggiato', penalty: 'Rimesso in strada: +5 s',
     cut: 'Hai tagliato: +5 s', back: 'Tratto saltato: torni dove hai lasciato la strada, +5 s',
-    record: 'Nuovo record', voiceOn: 'Voce del copilota attiva', voiceOff: 'Voce del copilota spenta',
+    record: 'Nuovo record', voiceOn: 'Voce del copilota attiva', voiceOff: 'Voce del copilota spenta', weather: 'Il tempo cambia',
   },
 };
 
@@ -302,6 +315,19 @@ const en: Strings = {
   power: 'Power',
   weight: 'Weight',
   upgrades: 'Upgrades',
+  changing: 'Changing weather',
+  yes: 'Yes',
+  no: 'No',
+  forecast: 'During the stage',
+  compound: 'Tyres',
+  advice: 'The engineer suggests',
+  compounds: {
+    mixed: ['Mixed', 'Good anywhere.'],
+    hard: ['Hard', 'Best on dry asphalt, slippery on snow and mud.'],
+    soft: ['Soft', 'They bite on gravel and sand, less on asphalt.'],
+    wet: ['Wet', 'They hold in the rain, but are slow in the dry.'],
+    studs: ['Studded', 'Made for snow and ice, very poor on asphalt.'],
+  },
   upgrade: { engine: 'Engine', brakes: 'Brakes', tyres: 'Tyres', suspension: 'Suspension', weight: 'Weight saving' },
   level: 'level',
   paint: 'Paint',
@@ -465,7 +491,7 @@ const en: Strings = {
   notice: {
     wheel: 'You lost a wheel', puncture: 'Puncture', engine: 'Engine damaged', penalty: 'Back on the road: +5 s',
     cut: 'You cut the course: +5 s', back: 'You skipped part of the road: back to where you left it, +5 s',
-    record: 'New record', voiceOn: 'Co-driver voice on', voiceOff: 'Co-driver voice off',
+    record: 'New record', voiceOn: 'Co-driver voice on', voiceOff: 'Co-driver voice off', weather: 'The weather is turning',
   },
 };
 

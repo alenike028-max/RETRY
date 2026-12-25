@@ -14,6 +14,8 @@ export interface Board {
 /** A run that reached the finish. */
 export interface FinishedRun extends Board {
   readonly car: CarId;
+  /** False when the weather turned on the way, so the time cannot be compared. */
+  readonly ranked?: boolean;
   readonly time: number;
   readonly splits: readonly number[];
   /** Recording, which others race against if this is the fastest run. */

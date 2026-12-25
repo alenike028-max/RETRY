@@ -3,6 +3,7 @@ import { seededRandom } from '../world/noise';
 import { STAGES } from '../world/stages';
 import type { WeatherId } from '../world/weather';
 import { CARS, type CarId } from './cars';
+import { type Forecast, forecastFor } from './forecast';
 import { parTime } from './pace';
 import type { RivalPlan } from './rivals';
 
@@ -64,6 +65,8 @@ export interface CupState {
   /** The car has been through the service park since the last stage. */
   readonly serviced: boolean;
   readonly damage: DamageState;
+  /** The weather can turn during a stage. Cups begun before this existed do not have it. */
+  readonly changing?: boolean;
 }
 
 export const cupById = (id: string): Cup | undefined => CUPS.find((c) => c.id === id);
@@ -71,7 +74,14 @@ export const cupById = (id: string): Cup | undefined => CUPS.find((c) => c.id ==
 export const isOver = (state: CupState): boolean => state.next >= (cupById(state.id)?.stages.length ?? 0);
 
 export function newCup(id: string, car: CarId, seed: number): CupState {
-  return { id, car, seed, next: 0, times: [], penalty: 0, retries: RETRIES, started: false, serviced: true, damage: new Damage().save() };
+  return { id, car, seed, next: 0, times: [], penalty: 0, retries: RETRIES, started: false, serviced: true, damage: new Damage().save(), changing: true };
+}
+
+/** The forecast for a stage of the cup: the next one, unless another is given. */
+export function outlookOf(state: CupState, stage = state.next): Forecast | null {
+  const leg = cupById(state.id)?.stages[stage];
+  const spec = STAGES.find((s) => s.id === leg?.stage);
+  return state.changing && leg && spec ? forecastFor(spec, leg.weather, state.seed * 13 + stage) : null;
 }
 
 /** Call when the countdown ends. With no retries left, starting over counts as a retirement. */
@@ -95,7 +105,7 @@ function rivalTime(state: CupState, rival: number, stage: number): number {
   const random = seededRandom(state.seed * 7919 + rival * 131 + stage * 17);
   random();
   // Everybody has better and worse days.
-  return parTime(spec, leg.weather) * (cup.pace + rival * STEP + (random() - 0.5) * 0.05);
+  return parTime(spec, leg.weather, outlookOf(state, stage)?.change) * (cup.pace + rival * STEP + (random() - 0.5) * 0.05);
 }
 
 /** Rivals met on the road, by their place in `RIVALS`: slow ones ahead to catch, and the fastest one behind. */
@@ -184,7 +194,7 @@ export function parseCup(value: unknown): CupState | null {
     if (![engine, panels.front, panels.rear, panels.left, panels.right].every(isNumber) || wheels.length !== 4) return null;
     if (!wheels.every((w) => isNumber(w.level) && isNumber(w.toe)) || !PART_IDS.every((id) => isNumber(parts[id].level))) return null;
     const { id, car, seed, next, times, penalty, retries, started, serviced, damage } = s;
-    return { id, car, seed, next, times, penalty, retries, started, serviced, damage };
+    return { id, car, seed, next, times, penalty, retries, started, serviced, damage, ...(s.changing === true && { changing: true }) };
   } catch {
     return null;
   }

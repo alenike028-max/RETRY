@@ -420,3 +420,6 @@ kbd { padding: 0.05rem 0.35rem; border: 1px solid var(--rule); border-radius: 3p
 .lesson .ticks i.on { background: var(--signal); }
 .lesson .verdict { min-height: 1.35em; font-weight: 600; }
 .rival-name { color: #ffc46b; }
+.tyres { display: grid; gap: 0.35rem; }
+.tyres h2 { margin: 0.2rem 0 0; }
+.forecast { color: #9fdcff; font-weight: 600; }

@@ -5,6 +5,7 @@ import { type CupState, parseCup } from '../game/cup';
 import { FIRST_CREDITS, fitted, type Levels } from '../game/economy';
 import { type Bindings, DEFAULT_BINDINGS, parseBindings } from '../input/bindings';
 import { LESSONS } from '../game/school';
+import { type Compound, COMPOUNDS } from '../game/tyres';
 import type { DrivingMode } from '../physics/assists';
 import type { CameraView } from '../render/cameraRig';
 import { detectLanguage, type Language } from '../ui/i18n';
@@ -23,6 +24,9 @@ export interface Profile {
   readonly setups: Readonly<Record<CarId, CarSetup>>;
   readonly stage: string;
   readonly weather: WeatherChoice;
+  /** The weather may turn during a stage. */
+  readonly changing: boolean;
+  readonly compound: Compound;
   readonly mode: DrivingMode;
   readonly automatic: boolean;
   readonly view: CameraView;
@@ -71,6 +75,8 @@ export function defaultProfile(browserLanguage: string): Profile {
     setups: Object.fromEntries(CARS.map((c) => [c.id, STOCK_SETUP])) as Record<CarId, CarSetup>,
     stage: STAGES[0]?.id ?? OPEN_WORLD.id,
     weather: 'sun',
+    changing: false,
+    compound: 'mixed',
     mode: 'arcade',
     automatic: true,
     view: 'chase',
@@ -135,6 +141,8 @@ export function parseProfile(text: string | null, browserLanguage: string): Prof
     setups: Object.fromEntries(CARS.map((c) => [c.id, fitted(parseSetup(setups[c.id]), owned[c.id])])) as Record<CarId, CarSetup>,
     stage: typeof saved.stage === 'string' && isCustom(saved.stage) ? saved.stage : pick('stage', [...STAGES, OPEN_WORLD].map((s) => s.id), base.stage),
     weather: pick('weather', [...(Object.keys(WEATHER) as WeatherId[]), 'random'] as const, base.weather),
+    changing: saved.changing === true,
+    compound: pick('compound', COMPOUNDS, base.compound),
     mode: pick('mode', ['arcade', 'simcade'] as const, base.mode),
     automatic: saved.automatic !== false,
     view: pick('view', ['chase', 'hood', 'cockpit', 'bumper'] as const, base.view),

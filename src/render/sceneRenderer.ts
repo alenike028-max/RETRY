@@ -231,6 +231,7 @@ export class SceneRenderer {
       this.camera.fov = fov;
       this.camera.updateProjectionMatrix();
     }
+    if (rig.view === 'cockpit') this.seeThroughGlass();
     ENV.car.value.copy(target.position);
     ENV.shelter.value = rig.view === 'cockpit' ? 2.1 : 0.4;
     this.sky.follow(this.camera.position);
@@ -248,6 +249,22 @@ export class SceneRenderer {
     }
     this.followSun(target.position);
     this.worldPipeline.render();
+  }
+
+  /** Tells the wet-glass effect where the car's windows are on the screen. */
+  private seeThroughGlass(): void {
+    const { car, camera } = this;
+    if (!car?.wipers) return;
+    car.root.updateMatrixWorld();
+    camera.updateMatrixWorld();
+    const { rows, ray, eye, ahead } = car.wipers.screenToGlass(camera, car.root.matrixWorld);
+    [LENS.glassX, LENS.glassY, LENS.glassW, LENS.rayX, LENS.rayY, LENS.rayZ].forEach((u, i) => u.value.copy([...rows, ...ray][i] ?? eye));
+    LENS.eye.value.copy(eye);
+    LENS.glassAhead.value = ahead;
+    car.wipers.blades.forEach(({ pivot, rest, travel, reach }, i) => {
+      LENS.blades[i]?.value.set(pivot.x, pivot.y, rest, travel);
+      LENS.reach[i]?.value.set(...reach);
+    });
   }
 
   /** Saves the picture just drawn as an image. Call right after `renderWorld`. */

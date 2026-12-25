@@ -5,6 +5,8 @@ import { defineConfig } from 'vitest/config';
 import { handleAccount } from './server/accounts';
 import { memoryDatabase } from './server/database';
 import { handleDuel } from './server/duel';
+import { handleFriends } from './server/friends';
+import { handleLobby } from './server/lobby';
 import { handle, memoryStore } from './server/leaderboard';
 
 const MODELS = 'public/models/';
@@ -30,6 +32,8 @@ export default defineConfig({
           '/api/times': (r: Request) => handle(r, store),
           '/api/duel': (r: Request) => handleDuel(r, store),
           '/api/account': (r: Request) => handleAccount(r, database),
+          '/api/friends': (r: Request) => handleFriends(r, database),
+          '/api/lobby': (r: Request) => handleLobby(r, database),
         };
         for (const [path, answerTo] of Object.entries(services)) server.middlewares.use(path, (request, response) => {
           const parts: Buffer[] = [];

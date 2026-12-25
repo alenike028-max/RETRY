@@ -1,4 +1,5 @@
 import { Quaternion, Vector3 } from 'three';
+import type { Group } from 'three/webgpu';
 import { CoDriverVoice } from '../audio/codriver';
 import { GameAudio } from '../audio/gameAudio';
 import type { DrivingMode } from '../physics/assists';
@@ -19,9 +20,11 @@ import { LEG_LENGTH } from '../render/crew';
 import { LENS } from '../render/lens';
 import { Marshal } from '../render/marshal';
 import { Gantry } from '../render/props';
+import { createRivalCar } from '../render/rivalCar';
 import { SceneRenderer } from '../render/sceneRenderer';
 import type { Profile } from '../state/profile';
 import { type GarageTab, type Notice, type Panel, type ReplayCamera, updateProfile, useGameStore } from '../state/store';
+import { handbrakeKey, taskText } from '../ui/lessons';
 import { noteText } from '../ui/notes';
 import { openingScene } from '../world/opening';
 import { initPhysics, PHYSICS_DT } from '../world/physicsWorld';
@@ -31,7 +34,7 @@ import { isFestive } from '../world/festive';
 import { CUSTOM } from '../../server/stageCode';
 import { isCustom, stageById } from '../world/customStage';
 import { type AwardId, countRun, earned, type RunFacts } from './awards';
-import { carById, type CarId, type CarSetup, type UpgradeId } from './cars';
+import { carById, CARS, type CarId, type CarSetup, type UpgradeId } from './cars';
 import { cupById, finishStage, isOver, type JobId, newCup, prizeOf, repair, standings, startStage } from './cup';
 import { Director } from './director';
 import { buyUpgrade, fitted, rewardFor } from './economy';
@@ -41,6 +44,8 @@ import { decodeGhost, encodeGhost, GhostTrack } from './ghost';
 import { GhostGap } from './ghostGap';
 import { loadGhost, saveGhost } from './ghostStorage';
 import { drawMap, healthOf } from './readout';
+import type { Rivals } from './rivals';
+import { type Lesson, LESSONS, SCHOOL_DAMAGE, Trainer } from './school';
 import { Session } from './session';
 import { styleCredits } from './style';
 import type { Tape } from './tape';
@@ -51,6 +56,8 @@ const ROLLOVER_DELAY = 2.5;
 const RESET_PENALTY = 5;
 /** Seconds a checkpoint time stays on screen. */
 const SPLIT_SHOWN = 4.5;
+/** Seconds to enjoy the last task before the lesson closes. */
+const LESSON_END = 1.6;
 const IDLE: DriveInput = { steer: 0, throttle: 0, brake: 0, handbrake: 0 };
 const SURFACE_MUD: Readonly<Record<string, number>> = { mud: 0.3, water: 0.35, gravel: 0.012, sand: 0.01, grass: 0.02 };
 
@@ -102,6 +109,10 @@ export class Game {
   private jolt = 0;
   private clock = 0;
   private noticeFor = 0;
+  private newsFor = 0;
+  /** Set during a lesson of the rally school. */
+  private trainer: Trainer | null = null;
+  private lessonOver = 0;
   private splitFor = 0;
   private lights = false;
   private wipersOn = false;
@@ -181,7 +192,7 @@ export class Game {
       const code = stage.slice(CUSTOM.length);
       updateProfile({ myStages: [code, ...myStages.filter((c) => c !== code)].slice(0, 8) });
     }
-    set({ phase: 'countdown', panel: null, inRun: true, count: null, time: 0, record: false, notice: null, splits: [], split: null, event, payout: null, canReplay: false, style: 0, trick: null });
+    set({ phase: 'countdown', panel: null, inRun: true, count: null, time: 0, record: false, notice: null, splits: [], split: null, event, payout: null, canReplay: false, style: 0, trick: null, near: null, pass: null, lesson: this.trainer?.view ?? null, lessonNews: null });
     if (this.session) this.rig.snap(this.session.target);
   }
 
@@ -309,7 +320,7 @@ export class Game {
     this.dismissGhost();
     const { plan, session } = this;
     const { ghost } = get().profile;
-    if (!plan || !session || plan.spec.endless || ghost === 'off') return;
+    if (!plan || !session || plan.spec.endless || plan.event.kind === 'school' || ghost === 'off') return;
     void (async () => {
       const daily = plan.event.kind === 'daily' ? plan.event.date : undefined;
       const leader = ghost === 'leader' ? await fetchLeader({ stage: plan.spec.id, weather: plan.weather, mode: this.runMode, daily }) : null;
@@ -511,13 +522,17 @@ export class Game {
     const species = [...new Set(CROSSING[spec.biome])];
     const herd = new Map(await Promise.all(species.map(async (s) => [s, await loadModel(`${s}.glb`)] as const)));
     const car = await this.createCar(plan.car, setup);
+    const rivals = plan.rivals ? { plans: plan.rivals, views: await this.rivalCars(plan) } : undefined;
     this.plan = plan;
     this.dismissGhost();
     this.session?.dispose();
     this.session = new Session(new Stage(spec, weather === 'snow', plan.luck), car, setup, weather, this.view, {
       crash: (strength) => this.crashed(strength),
       damage: (events) => this.damaged(events),
-    }, herd, { damage: plan.damage, replay: again?.tape });
+    }, herd, { damage: plan.damage, replay: again?.tape, rivals, fragility: plan.event.kind === 'school' ? SCHOOL_DAMAGE : 1 });
+    const lesson = again ? undefined : LESSONS.find((l) => plan.event.kind === 'school' && l.id === plan.event.lesson);
+    this.trainer = lesson ? new Trainer(lesson, this.session.stage.route.notes) : null;
+    this.lessonOver = 0;
     this.applyProfile(profile);
     this.rig.eye.set(...car.spec.eye);
     this.lights = weather === 'night' || weather === 'fog' || weather === 'rain';
@@ -537,6 +552,15 @@ export class Game {
       splits: [], split: null, toGate: 0, gates: this.session.stage.gates,
       health: healthOf(this.session.damage), notes: [], map: drawMap(this.session),
     });
+  }
+
+  /** Every rival drives a different car from the player's. */
+  private rivalCars(plan: RunPlan): Promise<Group[]> {
+    const others = CARS.filter((c) => c.id !== plan.car);
+    return Promise.all((plan.rivals ?? []).map(async (_, i) => {
+      const model = others[i % others.length]?.model;
+      return createRivalCar(model ? await loadModel(model.replace('.glb', '_parked.glb')) : null);
+    }));
   }
 
   private async createCar(id: CarId, setup: CarSetup): Promise<CarModel> {
@@ -590,10 +614,11 @@ export class Game {
     const { session } = this;
     if (!session) return;
     session.recover(at);
-    session.time += RESET_PENALTY;
+    if (!this.trainer) session.time += RESET_PENALTY;
+    this.trainer?.moved(session.index);
     this.rig.snap(session.target);
     this.overturnedFor = 0;
-    this.notify(why);
+    if (!this.trainer) this.notify(why);
   }
 
   private judge(session: Session): void {
@@ -618,6 +643,7 @@ export class Game {
   }
 
   private crashed(strength: number): void {
+    this.trainer?.crashed();
     this.audio.crash(strength);
     this.rig.jolt(strength);
     LENS.shock.value = Math.min(1, LENS.shock.value + strength / 13);
@@ -802,7 +828,81 @@ export class Game {
     // On the line the driver can rev, but the handbrake holds the car.
     else if (phase === 'countdown') this.drive = { steer: wanted.steer, throttle: wanted.throttle, brake: 0, handbrake: 1 };
     else this.drive = { steer: 0, throttle: 0, brake: Math.abs(vehicle.speed) > 1 ? 0.7 : 0, handbrake: Math.abs(vehicle.speed) > 1 ? 0 : 1 };
-    session.step(this.drive, phase === 'running');
+    session.step(this.drive, phase === 'running', phase === 'countdown');
+    if (phase === 'running') this.teach(session);
+  }
+
+  /** Shows the trainer what the car is doing. */
+  private teach({ vehicle, stage, index, style }: Session): void {
+    if (!this.trainer) return;
+    const { x, y, z, w } = vehicle.body.rotation();
+    const p = vehicle.body.translation();
+    const v = vehicle.body.linvel();
+    const near = stage.road(p.x, p.z);
+    this.trainer.step(PHYSICS_DT, {
+      speed: Math.hypot(v.x, v.z),
+      heading: Math.atan2(2 * (x * z + w * y), 1 - 2 * (x * x + y * y)),
+      handbrake: this.drive.handbrake > 0.5,
+      onRoad: near.distance < stage.route.half(near.index) + 1.5,
+      index,
+      drifts: style.drifts,
+      lastDrift: style.lastDrift,
+    });
+  }
+
+  /** Tells the player how the lesson is going, and ends it a moment after the last task. */
+  private followLesson(session: Session, trainer: Trainer, elapsed: number): void {
+    for (const news of trainer.news()) {
+      this.newsFor = 3;
+      this.audio.beep(news !== 'wide' && news !== 'slow');
+      set({ lessonNews: news });
+      if (news === 'task') this.explain(trainer);
+      if (news === 'finished') this.lessonOver = LESSON_END;
+    }
+    if (session.index > session.stage.finish - 80) this.recover(session.stage.start);
+    if (this.lessonOver > 0 && (this.lessonOver -= elapsed) <= 0) this.endLesson(session, trainer.lesson);
+  }
+
+  private explain(trainer: Trainer): void {
+    const { language, bindings } = get().profile;
+    this.voice.say(taskText(trainer.view.goal, handbrakeKey(bindings, language), language), language);
+  }
+
+  private endLesson(session: Session, { id, credits }: Lesson, phase: 'finished' | 'retired' = 'finished'): void {
+    const { profile } = get();
+    const first = phase === 'finished' && !profile.lessons.includes(id);
+    if (first) updateProfile({ lessons: [...profile.lessons, id], credits: profile.credits + credits });
+    this.voice.stop();
+    this.stale = true;
+    set({
+      phase, record: false, finished: null, time: session.time, distance: session.distance, count: null, inRun: false, canReplay: false,
+      payout: { credits: first ? credits : 0, prize: 0, place: null, style: 0, awards: [] },
+    });
+  }
+
+  /** News of the other cars, and the dust behind them. */
+  private followRivals(session: Session, rivals: Rivals, elapsed: number): void {
+    const { language } = get().profile;
+    for (const pass of rivals.passes()) {
+      this.newsFor = 3;
+      this.audio.beep(!pass.ahead);
+      set({ pass });
+    }
+    if (rivals.catching(session.index, session.vehicle.speed)) this.voice.say(language === 'it' ? 'attenzione, auto lenta davanti' : 'caution, slow car ahead', language);
+    this.raiseDust(session, rivals.cars, elapsed);
+  }
+
+  private raiseDust({ stage, target, weather }: Session, cars: Rivals['cars'], elapsed: number): void {
+    for (const { pose, speed, index } of cars) {
+      if (speed < 4 || pose.position.distanceToSquared(target.position) > 130 ** 2) continue;
+      const surface = stage.surfaceAt(stage.route.x(index), stage.route.z(index));
+      const wet = weather.now.wet > 0.4;
+      if (surface === 'asphalt' && !wet) continue;
+      if (Math.random() > elapsed * Math.min(speed * 2.2, 40)) continue;
+      this.eye.set(Math.random() < 0.5 ? 0.7 : -0.7, -0.35, -1.7).applyQuaternion(pose.rotation).add(pose.position);
+      this.look.set(Math.random() - 0.5, 0.6 + Math.random(), Math.random() - 0.5);
+      this.view.dust.spawn(wet && surface !== 'mud' && surface !== 'snow' ? 'water' : surface, this.eye, this.look);
+    }
   }
 
   private count(session: Session, elapsed: number): void {
@@ -815,6 +915,7 @@ export class Game {
     this.voice.say(call === 0 ? (language === 'it' ? 'via!' : 'go!') : String(call), language);
     if (call === 0) {
       set({ phase: 'running' });
+      if (this.trainer) this.explain(this.trainer);
       window.setTimeout(() => set({ count: null }), 1200);
     }
   }
@@ -822,15 +923,21 @@ export class Game {
   private whileDriving(session: Session, elapsed: number): void {
     const { profile } = get();
     const due = session.notesNow(this.voice.talk);
-    if (due.length > 0) this.voice.say(due.map((n) => noteText(n, profile.language)).join('. '), profile.language);
+    // The other lessons need the voice for what to do.
+    const reading = !this.trainer || this.trainer.lesson.id === 'notes';
+    if (reading && due.length > 0) this.voice.say(due.map((n) => noteText(n, profile.language)).join('. '), profile.language);
     this.overturnedFor = session.vehicle.overturned ? this.overturnedFor + elapsed : 0;
-    this.judge(session);
+    if (this.trainer) this.followLesson(session, this.trainer, elapsed);
+    else this.judge(session);
+    if (get().phase !== 'running') return;
+    if (session.rivals) this.followRivals(session, session.rivals, elapsed);
     if (session.lost || this.overturnedFor > ROLLOVER_DELAY) this.recover();
     this.rumble(session);
     this.getDirty(session, elapsed);
     if (session.damage.engine > 0.45 && Math.random() < elapsed * 26 * session.damage.engine) this.smoke(session);
     this.smokeFromAccident(session, elapsed);
     if (session.course.finished) this.end('finished');
+    else if (session.damage.retired && this.trainer) this.endLesson(session, this.trainer.lesson, 'retired');
     else if (session.damage.retired) this.end('retired');
   }
 
@@ -1018,6 +1125,7 @@ export class Game {
 
   private updateHud(session: Session, elapsed: number): void {
     if (this.noticeFor > 0 && (this.noticeFor -= elapsed) <= 0) set({ notice: null });
+    if (this.newsFor > 0 && (this.newsFor -= elapsed) <= 0) set({ pass: null, lessonNews: null });
     if (this.splitFor > 0 && (this.splitFor -= elapsed) <= 0) set({ split: null });
     this.hudTimer += elapsed;
     if (this.hudTimer < HUD_INTERVAL) return;
@@ -1035,6 +1143,8 @@ export class Game {
       ghostGap: this.rival?.gap.at(session.index, session.time) ?? null,
       style: session.style.points,
       trick: session.style.current,
+      near: session.rivals?.nearest(session.index, 150) ?? null,
+      lesson: this.trainer?.view ?? null,
       toGate: Math.max(0, session.course.next - session.index),
       weather: session.weather.id,
       notes: session.pace.upcoming(session.index, 3).filter((n) => n.index < session.stage.finish).map((note) => ({ note, distance: note.index - session.index })),

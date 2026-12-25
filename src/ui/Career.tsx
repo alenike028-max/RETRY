@@ -9,6 +9,7 @@ import { stageById } from '../world/customStage';
 import { useGame, useText } from './context';
 import { formatGap, formatTime } from './format';
 import { StageRanking } from './Leaderboard';
+import { School } from './School';
 import { StageMap } from './StageMap';
 
 const nameOf = (stage: string): string => stageById(stage).name;
@@ -19,6 +20,7 @@ export function Career() {
     <div className="career-page">
       <DailyCard />
       {cup ? <CupProgress state={cup} /> : <CupList />}
+      <School />
       <Awards />
     </div>
   );

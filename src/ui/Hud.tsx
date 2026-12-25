@@ -5,6 +5,7 @@ import { formatGap, formatTime, gearLabel, revFraction, speedKmh } from './forma
 import { NoteIcon } from './NoteIcon';
 import { NowPlaying } from './Music';
 import { noteText } from './notes';
+import { LessonCard } from './School';
 
 const SEGMENTS = 28;
 /** Fraction of maximum revs where the bar turns red. */
@@ -12,9 +13,10 @@ const RED_FROM = 0.88;
 
 export function Hud() {
   const inside = useGameStore((s) => s.profile.view === 'cockpit');
+  const inLesson = useGameStore((s) => s.lesson !== null);
   return (
     <div className={inside ? 'hud inside' : 'hud'}>
-      <Progress />
+      {inLesson ? <LessonCard /> : <Progress />}
       <PaceNotes />
       <Map />
       <Instruments />
@@ -45,6 +47,7 @@ function Progress() {
       {Number.isFinite(length) && <progress max={length} value={Math.min(metres, length)} aria-label={text.distance} />}
       <NextGate />
       <GhostName />
+      <NearestRival />
       <StyleTotal />
       <p className="quiet">
         {text.surfaces[surface]}, {text.weather[weather].toLowerCase()}
@@ -63,6 +66,19 @@ function GhostName() {
     <p className="ghost-name">
       {text.ghost}: {name || text.ghosts.own.toLowerCase()}
       {gap !== null && <strong className={gap <= 0 ? 'faster' : 'slower'}>{`${gap <= 0 ? '−' : '+'}${Math.abs(gap).toFixed(1)}`}</strong>}
+    </p>
+  );
+}
+
+/** The closest rival on the road. */
+function NearestRival() {
+  const text = useText();
+  const name = useGameStore((s) => s.near?.name);
+  const metres = useGameStore((s) => Math.round((s.near?.gap ?? 0) / 5) * 5);
+  if (!name) return null;
+  return (
+    <p className="next-gate rival-name">
+      {metres >= 0 ? text.ahead : text.behind}: {name} <span>{Math.abs(metres)} m</span>
     </p>
   );
 }
@@ -224,6 +240,7 @@ function Banner() {
   const text = useText();
   const count = useGameStore((s) => s.count);
   const notice = useGameStore((s) => s.notice);
+  const pass = useGameStore((s) => s.pass);
   return (
     <>
       <div aria-live="assertive">
@@ -233,8 +250,8 @@ function Banner() {
           </p>
         )}
       </div>
-      <p className={notice ? 'notice shown' : 'notice'} role="status">
-        {notice && text.notice[notice]}
+      <p className={notice || pass ? 'notice shown' : 'notice'} role="status">
+        {notice ? text.notice[notice] : pass && `${pass.ahead ? text.passedBy : text.passed} ${pass.name}`}
       </p>
     </>
   );

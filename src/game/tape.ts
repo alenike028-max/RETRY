@@ -2,6 +2,7 @@ import { Quaternion, Vector3 } from 'three';
 import type { Impact } from '../physics/damage';
 import type { SurfaceId } from '../physics/surfaces';
 import type { DriveInput, Vehicle } from '../physics/vehicle';
+import { GhostRecorder } from './ghost';
 
 /** Frames kept for each second of driving. */
 export const TAPE_RATE = 20;
@@ -28,6 +29,8 @@ export interface TapeFrame {
 
 /** Everything needed to show a run again. */
 export class Tape {
+  /** Where the other cars were, by time spent driving. */
+  readonly others: GhostRecorder[] = [];
   private readonly data: number[] = [];
   private readonly crashes: { readonly at: number; readonly impact: Impact }[] = [];
   /** Reused by `at`: read it before the next call. */
@@ -54,6 +57,11 @@ export class Tape {
     const q = car.body.rotation();
     this.data.push(p.x, p.y, p.z, q.x, q.y, q.z, q.w, drive.steer, drive.throttle, drive.brake, car.drivetrain.gear, car.drivetrain.rpm, raceTime);
     for (const w of car.wheels) this.data.push(w.length, w.spin, w.angle, w.steer, w.slip, GROUND.indexOf(w.surface) + (w.grounded ? 10 : 0));
+  }
+
+  /** Call after each physics step with every other car, always in the same order. */
+  recordOther(car: number, time: number, position: Readonly<Vector3>, rotation: Readonly<Quaternion>): void {
+    (this.others[car] ??= new GhostRecorder()).add(time, position, rotation);
   }
 
   hit(time: number, impact: Impact): void {

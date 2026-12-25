@@ -2,6 +2,8 @@ import { create } from 'zustand';
 import type { AwardId } from '../game/awards';
 import type { ShotKind } from '../game/director';
 import { FREE, type GameEvent } from '../game/event';
+import type { Pass } from '../game/rivals';
+import type { LessonNews, LessonView } from '../game/school';
 import type { Trick } from '../game/style';
 import type { FinishedRun } from '../online/leaderboard';
 import type { PartDamage, PartId } from '../physics/damage';
@@ -115,6 +117,13 @@ export interface GameState {
   /** Drift or jump under way. */
   trick: { readonly kind: Trick; readonly points: number } | null;
   payout: Payout | null;
+  /** Nearest rival, with metres ahead of the player; negative when behind. */
+  near: { readonly name: string; readonly gap: number } | null;
+  /** An overtaking that just happened. */
+  pass: Pass | null;
+  /** The lesson being driven. */
+  lesson: LessonView | null;
+  lessonNews: LessonNews | null;
   /** The run just driven can be watched. */
   canReplay: boolean;
   replay: ReplayState | null;
@@ -164,6 +173,10 @@ export const useGameStore = create<GameState>(() => ({
   style: 0,
   trick: null,
   payout: null,
+  near: null,
+  pass: null,
+  lesson: null,
+  lessonNews: null,
   canReplay: false,
   replay: null,
   missing: [],

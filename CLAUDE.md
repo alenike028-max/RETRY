@@ -39,6 +39,8 @@ The full original brief is in `docs/BRIEF.md`.
   - `event.ts` turns a free run, a daily challenge, or a cup stage into a `RunPlan`. The same plan must give the same run: anything random on a stage comes from its `luck`.
   - `economy.ts` (credits) and `cup.ts` (championships, service park) are pure rules.
   - `style.ts` (drift and jump points), `awards.ts`, and `ghostGap.ts` are pure rules too.
+  - `rivals.ts` drives the other cars of a championship. Their times come from `cup.ts`, so the road agrees with the standings. They follow the road, avoid the player and accidents, and touch only cars. The tape records them for the replay.
+  - `school.ts` has the lessons and the `Trainer` that checks the driving. A lesson has no clock, records, or ghost. The texts are in `ui/lessons.ts`.
   - `tape.ts` records a run and `Session.stepReplay` plays it back without simulating the car. `director.ts` chooses the cameras. `ghost.ts` is the compact recording that is saved and sent online.
 - `src/render/`: Three.js scene through `three/webgpu` and TSL. `environment.ts` holds values shared by all shaders. `CameraRig` and `SkidTrail` have no GPU code, so they are unit tested.
   - Keep `smoothstep` edges in ascending order: WGSL leaves the reverse undefined.

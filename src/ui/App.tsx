@@ -10,6 +10,7 @@ import { Garage } from './Garage';
 import { Hud } from './Hud';
 import { RunRanking } from './Leaderboard';
 import { Replay } from './Replay';
+import { LessonResults } from './School';
 import { Settings, SettingsButton } from './Settings';
 import { StageMap } from './StageMap';
 
@@ -169,6 +170,7 @@ function Results() {
   const game = useGame();
   const { phase, time, distance, record, splits, finished, payout, canReplay, event } = useGameStore();
   const inCup = event.kind === 'cup';
+  if (event.kind === 'school') return <LessonResults />;
   return (
     <main className="veil results">
       <section className="pause">

@@ -1,5 +1,6 @@
 import type RAPIER_NS from '@dimforge/rapier3d-compat';
 import { Vector3 } from 'three';
+import { Group, type Object3D } from 'three/webgpu';
 import { Damage, type DamageEvent, type DamageState, type Impact, ImpactTracker, PART_IDS, type PartId } from '../physics/damage';
 import { CAR } from '../physics/config';
 import type { SurfaceId } from '../physics/surfaces';
@@ -14,12 +15,14 @@ import type { Pose, Stage } from '../world/stage';
 import { type Chunk, Streamer } from '../world/streamer';
 import { type Weather, WeatherBlend, type WeatherId } from '../world/weather';
 import { type CarSetup, tuneFor } from './cars';
-import { Countdown } from './countdown';
+import { Countdown, COUNTDOWN } from './countdown';
 import { Course, type CourseEvent } from './course';
 import { Debris } from './debris';
-import { GhostRecorder } from './ghost';
+import { GhostRecorder, GhostTrack } from './ghost';
+import { timesAlong } from './pace';
 import { PaceCaller } from './paceCaller';
 import { PoseBuffer } from './poseBuffer';
+import { type RivalPlan, Rivals } from './rivals';
 import { StyleJudge } from './style';
 import { Tape } from './tape';
 import { type Herd, Wildlife } from './wildlife';
@@ -34,6 +37,9 @@ export interface SessionOptions {
   readonly damage?: DamageState | undefined;
   /** Shows this run again instead of simulating a new one. */
   readonly replay?: Tape | undefined;
+  /** Multiplier for all damage. */
+  readonly fragility?: number;
+  readonly rivals?: { readonly plans: readonly RivalPlan[]; readonly views: readonly Object3D[] } | undefined;
 }
 
 const HOLD: DriveInput = { steer: 0, throttle: 0, brake: 0, handbrake: 1 };
@@ -73,6 +79,9 @@ export class Session {
   /** Seconds spent driving, without penalties. */
   driven = 0;
   private readonly replay: Tape | undefined;
+  /** The other cars of a championship. In a replay they follow the tape instead. */
+  readonly rivals: Rivals | null = null;
+  private readonly taped: { readonly view: Object3D; readonly track: GhostTrack }[] = [];
 
   constructor(
     readonly stage: Stage,
@@ -82,11 +91,11 @@ export class Session {
     private readonly view: SceneRenderer,
     private readonly events: SessionEvents,
     herd: Herd,
-    { damage, replay }: SessionOptions = {},
+    { damage, replay, rivals, fragility = 1 }: SessionOptions = {},
   ) {
     this.replay = replay;
     this.weather = new WeatherBlend(weather);
-    this.damage = new Damage(1, damage);
+    this.damage = new Damage(fragility, damage);
     this.pace = new PaceCaller(stage.route.notes);
     this.index = stage.start;
     this.course = new Course(stage);
@@ -108,6 +117,15 @@ export class Session {
     // Let the suspension settle before anyone looks.
     for (let i = 0; i < 240; i++) this.simulate(PHYSICS_DT, HOLD, false);
     if (damage) this.showOldDamage();
+    if (!rivals) return;
+    if (replay) {
+      replay.others.forEach((recorder, i) => {
+        const model = rivals.views[i];
+        if (!model) return;
+        view.add(model);
+        this.taped.push({ view: model, track: new GhostTrack(recorder.frames) });
+      });
+    } else this.rivals = new Rivals(stage, this.world, view, rivals.plans, timesAlong(stage.spec, weather), (i) => rivals.views[i] ?? new Group(), COUNTDOWN);
   }
 
   get distance(): number {
@@ -118,6 +136,8 @@ export class Session {
     this.streamer.dispose();
     this.debris.dispose();
     this.wildlife.dispose();
+    this.rivals?.dispose();
+    for (const { view } of this.taped) this.view.remove(view);
     this.car.dispose();
     this.world.free();
   }
@@ -133,7 +153,8 @@ export class Session {
   }
 
   /** One fixed physics step. */
-  step(input: DriveInput, live: boolean): void {
+  step(input: DriveInput, live: boolean, starting = false): void {
+    if (live || starting) this.stepRivals();
     if (live) {
       this.time += PHYSICS_DT;
       this.driven += PHYSICS_DT;
@@ -145,6 +166,19 @@ export class Session {
     const { body } = this.vehicle;
     this.tape.record(this.driven, this.time, this.vehicle, input);
     this.ghost.add(this.time, body.translation(), body.rotation());
+    this.rivals?.cars.forEach((car, i) => this.tape.recordOther(i, this.driven, car.pose.latest.position, car.pose.latest.rotation));
+  }
+
+  private stepRivals(): void {
+    if (!this.rivals) return;
+    const { route } = this.stage;
+    const { x, z } = this.vehicle.body.translation();
+    const heading = route.headingAt(this.index);
+    const [sin, cos] = [Math.sin(heading), Math.cos(heading)];
+    const [dx, dz] = [x - route.x(this.index), z - route.z(this.index)];
+    const v = this.vehicle.body.linvel();
+    // `index` can be a frame old: add what was driven since.
+    this.rivals.step(PHYSICS_DT, { index: this.index + dx * sin + dz * cos, across: dx * cos - dz * sin, speed: v.x * sin + v.z * cos });
   }
 
   /** One physics step of a replay. Returns the pedals and steering of that moment, or null at the end. */
@@ -188,6 +222,8 @@ export class Session {
     this.velocity.copy(this.vehicle.body.linvel());
     this.debris.update();
     this.wildlife.update(live ? dt : 0);
+    this.rivals?.update(alpha);
+    for (const { view, track } of this.taped) view.visible = track.sample(this.driven + (alpha - 1) * PHYSICS_DT, view.position, view.quaternion);
     this.moveAlong();
     this.streamer.update(this.index, 3);
     if (!live) return;
@@ -219,6 +255,7 @@ export class Session {
     const pose = this.stage.recoverPose(at);
     this.place(pose);
     this.index = this.stage.progressAt(pose.x, pose.z);
+    this.rivals?.makeRoom(this.index);
     this.course.reset(this.index);
   }
 
@@ -232,6 +269,7 @@ export class Session {
     vehicle.step(dt, input);
     const before = vehicle.body.linvel();
     world.step();
+    this.rivals?.settle();
     const { push, point } = vehicle.measureCollision(world, before, dt);
     const impact = live ? this.tracker.add(push, point, dt) : null;
     if (impact) {

@@ -18,6 +18,9 @@ export const LENS = {
   time: uniform(0),
 };
 
+/** Brightest light that may glow. The sun's disc is thousands of times brighter, and would veil half the screen. */
+const GLOW_LIMIT = 6;
+
 type Vec2Node = Node<'vec2'>;
 type FloatNode = Node<'float'>;
 
@@ -67,7 +70,7 @@ export function lensOutput(scene: PassNode, noise: Texture, glow: boolean) {
   const dirt = color('#38291a').mul(splash.mul(0.7).add(0.35)).mul(0.5);
 
   let shown = seen.rgb.add(glint.mul(LENS.water));
-  if (glow) shown = shown.add(bloom(image, 0.1, 0.4, 2.2).rgb);
+  if (glow) shown = shown.add(bloom(vec4(image.rgb.min(GLOW_LIMIT), 1), 0.1, 0.4, 2.2).rgb);
   // Deeper shadows and richer colour than the raw light gives.
   const contrast = shown.div(0.18).max(0).pow(1.2).mul(0.18);
   shown = mix(vec3(dot(contrast, vec3(0.2126, 0.7152, 0.0722))), contrast, 1.12).max(0);

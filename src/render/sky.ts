@@ -39,6 +39,9 @@ export class Sky {
     this.sky.scale.setScalar(4500);
     this.sky.cloudScale.value = 0.00026;
     this.sky.cloudElevation.value = 0.42;
+    // Clean mountain air: haze would turn a third of the sky white around the sun.
+    this.sky.mieCoefficient.value = 0.0012;
+    this.sky.mieDirectionalG.value = 0.86;
     this.root.add(this.sky);
 
     // A veil in front of the clear sky: grey for rain, black for night.

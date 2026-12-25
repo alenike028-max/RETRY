@@ -22,6 +22,13 @@ Only CC0 and CC BY music may be added, through `tools/radio/build_stations.py`, 
 | [Ashes](https://archive.org/details/JoshWoodward-Ashes), [The Shade From Our Trees](https://archive.org/details/JoshWoodward-TheShadeFromOurTrees), [Crawford Street](https://archive.org/details/Crawford_Street-17897) | Josh Woodward | CC BY 4.0 |
 | [Singles](https://archive.org/details/rolemusic_singles) | Rolemusic | CC BY 4.0 |
 | [Layers](https://archive.org/details/BrokeForFreeLayers), [Directionless EP](https://archive.org/details/Directionless_EP-8295) | Broke For Free | CC BY 3.0 |
+| [Points of View EP](https://archive.org/details/BistDomino-PointsOfViewEpnoisybeat026) | Bist & Domino | CC BY 3.0 |
+| [Hoy & Monk EP](https://archive.org/details/miniatura031SvenLaux-HoyMonkEp) | Sven Laux, remixed by Keinzweiter and Crek & Sirous | CC BY 3.0 |
+| [Su mut it mar](https://archive.org/details/onmp149) | Tramrail | CC BY 3.0 |
+| [Naming and Shaming](https://archive.org/details/onmp226) | Shopping Zombies | CC BY 3.0 |
+| [RIJP](https://archive.org/details/onmp196) | Mr.DeVo! | CC BY 3.0 |
+| [La nuit electronique](https://archive.org/details/onmp230) | Mr.DeVo! | CC BY 4.0 |
+| [Happy in Novi Sad](https://archive.org/details/unfound88) | klaus pp & sloxxx | CC BY 4.0 |
 | [Roller Disco Dance Dance](https://archive.org/details/LoyaltyFreakMusic-ROLLERDISCODANCEDANCE), [Robot Dance](https://archive.org/details/ROBOTDANCE), [Lofi Ambient Songs](https://archive.org/details/loyalty-freak-music-lofi-ambient-songs) | Loyalty Freak Music | CC0 |
 
 ## Published at the user's decision

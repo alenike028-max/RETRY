@@ -8,7 +8,7 @@ const radio = STATIONS[0]?.id ?? '';
 describe('radio stations', () => {
   it('have tracks that stream over HTTPS and name their licence', () => {
     const tracks = STATIONS.flatMap((s) => s.tracks);
-    expect(STATIONS.length).toBe(4);
+    expect(STATIONS.length).toBe(5);
     expect(new Set(tracks.map((t) => t.id)).size).toBe(tracks.length);
     for (const t of tracks) {
       expect(new URL(t.stream?.url ?? '').href).toBe(t.stream?.url);
@@ -27,7 +27,8 @@ describe('radio stations', () => {
 describe('what is ready to play at the start', () => {
   const library = createPlaylist(addTracks(EMPTY_LIBRARY, [own], null), 'p', 'P');
 
-  it('is the first station for a new player', () => {
+  it('is the tech house station for a new player', () => {
+    expect(STATIONS[0]?.name).toBe('techHouse');
     expect(startList(EMPTY_LIBRARY, null)).toBe(radio);
     expect(startList(EMPTY_LIBRARY, 'gone')).toBe(radio);
   });

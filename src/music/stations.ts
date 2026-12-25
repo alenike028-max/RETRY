@@ -11,7 +11,7 @@ export interface Station {
 
 /** Free music streamed from the Internet Archive, by the artists in `stationData.ts`. */
 export const STATIONS: readonly Station[] = (Object.keys(STATION_TRACKS) as StationName[]).map((name) => ({
-  id: `radio:${name}`,
+  id: `station:${name}`,
   name,
   tracks: STATION_TRACKS[name].map(([album, title, duration, file]) => ({
     id: `radio:${album}/${file}`,

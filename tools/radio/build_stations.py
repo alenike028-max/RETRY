@@ -21,8 +21,26 @@ ROLE = "rolemusic_singles"
 ASHES = "JoshWoodward-Ashes"
 SHADE = "JoshWoodward-TheShadeFromOurTrees"
 STREET = "Crawford_Street-17897"
+NOVI_SAD = "unfound88"
+HOY_MONK = "miniatura031SvenLaux-HoyMonkEp"
+VIEWS = "BistDomino-PointsOfViewEpnoisybeat026"
+ZOMBIES = "onmp226"
+RIJP = "onmp196"
+NUIT = "onmp230"
+TRAMRAIL = "onmp149"
 
+# The first station plays by default. Its tracks were measured at 122 to 128 beats per minute.
 STATIONS = {
+    "techHouse": [
+        (VIEWS, ["A Clown With The Trumpet"]),
+        (HOY_MONK, ["Hoy & Monk (Crek & Sirous Remix)", "Hoy & Monk (Keinzweiter Remix)"]),
+        (TRAMRAIL, ["Houtje touwtje", "Come on"]),
+        (VIEWS, ["The Sleep of Reason (laze version)", "White Light", "The Sleep of Reason"]),
+        (ZOMBIES, ["Angry meat", "Robots"]),
+        (NUIT, ["Don't ya wanna boogie in Wonderland", "Feel the pressure", "It's showtime!"]),
+        (RIJP, ["Vunzvuzela", "Get down"]),
+        (NOVI_SAD, ["salutem"]),
+    ],
     "rock": [(KM, ["Metalmania", "Ready Aim Fire", "Exhilarate", "Summon the Rawk", "Professor Umlaut", "Hot Pursuit", "Nonstop", "Blown Away", "Latin Industries"])],
     "electronic": [
         (KM, ["Voltaic", "Ouroboros", "Club Diver", "Cyborg Ninja", "Furious Freak", "Laserpack", "Rhinoceros", "Exit the Premises"]),
@@ -38,10 +56,12 @@ STATIONS = {
         (ROLLER, ["Roller Fever", "Dance Robot ACTIVATE", "I'M ON FIRE", "Can't Stop My Feet !", "Grab A Partner", "Last Energy For The Day"]),
         (LAYERS, ["As Colourful As Ever", "Knock Knock", "Only Knows", "Note Drop"]),
         (EP, ["Night Owl", "My Always Mood", "Day Bird"]),
-        (LOFI, ["Lack of Color - Dancing in the street", "Lack of Color - Aeroplane"]),
+        (LOFI, ["Dancing in the street", "Aeroplane"]),
     ],
 }
 ARTISTS = {"rolemusic": "Rolemusic", "loyalty freak music": "Loyalty Freak Music"}
+# Albums that do not name their artist, or gather several. Only this artist's tracks are used.
+ALBUM_ARTISTS = {HOY_MONK: "Sven Laux", NOVI_SAD: "klaus pp & sloxxx"}
 
 
 def get(url, **headers):
@@ -55,6 +75,13 @@ def seconds(length):
     return round(total)
 
 
+def clean(title, artist):
+    """Drops numbering, the artist, and catalogue notes from a file's title."""
+    title = re.sub(r"^\d+[-. ]+(?=" + re.escape(artist) + ")", "", title.strip())
+    title = title.removeprefix(f"{artist} - ").replace("Lack of Color - ", "")
+    return re.sub(r" nyb \d+$", "", title).replace(" (original version)", "").strip()
+
+
 def streams(url):
     with get(url, Range="bytes=0-1023") as r:
         return r.status == 206 and r.headers.get("Content-Type", "").startswith("audio/") and len(r.read()) == 1024
@@ -66,12 +93,13 @@ def album(name):
     licence = meta["licenseurl"]
     found = re.search(r"/licenses/(by)/([\d.]+)/|/publicdomain/(zero)/", licence)
     assert found, f"{name}: {licence} is not allowed"
-    artist = meta["creator"] if isinstance(meta["creator"], str) else meta["creator"][0]
+    artist = ALBUM_ARTISTS.get(name) or meta["creator"]
+    artist = artist if isinstance(artist, str) else artist[0]
     artist = ARTISTS.get(artist.strip().lower(), artist.strip())
     files = {}
     for f in data["files"]:
         if f["name"].endswith(".mp3") and f.get("title") and f.get("length"):
-            files.setdefault(f["title"].strip().lower(), f)
+            files.setdefault(clean(f["title"], artist).lower(), f)
     return {"artist": artist, "licence": "CC0" if found[3] else f"CC BY {found[2]}", "terms": licence.replace("http:", "https:"), "files": files}
 
 
@@ -83,7 +111,7 @@ with concurrent.futures.ThreadPoolExecutor(6) as pool:
         for a, titles in parts:
             for title in titles:
                 f = albums[a]["files"][title.lower()]
-                rows.append((station, a, f["title"].strip().replace("Lack of Color - ", ""), seconds(f["length"]), f["name"]))
+                rows.append((station, a, clean(f["title"], albums[a]["artist"]), seconds(f["length"]), f["name"]))
     link = lambda r: f"https://archive.org/download/{r[1]}/{urllib.parse.quote(r[4])}"
     bad = [r for r, ok in zip(rows, pool.map(lambda r: streams(link(r)), rows)) if not ok]
 assert not bad, bad

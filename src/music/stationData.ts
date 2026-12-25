@@ -1,6 +1,7 @@
 // Written by tools/radio/build_stations.py. Do not edit by hand.
 
 export const ALBUMS = {
+  'BistDomino-PointsOfViewEpnoisybeat026': { artist: 'Bist & Domino', licence: 'CC BY 3.0', terms: 'https://creativecommons.org/licenses/by/3.0/' },
   'BrokeForFreeLayers': { artist: 'Broke For Free', licence: 'CC BY 3.0', terms: 'https://creativecommons.org/licenses/by/3.0/' },
   'Crawford_Street-17897': { artist: 'Josh Woodward', licence: 'CC BY 4.0', terms: 'https://creativecommons.org/licenses/by/4.0/' },
   'Directionless_EP-8295': { artist: 'Broke For Free', licence: 'CC BY 3.0', terms: 'https://creativecommons.org/licenses/by/3.0/' },
@@ -10,11 +11,35 @@ export const ALBUMS = {
   'LoyaltyFreakMusic-ROLLERDISCODANCEDANCE': { artist: 'Loyalty Freak Music', licence: 'CC0', terms: 'https://creativecommons.org/publicdomain/zero/1.0/' },
   'ROBOTDANCE': { artist: 'Loyalty Freak Music', licence: 'CC0', terms: 'https://creativecommons.org/publicdomain/zero/1.0/' },
   'loyalty-freak-music-lofi-ambient-songs': { artist: 'Loyalty Freak Music', licence: 'CC0', terms: 'https://creativecommons.org/publicdomain/zero/1.0/' },
+  'miniatura031SvenLaux-HoyMonkEp': { artist: 'Sven Laux', licence: 'CC BY 3.0', terms: 'https://creativecommons.org/licenses/by/3.0/' },
+  'onmp149': { artist: 'Tramrail', licence: 'CC BY 3.0', terms: 'https://creativecommons.org/licenses/by/3.0/' },
+  'onmp196': { artist: 'Mr.DeVo!', licence: 'CC BY 3.0', terms: 'https://creativecommons.org/licenses/by/3.0/' },
+  'onmp226': { artist: 'Shopping Zombies', licence: 'CC BY 3.0', terms: 'https://creativecommons.org/licenses/by/3.0/' },
+  'onmp230': { artist: 'Mr.DeVo!', licence: 'CC BY 4.0', terms: 'https://creativecommons.org/licenses/by/4.0/' },
   'rolemusic_singles': { artist: 'Rolemusic', licence: 'CC BY 4.0', terms: 'https://creativecommons.org/licenses/by/4.0/' },
+  'unfound88': { artist: 'klaus pp & sloxxx', licence: 'CC BY 4.0', terms: 'https://creativecommons.org/licenses/by/4.0/' },
 } as const;
 
 /** Album, title, seconds, and file of every track, by station. */
 export const STATION_TRACKS = {
+  techHouse: [
+    ['BistDomino-PointsOfViewEpnoisybeat026', 'A Clown With The Trumpet', 459, '1.BistDomino-AClownWithTheTrumpetoriginalVersion.mp3'],
+    ['miniatura031SvenLaux-HoyMonkEp', 'Hoy & Monk (Crek & Sirous Remix)', 250, '07-svenLaux-HoyMonkcrekSirousRemix.mp3'],
+    ['miniatura031SvenLaux-HoyMonkEp', 'Hoy & Monk (Keinzweiter Remix)', 355, '05-svenLaux-HoyMonkkeinzweiterRemix.mp3'],
+    ['onmp149', 'Houtje touwtje', 299, '05_Tramrail_Houtjetouwtje.mp3'],
+    ['onmp149', 'Come on', 422, '02_Tramrail_Comeon.mp3'],
+    ['BistDomino-PointsOfViewEpnoisybeat026', 'The Sleep of Reason (laze version)', 349, '3.BistDomino-TheSleepOfReasonlazeVersionNyb026.mp3'],
+    ['BistDomino-PointsOfViewEpnoisybeat026', 'White Light', 356, '4.BistDomino-WhiteLightoriginalVersionNyb026.mp3'],
+    ['BistDomino-PointsOfViewEpnoisybeat026', 'The Sleep of Reason', 346, '2.BistDomino-TheSleepOfReasonoriginalVersionNyb026.mp3'],
+    ['onmp226', 'Angry meat', 356, '04_Shopping_Zombies_Angry_meat.mp3'],
+    ['onmp226', 'Robots', 301, '01_Shopping_Zombies_Robots.mp3'],
+    ['onmp230', 'Don\'t ya wanna boogie in Wonderland', 428, '01_Mr_DeVo_Dont_ya_wanna_boogie_in_Wonderland.mp3'],
+    ['onmp230', 'Feel the pressure', 514, '07_Mr_DeVo_Feel_the_pressure.mp3'],
+    ['onmp230', 'It\'s showtime!', 435, '02_Mr_DeVo_Its_showtime.mp3'],
+    ['onmp196', 'Vunzvuzela', 381, '04_Mr_DeVo_Vunzvuzela.mp3'],
+    ['onmp196', 'Get down', 411, '01_Mr_DeVo_Get_down.mp3'],
+    ['unfound88', 'salutem', 428, 'unfound88_10_-_klaus_pp_and_sloxxx_-_salutem.mp3'],
+  ],
   rock: [
     ['KevinMacLeod_2019-04_Discography', 'Metalmania', 190, 'Kevin MacLeod/Royalty Free/Kevin MacLeod - 00 - Metalmania.mp3'],
     ['KevinMacLeod_2019-04_Discography', 'Ready Aim Fire', 217, 'Kevin MacLeod/Final Battle/Kevin MacLeod - 03 - Ready Aim Fire.mp3'],

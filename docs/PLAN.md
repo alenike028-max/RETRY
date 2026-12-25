@@ -47,7 +47,7 @@ Done:
 - Title screen with a random stage and weather at each visit, 3D garage (three cars, upgrades, paint, rims), stage selection, pause menu, settings behind a cog (rebindable keys, graphics, credits).
 - Rain, snow, mud, and water on the lens, with wipers in the cockpit view. The dashboard shows gear and speed.
 - Sound computed from physical models on the audio thread: engine, turbo, gearbox, tyres on each surface, weather, impacts.
-- Radio with four stations of freely licensed music, streamed from the Internet Archive.
+- Radio with five stations, tech house by default, of freely licensed music, streamed from the Internet Archive.
 - Music player for the user's own files: playlists, shuffle, covers, card while driving, quieter when the co-driver speaks. Copies stay in the browser (IndexedDB).
 
 The game is live at https://retry-peach.vercel.app and updates on every push to `main`. The user chose to publish the supplied cars and driver. See `ASSETS.md`.

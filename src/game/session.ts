@@ -1,7 +1,7 @@
 import type RAPIER_NS from '@dimforge/rapier3d-compat';
 import { Vector3 } from 'three';
 import { Group } from 'three/webgpu';
-import { Damage, type DamageEvent, type DamageState, type Impact, ImpactTracker, PART_IDS, type PartId } from '../physics/damage';
+import { Damage, type DamageEvent, type DamageState, type Impact, ImpactTracker, type PartId } from '../physics/damage';
 import { CAR } from '../physics/config';
 import type { SurfaceId } from '../physics/surfaces';
 import { type DriveInput, Vehicle } from '../physics/vehicle';
@@ -325,15 +325,7 @@ export class Session {
 
   /** Bends and removes what earlier stages broke, without a sound. */
   private showOldDamage(): void {
-    const { panels, parts } = this.damage;
-    const hits: readonly (readonly [level: number, x: number, z: number])[] = [
-      [panels.front, 0.35, 1.9], [panels.rear, -0.3, -1.9], [panels.left, 0.86, 0.3], [panels.right, -0.86, 0.3],
-    ];
-    for (const [level, x, z] of hits) {
-      if (level > 0.08) this.car.dent(new Vector3(x, 0.1, z), new Vector3(-x, 0, Math.abs(z) > 1 ? -z : 0).setLength(3 + level * 9));
-    }
-    for (const id of PART_IDS) if (parts[id].state === 'off') this.car.release(id);
-    if (Math.max(panels.front, panels.left, panels.right) > 0.65) this.car.crackGlass();
+    this.car.wear(this.damage);
     this.react([]);
   }
 

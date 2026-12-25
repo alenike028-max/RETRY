@@ -191,11 +191,22 @@ export function lateness(damage: DamageState, chosen: readonly JobId[]): { minut
   return { minutes, penalty: Math.max(0, minutes - SERVICE_MINUTES) * LATE };
 }
 
+/** Work that fits the time allowed. The parts that move the car come before its looks. */
+export function bestJobs(damage: DamageState): JobId[] {
+  let left = SERVICE_MINUTES;
+  return jobsFor(damage).filter((j) => j.minutes <= left && (left -= j.minutes) >= 0).map((j) => j.id);
+}
+
 export function repair(state: CupState, chosen: readonly JobId[]): CupState {
   const { damage } = state;
+  return { ...state, damage: mended(damage, chosen), penalty: state.penalty + lateness(damage, chosen).penalty, serviced: true };
+}
+
+/** The car after some of the work. */
+export function mended(damage: DamageState, chosen: readonly JobId[]): DamageState {
   const has = (id: JobId): boolean => chosen.includes(id);
-  const mended = new Set<string>([...(has('front') ? FRONT : []), ...(has('rear') ? REAR : []), ...(has('sides') ? SIDES : [])]);
-  const after: DamageState = {
+  const parts = new Set<string>([...(has('front') ? FRONT : []), ...(has('rear') ? REAR : []), ...(has('sides') ? SIDES : [])]);
+  return {
     engine: has('engine') ? 0 : Math.min(damage.engine, PATCHED),
     panels: {
       front: has('front') ? 0 : damage.panels.front,
@@ -205,9 +216,8 @@ export function repair(state: CupState, chosen: readonly JobId[]): CupState {
     },
     // A new wheel on a bent arm: it holds, but the car pulls to one side.
     wheels: damage.wheels.map((w) => (has('suspension') ? { level: 0, attached: true, flat: false, toe: 0 } : { level: Math.min(w.level, 0.45), attached: true, flat: false, toe: w.toe })),
-    parts: Object.fromEntries(PART_IDS.map((id) => [id, mended.has(id) ? { level: 0, state: 'fixed' } : damage.parts[id]])) as DamageState['parts'],
+    parts: Object.fromEntries(PART_IDS.map((id) => [id, parts.has(id) ? { level: 0, state: 'fixed' } : damage.parts[id]])) as DamageState['parts'],
   };
-  return { ...state, damage: after, penalty: state.penalty + lateness(damage, chosen).penalty, serviced: true };
 }
 
 /** Reads a saved cup. Anything that does not fit means there is none. */

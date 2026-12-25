@@ -363,6 +363,12 @@ kbd { padding: 0.05rem 0.35rem; border: 1px solid var(--rule); border-radius: 3p
 .service { display: grid; gap: 0.5rem; padding-top: 0.6rem; border-top: 1px solid var(--rule); }
 .jobs { display: grid; grid-template-columns: 1fr 1fr; gap: 0.3rem 1.4rem; }
 .jobs label { display: flex; gap: 0.5rem; align-items: center; cursor: pointer; pointer-events: auto; }
+.garage.career:has(.serving) { background: linear-gradient(90deg, transparent 30%, rgb(13 16 18 / 70%)); }
+.service-clock { display: flex; justify-content: space-between; align-items: baseline; }
+.service-clock strong { font-size: 1.7rem; font-variant-numeric: tabular-nums; }
+.service-bar { height: 0.4rem; border-radius: 3px; background: linear-gradient(var(--signal), var(--signal)) 0 / calc(var(--v) * 100%) 100% no-repeat, rgb(255 255 255 / 12%); }
+.jobs label { padding: 0.3rem 0.5rem; border-radius: 4px; background: linear-gradient(rgb(90 190 120 / 35%), rgb(90 190 120 / 35%)) 0 / calc(var(--v, 0) * 100%) 100% no-repeat, rgb(255 255 255 / 5%); }
+.jobs .done span { color: #8fe0a4; }
 .jobs input { accent-color: var(--signal); pointer-events: auto; }
 .jobs span { margin-left: auto; color: var(--quiet); }
 .leave { justify-self: start; }

@@ -37,7 +37,7 @@ import { CUSTOM } from '../../server/stageCode';
 import { isCustom, stageById } from '../world/customStage';
 import { type AwardId, countRun, earned, type RunFacts } from './awards';
 import { carById, CARS, type CarId, type CarSetup, type UpgradeId } from './cars';
-import { cupById, finishStage, isOver, type JobId, newCup, prizeOf, repair, standings, startStage } from './cup';
+import { cupById, finishStage, isOver, mended, type JobId, newCup, prizeOf, repair, standings, startStage } from './cup';
 import { Director } from './director';
 import { buyLamps, buyUpgrade, fitted, rewardFor } from './economy';
 import { FREE, type GameEvent, planRun, type RunPlan } from './event';
@@ -89,6 +89,7 @@ export class Game {
   private readonly finishGate = new Gantry('FINISH', false);
   private garageCar: CarModel | null = null;
   private garageFor = '';
+  private workDone: readonly JobId[] = [];
   private stale = false;
   private event: GameEvent = FREE;
   private plan: RunPlan | null = null;
@@ -218,6 +219,7 @@ export class Game {
 
   leaveCup(): void {
     updateProfile({ cup: null });
+    void this.showGarageCar();
     if (this.event.kind === 'cup') this.event = FREE;
   }
 
@@ -225,6 +227,14 @@ export class Game {
   service(jobs: readonly JobId[]): void {
     const { cup } = get().profile;
     if (cup && !cup.serviced) updateProfile({ cup: repair(cup, jobs) });
+    this.workDone = [];
+    void this.showGarageCar();
+  }
+
+  /** Shows the car in the service park with these jobs finished. */
+  showWork(done: readonly JobId[]): void {
+    this.workDone = done;
+    void this.showGarageCar();
   }
 
   buy(upgrade: UpgradeId): void {
@@ -1153,20 +1163,29 @@ export class Game {
   }
 
   private async showGarageCar(): Promise<void> {
-    const { profile } = get();
-    if (this.garageFor === profile.car) return;
-    this.garageFor = profile.car;
-    const car = await this.createCar(profile.car, profile.setups[profile.car]);
+    const { profile, tab } = get();
+    const cup = tab === 'career' && profile.cup && !profile.cup.serviced && !isOver(profile.cup) ? profile.cup : null;
+    this.view.studio.aside = cup ? 0.24 : 0.09;
+    const id = cup?.car ?? profile.car;
+    const damage = cup ? mended(cup.damage, this.workDone) : null;
+    const key = `${id} ${damage ? JSON.stringify(damage) : ''}`;
+    if (this.garageFor === key) return;
+    const same = this.garageFor.startsWith(`${id} `);
+    this.garageFor = key;
+    const car = await this.createCar(id, profile.setups[id]);
+    if (damage) {
+      car.wear(damage);
+      damage.wheels.forEach((w, i) => void (!w.attached && car.releaseWheel(i)));
+    }
     // Another car may have been picked while this one was loading.
-    const now = get().profile;
-    if (now.car !== car.spec.id) {
+    if (this.garageFor !== key) {
       car.dispose();
       return;
     }
-    car.apply(now.setups[now.car]);
+    car.apply(get().profile.setups[id]);
     this.garageCar?.dispose();
     this.garageCar = car;
-    this.view.studio.show(car);
+    this.view.studio.show(car, !same);
   }
 
   private braking({ vehicle }: Session): boolean {

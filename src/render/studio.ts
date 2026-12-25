@@ -26,6 +26,9 @@ export class Studio {
   private angle = 0.6;
   /** Slides a newly chosen car in. */
   private entry = 1;
+  /** Share of the screen's width that the car stands left of the middle. */
+  aside = 0.09;
+  private offset = 0.09;
 
   constructor(renderer: WebGPURenderer, noise: DataTexture) {
     const lights = new Scene();
@@ -70,17 +73,19 @@ export class Studio {
     this.table.position.y = 0.46;
   }
 
-  show(car: CarModel): void {
+  /** `slide` brings the car in from the side. */
+  show(car: CarModel, slide = true): void {
     if (this.car) this.table.remove(this.car.root);
     this.car = car;
     car.root.position.set(0, 0, 0);
     car.root.quaternion.identity();
     this.table.add(car.root);
-    this.entry = 0;
+    if (slide) this.entry = 0;
   }
 
   update(dt: number, drag: number): void {
     this.angle += dt * 0.32 + drag;
+    this.offset += (this.aside - this.offset) * Math.min(1, dt * 5);
     this.entry = Math.min(1, this.entry + dt * 1.9);
     const ease = 1 - (1 - this.entry) ** 3;
     this.table.rotation.y = this.angle - (1 - ease) * 1.6;
@@ -88,6 +93,6 @@ export class Studio {
     // The specification panel covers the right side, so the car sits left of centre.
     this.camera.position.set(0, 1.75, 7.6);
     this.camera.lookAt(0, 0.42, 0);
-    this.camera.setViewOffset(window.innerWidth, window.innerHeight, window.innerWidth * 0.09, 0, window.innerWidth, window.innerHeight);
+    this.camera.setViewOffset(window.innerWidth, window.innerHeight, window.innerWidth * this.offset, 0, window.innerWidth, window.innerHeight);
   }
 }

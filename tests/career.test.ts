@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CUPS, type CupState, finishStage, jobsFor, mishapOf, newCup, parseCup, prizeOf, repair, SERVICE_MINUTES, standings, startStage } from '../src/game/cup';
+import { bestJobs, CUPS, type CupState, finishStage, jobsFor, mended, mishapOf, newCup, parseCup, prizeOf, repair, SERVICE_MINUTES, standings, startStage } from '../src/game/cup';
 import { buyUpgrade, fitted, priceOf, rewardFor } from '../src/game/economy';
 import { parTime } from '../src/game/pace';
 import { MAX_LEVEL, STOCK_SETUP, UPGRADES } from '../src/game/cars';
@@ -168,6 +168,21 @@ describe('service park', () => {
   it('never sends out a car with a dead engine', () => {
     const state = wrecked();
     expect(repair({ ...state, damage: { ...state.damage, engine: 1 } }, []).damage.engine).toBeLessThan(0.7);
+  });
+
+  it('can suggest work that fits the time allowed, what matters most first', () => {
+    const { damage } = wrecked();
+    const best = bestJobs(damage);
+    const minutes = jobsFor(damage).filter((j) => best.includes(j.id)).reduce((sum, j) => sum + j.minutes, 0);
+    expect(best[0]).toBe('engine');
+    expect(minutes).toBeLessThanOrEqual(SERVICE_MINUTES);
+    expect(bestJobs(clean)).toEqual([]);
+  });
+
+  it('shows the car after each job', () => {
+    const state = wrecked();
+    expect(mended(state.damage, ['front']).parts.bumper_front.state).toBe('fixed');
+    expect(mended(state.damage, ['front'])).toEqual(repair(state, ['front']).damage);
   });
 
   it('costs time only beyond the time allowed', () => {

@@ -20,7 +20,7 @@ import {
 } from 'three/webgpu';
 import type { CarSetup, CarSpec, RimStyle } from '../game/cars';
 import { CAR } from '../physics/config';
-import type { Damage, PartId } from '../physics/damage';
+import { type Damage, type DamageState, PART_IDS, type PartId } from '../physics/damage';
 import type { WheelState } from '../physics/vehicle';
 import type { Model } from './assets';
 import { buildCar, createRim } from './builtCar';
@@ -241,6 +241,18 @@ export class CarModel {
       }
       if (touched) for (const a of [position, normal, scuff]) a.needsUpdate = true;
     }
+  }
+
+  /** Shows damage from an earlier stage. */
+  wear({ panels, parts }: Pick<DamageState, 'panels' | 'parts'>): void {
+    const hits: readonly (readonly [level: number, x: number, z: number])[] = [
+      [panels.front, 0.35, 1.9], [panels.rear, -0.3, -1.9], [panels.left, 0.86, 0.3], [panels.right, -0.86, 0.3],
+    ];
+    for (const [level, x, z] of hits) {
+      if (level > 0.08) this.dent(new Vector3(x, 0.1, z), new Vector3(-x, 0, Math.abs(z) > 1 ? -z : 0).setLength(3 + level * 9));
+    }
+    for (const id of PART_IDS) if (parts[id].state === 'off') this.release(id);
+    if (Math.max(panels.front, panels.left, panels.right) > 0.65) this.crackGlass();
   }
 
   crackGlass(): void {

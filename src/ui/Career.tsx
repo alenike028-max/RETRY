@@ -1,8 +1,8 @@
-import { useEffect, useState } from 'react';
+import { type CSSProperties, useEffect, useState } from 'react';
 import { dayOf, untilNext } from '../../server/daily';
 import { AWARDS } from '../game/awards';
 import { carById } from '../game/cars';
-import { type Cup, cupById, type CupState, CUPS, isOver, type JobId, jobsFor, lateness, outlookOf, prizeOf, SERVICE_MINUTES, standings } from '../game/cup';
+import { bestJobs, type Cup, cupById, type CupState, CUPS, isOver, type JobId, jobsFor, lateness, outlookOf, prizeOf, SERVICE_MINUTES, standings } from '../game/cup';
 import { challengeOf } from '../game/event';
 import { useGameStore } from '../state/store';
 import { stageById } from '../world/customStage';
@@ -17,10 +17,13 @@ const nameOf = (stage: string): string => stageById(stage).name;
 
 export function Career() {
   const cup = useGameStore((s) => s.profile.cup);
+  // While the car is in the service park it takes the place of the first card.
+  const serving = cup && !isOver(cup) && !cup.serviced;
   return (
-    <div className="career-page">
-      <DailyCard />
-      {cup ? <CupProgress state={cup} /> : <CupList />}
+    <div className={serving ? 'career-page serving' : 'career-page'}>
+      {serving ? <div aria-hidden /> : <DailyCard />}
+      {cup ? <CupProgress key={cup.next} state={cup} /> : <CupList />}
+      {serving && <DailyCard />}
       <School />
       <Awards />
     </div>
@@ -203,34 +206,79 @@ function CupStages({ cup, state }: { cup: Cup; state: CupState }) {
   );
 }
 
-/** Choosing what to mend in the time allowed. */
+/** Real seconds that the mechanics take for each minute of work. */
+const PACE = 0.22;
+
+/** Choosing what to mend in the time allowed, then watching it done. */
 function Service({ state }: { state: CupState }) {
   const text = useText();
   const game = useGame();
   const jobs = jobsFor(state.damage);
   const [chosen, setChosen] = useState<readonly JobId[]>([]);
+  const [minute, setMinute] = useState<number | null>(null);
   const { minutes, penalty } = lateness(state.damage, chosen);
+  const order = jobs.filter((j) => chosen.includes(j.id));
+  const working = minute !== null;
+  const spent = minute ?? minutes;
+  /** Share of a job that is finished. */
+  const progress = (id: JobId): number => {
+    const before = order.slice(0, order.findIndex((j) => j.id === id)).reduce((sum, j) => sum + j.minutes, 0);
+    const job = order.find((j) => j.id === id);
+    return job && working ? Math.min(1, Math.max(0, (minute - before) / job.minutes)) : 0;
+  };
+  const done = order.filter((j) => progress(j.id) >= 1).map((j) => j.id).join();
+
+  useEffect(() => {
+    game?.showWork(done ? (done.split(',') as JobId[]) : []);
+  }, [game, done]);
+  useEffect(() => {
+    if (!working) return;
+    const timer = window.setInterval(() => setMinute((m) => Math.min(minutes, (m ?? 0) + 0.05 / PACE)), 50);
+    return () => window.clearInterval(timer);
+  }, [working, minutes]);
+
+  const left = SERVICE_MINUTES - spent;
+  const clock = `${Math.floor(Math.abs(left))}:${String(Math.floor((Math.abs(left) % 1) * 60)).padStart(2, '0')}`;
   return (
     <div className="service">
       <h2>{text.service}</h2>
-      {jobs.length === 0 && <p>{text.noDamage}</p>}
-      <div className="jobs">
-        {jobs.map(({ id, minutes: m }) => (
-          <label key={id}>
-            <input type="checkbox" checked={chosen.includes(id)} onChange={(e) => setChosen(e.target.checked ? [...chosen, id] : chosen.filter((c) => c !== id))} />
-            {text.job[id]}
-            <span>{m} min</span>
-          </label>
-        ))}
-      </div>
-      {jobs.length > 0 && (
-        <p className={penalty > 0 ? 'slower' : 'quiet'}>
-          {minutes} / {SERVICE_MINUTES} min{penalty > 0 ? `: +${penalty} s` : ''}. {text.serviceNote}
-        </p>
+      {jobs.length === 0 ? (
+        <p>{text.noDamage}</p>
+      ) : (
+        <>
+          <p className={left < 0 ? 'service-clock slower' : 'service-clock'}>
+            <span>{left < 0 ? text.late : text.timeLeft}</span> <strong>{clock}</strong>
+          </p>
+          <div className="service-bar" style={{ '--v': Math.min(1, spent / SERVICE_MINUTES) } as CSSProperties} aria-hidden />
+          <div className="jobs">
+            {jobs.map(({ id, minutes: m }) => (
+              <label key={id} style={{ '--v': progress(id) } as CSSProperties} className={progress(id) >= 1 ? 'done' : ''}>
+                <input type="checkbox" disabled={working} checked={chosen.includes(id)} onChange={(e) => setChosen(e.target.checked ? [...chosen, id] : chosen.filter((c) => c !== id))} />
+                {text.job[id]}
+                <span>{progress(id) >= 1 ? '✓' : `${m} min`}</span>
+              </label>
+            ))}
+          </div>
+          <p className={penalty > 0 ? 'slower' : 'quiet'}>
+            {penalty > 0 ? `+${penalty} s. ` : ''}
+            {text.serviceNote}
+          </p>
+          {!working && (
+            <button type="button" className="leave" onClick={() => setChosen(bestJobs(state.damage))}>
+              {text.suggested}
+            </button>
+          )}
+        </>
       )}
-      <button type="button" className="primary" onClick={() => game?.service(chosen)}>
-        {text.serviceDone}
-      </button>
+      {working || chosen.length === 0 ? (
+        <button type="button" className="primary" onClick={() => game?.service(chosen)}>
+          {working || jobs.length === 0 ? text.serviceDone : text.noWork}
+        </button>
+      ) : (
+        <button type="button" className="primary" onClick={() => setMinute(0)}>
+          {text.startWork}
+        </button>
+      )}
     </div>
   );
 }

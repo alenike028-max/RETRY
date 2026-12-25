@@ -1,8 +1,9 @@
 import { useEffect } from 'react';
+import { AWARDS } from '../game/awards';
 import { FREE } from '../game/event';
 import type { Game } from '../game/game';
 import { useGameStore } from '../state/store';
-import { OPEN_WORLD, STAGES } from '../world/stages';
+import { stageById } from '../world/customStage';
 import { GameContext, useGame, useText } from './context';
 import { formatGap, formatTime } from './format';
 import { Garage } from './Garage';
@@ -89,7 +90,7 @@ function Title() {
   const game = useGame();
   const intro = useGameStore((s) => s.phase === 'intro');
   const profile = useGameStore((s) => s.profile);
-  const stage = STAGES.find((s) => s.id === profile.stage) ?? OPEN_WORLD;
+  const stage = stageById(profile.stage);
   return (
     <main className={intro ? 'title intro' : 'title'} onClick={intro ? () => game?.act('confirm') : undefined}>
       <h1 className="wordmark" aria-label="RETRY">
@@ -201,8 +202,14 @@ function Results() {
         {payout && payout.credits > 0 && (
           <p>
             +{payout.credits} {text.creditsUnit}
+            {payout.style > 0 && `, ${text.style.toLowerCase()} ${payout.style}`}
           </p>
         )}
+        {payout?.awards.map((id) => (
+          <p key={id} className="won">
+            {text.awardWon}: <strong>{text.award[id][0]}</strong>, +{AWARDS.find((a) => a.id === id)?.credits} {text.creditsUnit}
+          </p>
+        ))}
         {payout?.place && (
           <p className="record">
             {text.finalPlace}: {payout.place}°, +{payout.prize} {text.creditsUnit}

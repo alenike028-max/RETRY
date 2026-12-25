@@ -1,16 +1,17 @@
 import { useEffect, useState } from 'react';
 import { dayOf, untilNext } from '../../server/daily';
+import { AWARDS } from '../game/awards';
 import { carById } from '../game/cars';
 import { type Cup, cupById, type CupState, CUPS, isOver, type JobId, jobsFor, lateness, prizeOf, SERVICE_MINUTES, standings } from '../game/cup';
 import { challengeOf } from '../game/event';
 import { useGameStore } from '../state/store';
-import { STAGES } from '../world/stages';
+import { stageById } from '../world/customStage';
 import { useGame, useText } from './context';
 import { formatGap, formatTime } from './format';
 import { StageRanking } from './Leaderboard';
 import { StageMap } from './StageMap';
 
-const nameOf = (stage: string): string => STAGES.find((s) => s.id === stage)?.name ?? stage;
+const nameOf = (stage: string): string => stageById(stage).name;
 
 export function Career() {
   const cup = useGameStore((s) => s.profile.cup);
@@ -18,7 +19,33 @@ export function Career() {
     <div className="career-page">
       <DailyCard />
       {cup ? <CupProgress state={cup} /> : <CupList />}
+      <Awards />
     </div>
+  );
+}
+
+function Awards() {
+  const text = useText();
+  const won = useGameStore((s) => s.profile.awards);
+  const metres = useGameStore((s) => s.profile.stats.metres);
+  return (
+    <section className="card awards">
+      <h1>
+        {text.awards} <small>{won.length} / {AWARDS.length}</small>
+      </h1>
+      <p className="quiet">
+        {text.driven}: {Math.floor(metres / 1000)} km
+      </p>
+      <ul>
+        {AWARDS.map(({ id, credits }) => (
+          <li key={id} className={won.includes(id) ? 'done' : ''}>
+            <strong>{text.award[id][0]}</strong>
+            <span>{text.award[id][1]}</span>
+            <em>{won.includes(id) ? '✓' : `+${credits}`}</em>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 

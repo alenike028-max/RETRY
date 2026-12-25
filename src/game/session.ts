@@ -20,6 +20,7 @@ import { Debris } from './debris';
 import { GhostRecorder } from './ghost';
 import { PaceCaller } from './paceCaller';
 import { PoseBuffer } from './poseBuffer';
+import { StyleJudge } from './style';
 import { Tape } from './tape';
 import { type Herd, Wildlife } from './wildlife';
 
@@ -66,6 +67,9 @@ export class Session {
   /** What this run looked like, for the replay and the ghost. */
   readonly tape = new Tape();
   readonly ghost = new GhostRecorder();
+  readonly style = new StyleJudge();
+  /** m/s. */
+  topSpeed = 0;
   /** Seconds spent driving, without penalties. */
   driven = 0;
   private readonly replay: Tape | undefined;
@@ -136,6 +140,7 @@ export class Session {
       this.wildlife.step(PHYSICS_DT, this.index);
     }
     this.simulate(PHYSICS_DT, input, live);
+    if (live) this.judgeStyle();
     if (!live || this.stage.spec.endless) return;
     const { body } = this.vehicle;
     this.tape.record(this.driven, this.time, this.vehicle, input);
@@ -210,6 +215,7 @@ export class Session {
 
   /** Puts the car back on the road, keeping its damage. */
   recover(at = this.index): void {
+    this.style.spoil();
     const pose = this.stage.recoverPose(at);
     this.place(pose);
     this.index = this.stage.progressAt(pose.x, pose.z);
@@ -237,9 +243,25 @@ export class Session {
     this.view.recordMarks(vehicle, this.target);
   }
 
+  private judgeStyle(): void {
+    const { vehicle, stage } = this;
+    const { x, y, z, w } = vehicle.body.rotation();
+    const v = vehicle.body.linvel();
+    const sideways = v.x * (1 - 2 * (y * y + z * z)) + v.y * 2 * (x * y + z * w) + v.z * 2 * (x * z - y * w);
+    this.topSpeed = Math.max(this.topSpeed, vehicle.speed);
+    const airborne = vehicle.wheels.every((wheel) => !wheel.grounded);
+    // `index` is at most a frame old, which is close enough to tell road from field.
+    const at = vehicle.body.translation();
+    const onRoad = Math.hypot(at.x - stage.route.x(this.index), at.z - stage.route.z(this.index)) < stage.route.half(this.index) + 1.5;
+    this.style.step(PHYSICS_DT, { forward: vehicle.speed, sideways, airborne, onRoad });
+  }
+
   private strike(impact: Impact): void {
     const strength = Math.hypot(impact.dv.x, impact.dv.y * 0.35, impact.dv.z);
-    if (strength > 1.2) this.events.crash(strength);
+    if (strength > 1.2) {
+      this.events.crash(strength);
+      this.style.spoil();
+    }
     const events = this.damage.apply(impact);
     this.car.dent(new Vector3().copy(impact.point), new Vector3().copy(impact.dv));
     this.react(events);

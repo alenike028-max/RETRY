@@ -21,6 +21,7 @@ export function Hud() {
       <DamageDiagram />
       <Banner />
       <SplitTime />
+      <TrickPoints />
       <NowPlaying />
     </div>
   );
@@ -44,6 +45,7 @@ function Progress() {
       {Number.isFinite(length) && <progress max={length} value={Math.min(metres, length)} aria-label={text.distance} />}
       <NextGate />
       <GhostName />
+      <StyleTotal />
       <p className="quiet">
         {text.surfaces[surface]}, {text.weather[weather].toLowerCase()}
       </p>
@@ -54,10 +56,37 @@ function Progress() {
 function GhostName() {
   const text = useText();
   const name = useGameStore((s) => s.ghostOf);
+  // Tenths are enough at a glance, and they flicker less.
+  const gap = useGameStore((s) => (s.ghostGap === null ? null : Math.round(s.ghostGap * 10) / 10));
   if (name === null) return null;
   return (
     <p className="ghost-name">
       {text.ghost}: {name || text.ghosts.own.toLowerCase()}
+      {gap !== null && <strong className={gap <= 0 ? 'faster' : 'slower'}>{`${gap <= 0 ? '−' : '+'}${Math.abs(gap).toFixed(1)}`}</strong>}
+    </p>
+  );
+}
+
+function StyleTotal() {
+  const text = useText();
+  const points = useGameStore((s) => s.style);
+  if (points === 0) return null;
+  return (
+    <p>
+      {text.style}: {points}
+    </p>
+  );
+}
+
+/** The drift or jump under way. */
+function TrickPoints() {
+  const text = useText();
+  const kind = useGameStore((s) => s.trick?.kind);
+  const points = useGameStore((s) => s.trick?.points ?? 0);
+  if (!kind) return null;
+  return (
+    <p className="trick">
+      {text.trick[kind]} <strong>+{points}</strong>
     </p>
   );
 }

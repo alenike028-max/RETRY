@@ -1,6 +1,8 @@
 import { create } from 'zustand';
+import type { AwardId } from '../game/awards';
 import type { ShotKind } from '../game/director';
 import { FREE, type GameEvent } from '../game/event';
+import type { Trick } from '../game/style';
 import type { FinishedRun } from '../online/leaderboard';
 import type { PartDamage, PartId } from '../physics/damage';
 import type { SurfaceId } from '../physics/surfaces';
@@ -27,6 +29,10 @@ export interface Payout {
   /** Prize for a cup that has just ended, and the place reached. */
   readonly prize: number;
   readonly place: number | null;
+  /** Style points of the run. Their credits are part of `credits`. */
+  readonly style: number;
+  /** Awards won with this run. Their credits are not part of `credits`. */
+  readonly awards: readonly AwardId[];
 }
 
 export interface CarHealth {
@@ -102,6 +108,12 @@ export interface GameState {
   event: GameEvent;
   /** Whose ghost is on the road: a name, an empty text for the player's own, or null for none. */
   ghostOf: string | null;
+  /** Seconds behind the ghost at this point of the road; negative when ahead. */
+  ghostGap: number | null;
+  /** Style points so far. */
+  style: number;
+  /** Drift or jump under way. */
+  trick: { readonly kind: Trick; readonly points: number } | null;
   payout: Payout | null;
   /** The run just driven can be watched. */
   canReplay: boolean;
@@ -148,6 +160,9 @@ export const useGameStore = create<GameState>(() => ({
   finished: null,
   event: FREE,
   ghostOf: null,
+  ghostGap: null,
+  style: 0,
+  trick: null,
   payout: null,
   canReplay: false,
   replay: null,

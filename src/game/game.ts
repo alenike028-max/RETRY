@@ -28,7 +28,9 @@ import { initPhysics, PHYSICS_DT } from '../world/physicsWorld';
 import { Stage } from '../world/stage';
 import { CROSSING } from '../world/fauna';
 import { isFestive } from '../world/festive';
-import { OPEN_WORLD, STAGES } from '../world/stages';
+import { CUSTOM } from '../../server/stageCode';
+import { isCustom, stageById } from '../world/customStage';
+import { type AwardId, countRun, earned, type RunFacts } from './awards';
 import { carById, type CarId, type CarSetup, type UpgradeId } from './cars';
 import { cupById, finishStage, isOver, type JobId, newCup, prizeOf, repair, standings, startStage } from './cup';
 import { Director } from './director';
@@ -36,9 +38,11 @@ import { buyUpgrade, fitted, rewardFor } from './economy';
 import { FREE, type GameEvent, planRun, type RunPlan } from './event';
 import { FixedStepper } from './fixedStepper';
 import { decodeGhost, encodeGhost, GhostTrack } from './ghost';
+import { GhostGap } from './ghostGap';
 import { loadGhost, saveGhost } from './ghostStorage';
 import { drawMap, healthOf } from './readout';
 import { Session } from './session';
+import { styleCredits } from './style';
 import type { Tape } from './tape';
 
 const HUD_INTERVAL = 1 / 30;
@@ -57,7 +61,7 @@ const set = useGameStore.setState;
 function preload(profile: Profile): void {
   const { model } = carById(profile.car);
   if (model) void loadModel(model);
-  const { biome } = STAGES.find((s) => s.id === profile.stage) ?? OPEN_WORLD;
+  const { biome } = stageById(profile.stage);
   for (const species of CROSSING[biome]) void loadModel(`${species}.glb`);
 }
 
@@ -78,6 +82,8 @@ export class Game {
   private event: GameEvent = FREE;
   private plan: RunPlan | null = null;
   private ghost: GhostCar | null = null;
+  /** Comparison with the ghost, and the time to beat. */
+  private rival: { readonly gap: GhostGap; readonly time: number } | null = null;
   /** The run that can be watched again. */
   private lastRun: { readonly tape: Tape; readonly plan: RunPlan; readonly phase: 'finished' | 'retired' } | null = null;
   private director: Director | null = null;
@@ -170,7 +176,12 @@ export class Game {
     this.view.setQuality(get().profile.quality);
     this.runMode = this.plan?.mode ?? get().profile.mode;
     this.callGhost();
-    set({ phase: 'countdown', panel: null, inRun: true, count: null, time: 0, record: false, notice: null, splits: [], split: null, event, payout: null, canReplay: false });
+    const { stage, myStages } = get().profile;
+    if (event.kind === 'free' && isCustom(stage)) {
+      const code = stage.slice(CUSTOM.length);
+      updateProfile({ myStages: [code, ...myStages.filter((c) => c !== code)].slice(0, 8) });
+    }
+    set({ phase: 'countdown', panel: null, inRun: true, count: null, time: 0, record: false, notice: null, splits: [], split: null, event, payout: null, canReplay: false, style: 0, trick: null });
     if (this.session) this.rig.snap(this.session.target);
   }
 
@@ -312,14 +323,16 @@ export class Game {
       if (this.session !== session || this.ghost) return;
       this.ghost = new GhostCar(model, new GhostTrack(frames));
       this.view.add(this.ghost.root);
+      const { stage } = session;
+      this.rival = { gap: new GhostGap(frames, (x, z) => stage.road(x, z), stage.start), time: (sent ? leader?.time : own?.time) ?? 0 };
       set({ ghostOf: sent ? (leader?.name ?? '') : '' });
     })();
   }
 
   private dismissGhost(): void {
     if (this.ghost) this.view.remove(this.ghost.root);
-    this.ghost = null;
-    set({ ghostOf: null });
+    this.ghost = this.rival = null;
+    set({ ghostOf: null, ghostGap: null });
   }
 
   /** Back to wherever the garage was opened from. */
@@ -372,6 +385,12 @@ export class Game {
     updateProfile({ stage, weather });
     this.stale = true;
     if (inRun) void this.play(FREE);
+  }
+
+  /** Changes a stage of the player's own. The run starts only when they press play. */
+  editStage(code: string): void {
+    updateProfile({ stage: CUSTOM + code, weather: stageById(CUSTOM + code).weather });
+    this.stale = true;
   }
 
   changeSettings(change: Partial<Profile>): void {
@@ -640,13 +659,16 @@ export class Game {
           }
         : null;
     if (finished) void saveGhost(key, { car: plan.car, time: session.time, frames: session.ghost.frames });
+    const beatGhost = finished !== null && this.rival !== null && session.time < this.rival.time;
     const firstDaily = finished !== null && event.kind === 'daily' && profile.daily?.date !== event.date;
     if (finished && event.kind === 'daily') {
       const before = firstDaily ? Infinity : (profile.daily?.time ?? Infinity);
       updateProfile({ daily: { date: event.date, time: Math.min(before, session.time) } });
     }
     const metres = open ? session.distance : Math.min(session.distance, spec.length);
-    const credits = rewardFor({ metres, finished: finished !== null, record: record && !open, simcade: this.runMode === 'simcade', daily: firstDaily });
+    const style = session.style.points;
+    const simcade = this.runMode === 'simcade';
+    const credits = rewardFor({ metres, finished: finished !== null, record: record && !open, simcade, daily: firstDaily }) + styleCredits(style);
     updateProfile({ credits: get().profile.credits + credits });
     let won: { prize: number; place: number } | null = null;
     const { cup } = get().profile;
@@ -655,6 +677,13 @@ export class Game {
       updateProfile({ cup: after });
       if (isOver(after)) won = this.closeCup();
     }
+    const { panels, wheels, engine } = session.damage;
+    const awards = this.giveAwards({
+      finished: finished !== null, stage: spec.id, custom: isCustom(spec.id), open, weather, car: plan.car, simcade, daily: event.kind === 'daily', metres,
+      damaged: Math.max(engine, ...Object.values(panels), ...wheels.map((w) => (w.attached && !w.flat ? w.level : 1))) > 0.02,
+      wheels: wheels.filter((w) => w.attached).length, beatGhost, topSpeed: session.topSpeed,
+      longestAir: session.style.longestAir, bestDrift: session.style.bestDrift, style,
+    });
     const canReplay = !open && session.tape.length > 3;
     this.lastRun = canReplay ? { tape: session.tape, plan, phase } : null;
     this.dismissGhost();
@@ -662,8 +691,17 @@ export class Game {
     this.stale = true;
     set({
       phase, record, finished, time: session.time, distance: session.distance, count: null, inRun: false, canReplay,
-      payout: { credits, prize: won?.prize ?? 0, place: won?.place ?? null },
+      payout: { credits, prize: won?.prize ?? 0, place: won?.place ?? null, style, awards },
     });
+  }
+
+  /** Adds the run to the player's statistics and pays for new awards. */
+  private giveAwards(run: RunFacts): AwardId[] {
+    const { profile } = get();
+    const stats = countRun(profile.stats, run);
+    const won = earned({ awards: profile.awards, trophies: profile.trophies, stats }, run);
+    updateProfile({ stats, awards: [...profile.awards, ...won.map((a) => a.id)], credits: profile.credits + won.reduce((sum, a) => sum + a.credits, 0) });
+    return won.map((a) => a.id);
   }
 
   // --- Frame ---
@@ -994,6 +1032,9 @@ export class Game {
       padConnected: this.input.padConnected,
       time: session.time,
       distance: session.distance,
+      ghostGap: this.rival?.gap.at(session.index, session.time) ?? null,
+      style: session.style.points,
+      trick: session.style.current,
       toGate: Math.max(0, session.course.next - session.index),
       weather: session.weather.id,
       notes: session.pace.upcoming(session.index, 3).filter((n) => n.index < session.stage.finish).map((note) => ({ note, distance: note.index - session.index })),

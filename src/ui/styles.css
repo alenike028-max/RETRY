@@ -387,3 +387,21 @@ kbd { padding: 0.05rem 0.35rem; border: 1px solid var(--rule); border-radius: 3p
 @media (max-width: 800px) {
   .career-page { grid-template-columns: 1fr; }
 }
+
+/* Style, awards, and custom stages */
+.ghost-name strong { margin-left: 0.5rem; font-variant-numeric: tabular-nums; }
+.trick { position: absolute; bottom: 24%; left: 50%; padding: 0.35rem 1rem; border-radius: 6px; background: var(--panel); font-size: 1.1rem; translate: -50% 0; }
+.trick strong { color: var(--signal); font-variant-numeric: tabular-nums; }
+.won strong { color: #ffc46b; }
+.awards { grid-column: 1 / -1; }
+.awards small { color: var(--quiet); font-size: 1rem; font-weight: 500; }
+.awards ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr)); gap: 0.4rem; }
+.awards li { display: grid; grid-template-columns: 1fr auto; padding: 0.45rem 0.7rem; border: 1px solid var(--rule); border-radius: 5px; line-height: 1.3; }
+.awards li span { color: var(--quiet); font-size: 0.92rem; }
+.awards li em { grid-row: 1 / 3; grid-column: 2; align-self: center; color: var(--quiet); font-style: normal; }
+.awards li.done { border-color: #ffc46b88; background: rgb(255 196 107 / 9%); }
+.awards li.done em { color: #ffc46b; font-size: 1.2rem; }
+.share { display: flex; flex-wrap: wrap; gap: 0.6rem 1.2rem; align-items: center; margin: 0.9rem 0 0.4rem; }
+.code { display: flex; gap: 0.5rem; align-items: center; }
+.code output { font-weight: 600; letter-spacing: 0.08em; user-select: all; pointer-events: auto; }
+.code input { width: 11rem; padding: 0.35rem 0.6rem; border: 1px solid var(--rule); border-radius: 4px; background: rgb(0 0 0 / 25%); color: inherit; font: inherit; pointer-events: auto; }

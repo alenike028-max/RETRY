@@ -2,7 +2,8 @@ import { type Daily, dailyFor } from '../../server/daily';
 import type { DamageState } from '../physics/damage';
 import type { DrivingMode } from '../physics/assists';
 import type { Profile } from '../state/profile';
-import { OPEN_WORLD, STAGES, type StageSpec, weatherOn } from '../world/stages';
+import { stageById } from '../world/customStage';
+import { OPEN_WORLD, type StageSpec, weatherOn } from '../world/stages';
 import { WEATHER_IDS, type WeatherId } from '../world/weather';
 import { bestKey } from './bestKey';
 import { type CarId, type CarSetup, STOCK_SETUP } from './cars';
@@ -37,7 +38,7 @@ export interface Challenge extends Omit<Daily, 'stage' | 'weather' | 'car'> {
 /** The challenge of a day, in the game's own terms. */
 export function challengeOf(date: string): Challenge {
   const { stage, weather, car, luck } = dailyFor(date);
-  return { spec: STAGES.find((s) => s.id === stage) ?? OPEN_WORLD, weather: weather as WeatherId, car: car as CarId, luck };
+  return { spec: stageById(stage), weather: weather as WeatherId, car: car as CarId, luck };
 }
 
 export function planRun(event: GameEvent, profile: Profile, random: () => number): RunPlan {
@@ -51,14 +52,14 @@ export function planRun(event: GameEvent, profile: Profile, random: () => number
   const { cup } = profile;
   const leg = event.kind === 'cup' && cup ? cupById(cup.id)?.stages[cup.next] : undefined;
   if (cup && leg) {
-    const spec = STAGES.find((s) => s.id === leg.stage) ?? OPEN_WORLD;
+    const spec = stageById(leg.stage);
     return {
       event, spec, weather: leg.weather, car: cup.car, setup: profile.setups[cup.car], mode: null, luck: cup.seed + cup.next * 31, damage: cup.damage,
       key: bestKey(spec.id, leg.weather),
     };
   }
   const open = profile.stage === OPEN_WORLD.id;
-  const spec = open ? { ...OPEN_WORLD, seed: draw() } : (STAGES.find((s) => s.id === profile.stage) ?? OPEN_WORLD);
+  const spec = open ? { ...OPEN_WORLD, seed: draw() } : stageById(profile.stage);
   const chosen = profile.weather === 'random' ? (WEATHER_IDS[Math.floor(random() * WEATHER_IDS.length)] ?? 'sun') : profile.weather;
   const weather = weatherOn(spec, chosen);
   return { event: FREE, spec, weather, car: profile.car, setup: profile.setups[profile.car], mode: null, luck: draw(), damage: undefined, key: bestKey(profile.stage, weather) };

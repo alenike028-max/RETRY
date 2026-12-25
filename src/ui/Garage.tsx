@@ -5,12 +5,15 @@ import { priceOf } from '../game/economy';
 import { FREE } from '../game/event';
 import type { WeatherChoice } from '../state/profile';
 import { useGameStore } from '../state/store';
+import { isCustom, newPlan, stageById } from '../world/customStage';
 import { OPEN_WORLD, STAGES, type StageSpec } from '../world/stages';
 import { WEATHER_IDS } from '../world/weather';
 import { useGame, useText } from './context';
 import { formatTime } from './format';
 import { StageRanking } from './Leaderboard';
+import { codeOf } from '../../server/stageCode';
 import { Career } from './Career';
+import { StageBuilder } from './StageBuilder';
 import { Choice } from './Settings';
 import { StageMap, useStageShape } from './StageMap';
 
@@ -169,8 +172,9 @@ function Stages() {
   const game = useGame();
   const profile = useGameStore((s) => s.profile);
   const inRun = useGameStore((s) => s.inRun);
-  const stage = ALL_STAGES.find((s) => s.id === profile.stage) ?? OPEN_WORLD;
+  const stage = stageById(profile.stage);
   const open = stage.endless === true;
+  const custom = isCustom(stage.id);
   const weathers: readonly WeatherChoice[] = [...WEATHER_IDS, 'random'];
   return (
     <div className="stages-page">
@@ -188,11 +192,23 @@ function Stages() {
             </button>
           </li>
         ))}
+        <li>
+          <button
+            type="button"
+            aria-pressed={custom}
+            onClick={() => custom || game?.editStage(profile.myStages[0] ?? codeOf(newPlan(Math.random)))}
+          >
+            <strong>{text.myStage}</strong>
+            <span>{text.myStageNote}</span>
+            <em>+</em>
+          </button>
+        </li>
       </ul>
       <section className="stage-detail">
         <h1>{stage.name}</h1>
-        <p className="quiet">{stage.location}</p>
+        {!custom && <p className="quiet">{stage.location}</p>}
         <StageMap spec={stage} />
+        {custom && <StageBuilder code={stage.location} />}
         {open ? <p>{text.openWorld}</p> : <StageFacts spec={stage} />}
         <h2>{text.conditions}</h2>
         <div className="options">

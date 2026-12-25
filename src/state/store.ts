@@ -16,12 +16,13 @@ import type { StageSpec } from '../world/stages';
 import type { WeatherId } from '../world/weather';
 import { progressOf } from '../game/access';
 import { type Player, upload } from '../online/account';
+import type { Lobby, Social } from '../online/party';
 import { loadProfile, type Profile, saveProfile, writeSave } from './profile';
 import { Sync } from './sync';
 
 export type Phase = 'loading' | 'intro' | 'menu' | 'garage' | 'countdown' | 'running' | 'paused' | 'finished' | 'retired' | 'podium' | 'replay' | 'error';
 export type Panel = 'controls' | 'graphics' | 'music' | 'account' | 'credits' | null;
-export type GarageTab = 'cars' | 'stages' | 'career';
+export type GarageTab = 'cars' | 'stages' | 'career' | 'friends';
 export type ReplayCamera = 'auto' | ShotKind | 'free';
 
 export interface ReplayState {
@@ -89,6 +90,12 @@ export interface GameState {
   player: Player | null;
   /** The first screen, where the player chooses how to enter. */
   gate: boolean;
+  /** Friends, requests, and invitations. Null until they have arrived. */
+  social: Social | null;
+  lobby: Lobby | null;
+  /** In a live race: waiting for others to load, and the place on the road. */
+  waiting: boolean;
+  place: { readonly at: number; readonly of: number } | null;
   /** Level reached with the last run, or null. */
   levelUp: number | null;
   weather: WeatherId;
@@ -172,6 +179,10 @@ export const useGameStore = create<GameState>(() => ({
   profile: loadProfile(),
   player: null,
   gate: false,
+  social: null,
+  lobby: null,
+  waiting: false,
+  place: null,
   levelUp: null,
   weather: 'sun',
   duel: null,

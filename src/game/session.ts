@@ -27,6 +27,7 @@ import { timesAlong } from './pace';
 import { PaceCaller } from './paceCaller';
 import { PoseBuffer } from './poseBuffer';
 import { type RivalPlan, Rivals } from './rivals';
+import { gridPose, Remotes, type Runner } from './remotes';
 import { StyleJudge } from './style';
 import { Tape } from './tape';
 import { type Herd, Wildlife } from './wildlife';
@@ -46,6 +47,8 @@ export interface SessionOptions {
   /** Multiplier for all damage. */
   readonly fragility?: number;
   readonly rivals?: { readonly plans: readonly RivalPlan[]; readonly views: readonly RivalCarView[] } | undefined;
+  /** Other players. `clock` gives the seconds since the go signal. */
+  readonly online?: { readonly solid: boolean; readonly place: number; readonly others: readonly Runner[]; readonly views: readonly RivalCarView[]; readonly clock: () => number } | undefined;
 }
 
 const HOLD: DriveInput = { steer: 0, throttle: 0, brake: 0, handbrake: 1 };
@@ -90,7 +93,7 @@ export class Session {
   private change: Change | null;
   private readonly compound: Compound;
   /** The other cars of a championship. In a replay they follow the tape instead. */
-  readonly rivals: Rivals | null = null;
+  readonly rivals: Rivals | Remotes | null = null;
   readonly rivalViews: readonly RivalCarView[];
   private readonly taped: { readonly view: RivalCarView; readonly track: GhostTrack }[] = [];
 
@@ -102,10 +105,10 @@ export class Session {
     private readonly view: SceneRenderer,
     private readonly events: SessionEvents,
     herd: Herd,
-    { damage, replay, rivals, fragility = 1, change = null, compound = 'mixed' }: SessionOptions = {},
+    { damage, replay, rivals, online, fragility = 1, change = null, compound = 'mixed' }: SessionOptions = {},
   ) {
     this.replay = replay;
-    this.rivalViews = rivals?.views ?? [];
+    this.rivalViews = rivals?.views ?? online?.views ?? [];
     this.change = change;
     this.compound = compound;
     this.weather = new WeatherBlend(weather);
@@ -127,19 +130,19 @@ export class Session {
     view.setCar(car);
     view.applyWeather(this.weather.now, stage.snowy ? 1 : 0, true);
     this.applyConditions(this.weather.now);
-    this.place(stage.startPose());
+    this.place(online?.solid ? gridPose(stage, online.place) : stage.startPose());
     // Let the suspension settle before anyone looks.
     for (let i = 0; i < 240; i++) this.simulate(PHYSICS_DT, HOLD, false);
     if (damage) this.showOldDamage();
-    if (!rivals) return;
     if (replay) {
       replay.others.forEach((recorder, i) => {
-        const model = rivals.views[i];
+        const model = this.rivalViews[i];
         if (!model) return;
         view.add(model);
         this.taped.push({ view: model, track: new GhostTrack(recorder.frames) });
       });
-    } else this.rivals = new Rivals(stage, this.world, view, rivals.plans, timesAlong(stage.spec, weather, change), (i) => rivals.views[i] ?? new Group(), COUNTDOWN);
+    } else if (online) this.rivals = new Remotes(stage, this.world, view, online.others, (i) => online.views[i] ?? new Group(), online.solid, online.clock, () => this.vehicle.body.translation());
+    else if (rivals) this.rivals = new Rivals(stage, this.world, view, rivals.plans, timesAlong(stage.spec, weather, change), (i) => rivals.views[i] ?? new Group(), COUNTDOWN);
   }
 
   get distance(): number {
@@ -152,6 +155,7 @@ export class Session {
     this.wildlife.dispose();
     this.rivals?.dispose();
     for (const { view } of this.taped) this.view.remove(view);
+    for (const view of this.rivalViews) view.dispose();
     this.car.dispose();
     this.world.free();
   }
@@ -239,7 +243,10 @@ export class Session {
     this.wildlife.update(live ? dt : 0);
     this.rivals?.update(alpha);
     for (const { view, track } of this.taped) view.visible = track.sample(this.driven + (alpha - 1) * PHYSICS_DT, view.position, view.quaternion);
-    for (const view of this.rivalViews) view.animate(dt);
+    for (const view of this.rivalViews) {
+      view.animate(dt);
+      view.fade(view.position.distanceTo(this.pose.position));
+    }
     this.moveAlong();
     this.streamer.update(this.index, 3);
     if (!live) return;

@@ -11,12 +11,24 @@ import { type CarId, type CarSetup, STOCK_SETUP } from './cars';
 import { cupById, outlookOf, rivalsOf } from './cup';
 import { type Change, forecastFor } from './forecast';
 import { ARENA, heatRival, outcome, ROUNDS } from './knockout';
+import type { RaceSetup } from '../online/party';
+import type { Runner } from './remotes';
 import type { RivalPlan } from './rivals';
 import { type LessonId, LESSONS } from './school';
 import type { Compound } from './tyres';
 
 /** Why the player is driving. */
-export type GameEvent = { readonly kind: 'free' } | { readonly kind: 'daily'; readonly date: string } | { readonly kind: 'cup' } | { readonly kind: 'knockout' } | { readonly kind: 'school'; readonly lesson: LessonId } | { readonly kind: 'duel'; readonly duel: Duel };
+export type GameEvent = { readonly kind: 'free' } | { readonly kind: 'daily'; readonly date: string } | { readonly kind: 'cup' } | { readonly kind: 'knockout' } | { readonly kind: 'school'; readonly lesson: LessonId } | { readonly kind: 'duel'; readonly duel: Duel } | { readonly kind: 'online'; readonly race: OnlineRace };
+
+/** A live race that a lobby has started. */
+export interface OnlineRace {
+  readonly round: number;
+  readonly luck: number;
+  readonly setup: RaceSetup;
+  readonly me: string;
+  /** In the order of the starting grid. */
+  readonly runners: readonly { readonly id: string; readonly name: string; readonly car: string }[];
+}
 
 export const FREE: GameEvent = { kind: 'free' };
 
@@ -36,6 +48,8 @@ export interface RunPlan {
   readonly compound: Compound;
   /** Other cars on the road. */
   readonly rivals?: readonly RivalPlan[];
+  /** Other players on the road. */
+  readonly online?: { readonly solid: boolean; readonly place: number; readonly others: readonly (Runner & { readonly car: string })[] };
   /** Where records, checkpoint times, and ghosts are kept. */
   readonly key: string;
 }
@@ -68,6 +82,17 @@ export function planRun(event: GameEvent, profile: Profile, random: () => number
   if (event.kind === 'duel') {
     const { stage, weather, mode, luck, change, id } = event.duel;
     return { event, spec: stageById(stage), weather, car: profile.car, setup: profile.setups[profile.car], mode, luck, damage: undefined, change, compound: profile.compound, key: `duel:${id}` };
+  }
+  if (event.kind === 'online') {
+    const { stage, weather, mode, driving } = event.race.setup;
+    const spec = stageById(stage);
+    const { me, runners, luck } = event.race;
+    const place = Math.max(0, runners.findIndex((r) => r.id === me));
+    const others = runners.map((r, i) => ({ ...r, place: i })).filter((r) => r.id !== me);
+    return {
+      event, spec, weather: weatherOn(spec, weather), car: profile.car, setup: profile.setups[profile.car], mode: driving, luck, damage: undefined, change: null, compound: profile.compound,
+      online: { solid: mode === 'together', place, others }, key: bestKey(spec.id, weather),
+    };
   }
   const { cup, knockout } = profile;
   const round = knockout && !outcome(knockout) ? ROUNDS[knockout.next] : undefined;

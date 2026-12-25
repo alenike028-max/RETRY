@@ -16,6 +16,7 @@ import { StageRanking } from './Leaderboard';
 import { codeOf } from '../../server/stageCode';
 import { LockNote } from './Account';
 import { Career } from './Career';
+import { Friends } from './Friends';
 import { StageBuilder } from './StageBuilder';
 import { Choice } from './Settings';
 import { Tyres } from './Tyres';
@@ -36,7 +37,7 @@ export function Garage() {
           <kbd>Esc</kbd> {text.back}
         </button>
         <div role="tablist" className="tabs">
-          {(['cars', 'stages', 'career'] as const).map((id) => (
+          {(['cars', 'stages', 'career', 'friends'] as const).map((id) => (
             <button key={id} type="button" role="tab" aria-selected={tab === id} onClick={() => game?.openGarage(id)}>
               {text[id]}
             </button>
@@ -46,10 +47,10 @@ export function Garage() {
           {credits.toLocaleString()} {text.creditsUnit}
         </p>
       </header>
-      {tab === 'cars' ? <Cars /> : tab === 'stages' ? <Stages /> : <Career />}
+      {tab === 'cars' ? <Cars /> : tab === 'stages' ? <Stages /> : tab === 'career' ? <Career /> : <Friends />}
       <footer>
         {tab === 'cars' && <Picker />}
-        {tab !== 'career' && (
+        {(tab === 'cars' || tab === 'stages') && (
           <button type="button" className="primary play" onClick={() => void game?.play(FREE)}>
             {text.play}
           </button>

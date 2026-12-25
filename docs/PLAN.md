@@ -87,6 +87,10 @@ To do:
 - [ ] More handling feedback from the user. On 2026-12-25 they asked for an easier Arcade and a Simcade that slides less; both were retuned.
 - [ ] A physical gamepad and rumble have never been tried
 - [ ] In-game benchmark comparing WebGPU and WebGL2
+- [x] Accounts with online progress, levels, and unlocks
+- [x] Friends, lobbies, and live races for up to six players
+- [ ] Password recovery and email verification (needs an email service)
+- [ ] A relay for players whose networks block direct connections
 - [ ] Licence: ask the user (MIT is the suggestion for code)
 - [ ] Fictional cars to replace the branded ones
 

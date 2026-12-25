@@ -26,6 +26,7 @@ export function Hud() {
       <Instruments />
       <DamageDiagram />
       <Banner />
+      <Waiting />
       <SplitTime />
       <TrickPoints />
       <NowPlaying />
@@ -51,6 +52,7 @@ function Progress() {
       {Number.isFinite(length) && <progress max={length} value={Math.min(metres, length)} aria-label={text.distance} />}
       <NextGate />
       <GhostName />
+      <RacePlace />
       <NearestRival />
       <StyleTotal />
       <p className="quiet">
@@ -87,6 +89,21 @@ function GhostName() {
       {gap !== null && <strong className={gap <= 0 ? 'faster' : 'slower'}>{`${gap <= 0 ? '−' : '+'}${Math.abs(gap).toFixed(1)}`}</strong>}
     </p>
   );
+}
+
+/** Place in a live race. */
+function RacePlace() {
+  const { social } = useText();
+  const at = useGameStore((s) => s.place?.at);
+  const of = useGameStore((s) => s.place?.of);
+  if (!at) return null;
+  return <p className="race-place">{social.place} <strong>{at}</strong>/{of}</p>;
+}
+
+function Waiting() {
+  const { social } = useText();
+  const waiting = useGameStore((s) => s.waiting && s.phase === 'countdown');
+  return waiting ? <p className="race-wait" role="status">{social.waiting}</p> : null;
 }
 
 /** The closest rival on the road. */

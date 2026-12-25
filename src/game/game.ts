@@ -45,7 +45,9 @@ import { carById, CARS, type CarId, type CarSetup, type UpgradeId, type Opening 
 import { cupById, finishStage, isOver, mended, type JobId, newCup, prizeOf, repair, standings, startStage } from './cup';
 import { Director } from './director';
 import { buyLamps, buyUpgrade, fitted, rewardFor } from './economy';
-import { FREE, type GameEvent, planRun, type RunPlan } from './event';
+import { COUNTDOWN } from './countdown';
+import { FREE, type GameEvent, type OnlineRace, planRun, type RunPlan } from './event';
+import { OPEN_WORLD } from '../world/stages';
 import { ARENA_DAMAGE, finishHeat, newKnockout, outcome, startHeat } from './knockout';
 import { FixedStepper } from './fixedStepper';
 import { decodeGhost, encodeGhost, GhostTrack } from './ghost';
@@ -54,6 +56,8 @@ import { GapTrace } from './lost';
 import { loadGhost, saveGhost } from './ghostStorage';
 import { drawMap, healthOf } from './readout';
 import type { Rivals } from './rivals';
+import { packPose, type Remotes, Remotes as RemoteField } from './remotes';
+import { friends, type Lobby, Party, type RaceSetup, type SocialError } from '../online/party';
 import { BAD_NEWS, type Lesson, LESSONS, SCHOOL_DAMAGE, Trainer } from './school';
 import { Session } from './session';
 import { styleCredits } from './style';
@@ -179,7 +183,10 @@ export class Game {
   private readonly turn = new Quaternion();
 
   private constructor(private readonly view: SceneRenderer) {
-    window.addEventListener('blur', () => this.pause());
+    window.addEventListener('blur', () => {
+      // The others do not wait.
+      if (this.event.kind !== 'online') this.pause();
+    });
     document.addEventListener('visibilitychange', () => {
       if (document.hidden) this.pause();
     });
@@ -287,6 +294,8 @@ export class Game {
   /** Back to the first screen. The progress stays in the account. */
   async signOut(deleted = false): Promise<void> {
     const { player } = get();
+    await this.crew.leave();
+    set({ social: null });
     if (deleted) {
       sync.drop();
       if (player) forgetSave(player.id);
@@ -298,11 +307,104 @@ export class Game {
     set({ gate: true });
   }
 
+  // --- Friends and lobbies ---
+
+  readonly crew = new Party((lobby) => this.lobbyChanged(lobby), (from, data) => {
+    const field = this.session?.rivals;
+    if (field instanceof RemoteField) field.receive(from, data);
+  });
+  /** The last race of the lobby that this player has taken part in. */
+  private raced = '';
+  /** Seconds of the shared countdown already shown, and of lost driving time already added. */
+  private counted = 0;
+  private forgiven = 0;
+  private sayIn = 0;
+
+  /** Reads or changes the list of friends. */
+  async friends(change?: Parameters<typeof friends>[0]): Promise<SocialError | null> {
+    if (!get().player) return null;
+    const answer = await friends(change);
+    if (typeof answer === 'string') return answer;
+    set({ social: answer });
+    return null;
+  }
+
+  createLobby(): Promise<SocialError | null> {
+    const { stage, weather, mode, car } = get().profile;
+    const known = stage !== OPEN_WORLD.id && !stage.startsWith(CUSTOM);
+    return this.crew.create(car, { stage: known ? stage : 'mulini', weather: weather === 'random' ? 'sun' : weather, mode: 'together', driving: mode });
+  }
+
+  joinLobby(code: string): Promise<SocialError | null> {
+    return this.crew.join(code.trim().toUpperCase(), get().profile.car);
+  }
+
+  changeRace(change: Partial<RaceSetup>): void {
+    const { lobby } = get();
+    if (lobby) void this.crew.act({ action: 'setup', setup: { ...lobby.setup, ...change } });
+  }
+
+  private lobbyChanged(lobby: Lobby | null): void {
+    set({ lobby });
+    const start = lobby?.start;
+    if (!lobby || !start) return;
+    const { me, setup, members } = lobby;
+    const key = `${lobby.code} ${String(start.round)}`;
+    if (this.raced === key || this.building || !start.runners.includes(me) || members.find((m) => m.id === me)?.result?.round === start.round) return;
+    this.raced = key;
+    const runners = start.runners.map((id) => members.find((m) => m.id === id) ?? { id, name: '?', car: 'yfour' });
+    void this.race({ round: start.round, luck: start.luck, setup, me, runners });
+  }
+
+  private async race(race: OnlineRace): Promise<void> {
+    this.crew.hurry('loading');
+    this.counted = this.forgiven = 0;
+    // Whatever was on the screen makes way for the race.
+    this.stale = true;
+    set({ waiting: true });
+    await this.play({ kind: 'online', race });
+    await this.crew.act({ action: 'loaded', round: race.round });
+  }
+
+  /** Seconds since the go signal of the live race. Negative before it, and far from it while nobody knows when it is. */
+  private readonly raceClock = (): number => {
+    const { lobby } = get();
+    return lobby?.go && this.event.kind === 'online' && lobby.start?.round === this.event.race.round ? (this.crew.now - lobby.go) / 1000 : -60;
+  };
+
+  /** Tells the others where this car is, and keeps its clock level with theirs. */
+  private keepInTouch(session: Session, phase: string, elapsed: number): void {
+    if (!(session.rivals instanceof RemoteField)) return;
+    const clock = this.raceClock();
+    if (phase === 'running') {
+      this.crew.hurry('road');
+      // Pauses and slow computers stop the game, not the race.
+      const lost = clock - session.driven - this.forgiven;
+      if (lost > 0.25) {
+        session.time += lost;
+        this.forgiven += lost;
+      }
+    } else if (phase === 'finished' || phase === 'retired') this.crew.hurry('lobby');
+    this.sayIn -= elapsed;
+    if (this.sayIn > 0 || !['countdown', 'running', 'finished', 'retired'].includes(phase)) return;
+    this.sayIn = 0.05;
+    const { body } = session.vehicle;
+    this.crew.broadcast(packPose({ clock, index: session.index, position: body.translation(), rotation: body.rotation(), velocity: body.linvel(), spin: body.angvel().y }));
+  }
+
+  /** Gives up the live race, if one is under way. */
+  private quitRace(): void {
+    if (this.event.kind === 'online' && ['countdown', 'running', 'paused'].includes(get().phase)) void this.crew.act({ action: 'result', round: this.event.race.round, time: null });
+    this.crew.hurry('lobby');
+    set({ waiting: false });
+  }
+
   // --- Commands from the interface ---
 
   /** Starts a run from the start line, or resumes nothing: always a fresh countdown. */
   async play(event: GameEvent = this.event): Promise<void> {
-    if (this.building || get().gate) return;
+    // A live race starts once, for everybody.
+    if (this.building || get().gate || (event.kind === 'online' && event === this.event)) return;
     this.unlockSound();
     if (event !== this.event) this.stale = true;
     this.event = event;
@@ -311,13 +413,14 @@ export class Game {
     if (this.stale || event.kind === 'cup' || event.kind === 'knockout' || get().phase !== 'menu') await this.build();
     this.view.setQuality(get().profile.quality);
     this.runMode = this.plan?.mode ?? get().profile.mode;
-    this.callGhost();
+    // In a live race the others are company enough.
+    if (event.kind !== 'online') this.callGhost();
     const { stage, myStages } = get().profile;
     if (event.kind === 'free' && isCustom(stage)) {
       const code = stage.slice(CUSTOM.length);
       updateProfile({ myStages: [code, ...myStages.filter((c) => c !== code)].slice(0, 8) });
     }
-    set({ phase: 'countdown', panel: null, inRun: true, count: null, time: 0, record: false, notice: null, splits: [], split: null, event, payout: null, lost: null, canReplay: false, style: 0, trick: null, near: null, pass: null, lesson: this.trainer?.view ?? null, lessonNews: null, levelUp: null });
+    set({ phase: 'countdown', panel: null, inRun: true, count: null, time: 0, record: false, notice: null, splits: [], split: null, event, payout: null, lost: null, canReplay: false, style: 0, trick: null, near: null, pass: null, place: null, lesson: this.trainer?.view ?? null, lessonNews: null, levelUp: null });
     if (this.session) this.rig.snap(this.session.target);
     this.chatter = new Chatter();
     this.heard = { drifts: 0, air: 0, spinning: false };
@@ -490,6 +593,7 @@ export class Game {
     const { lastRun } = this;
     if (!lastRun || this.building) return;
     this.unlockSound();
+    this.event = lastRun.plan.event;
     await this.build(lastRun);
     const { session } = this;
     if (!session) return;
@@ -585,6 +689,7 @@ export class Game {
   }
 
   async leaveRun(): Promise<void> {
+    this.quitRace();
     set({ inRun: false, panel: null });
     this.event = FREE;
     await this.build();
@@ -604,6 +709,7 @@ export class Game {
     const { profile, player } = get();
     if (car === profile.car || lockOnCar(profile, player === null, car) !== null) return;
     updateProfile({ car });
+    if (get().lobby) void this.crew.act({ action: 'car', car });
     this.stale = true;
     void this.showGarageCar();
   }
@@ -689,6 +795,7 @@ export class Game {
       if (panel) return;
       if (phase === 'paused') this.resume();
       else if (phase === 'menu') void this.play(FREE);
+      else if (this.event.kind === 'online') this.openGarage('friends');
       else if (phase === 'finished' || phase === 'retired') void this.play();
       return;
     }
@@ -817,13 +924,14 @@ export class Game {
     const herd = new Map(await Promise.all(species.map(async (s) => [s, await loadModel(`${s}.glb`)] as const)));
     const car = await this.createCar(plan.car, setup);
     const rivals = plan.rivals ? { plans: plan.rivals, views: await this.rivalCars(plan) } : undefined;
+    const online = plan.online ? { ...plan.online, views: await this.playerCars(plan.online), clock: this.raceClock } : undefined;
     this.plan = plan;
     this.dismissGhost();
     this.session?.dispose();
     this.session = new Session(new Stage(spec, weather === 'snow', plan.luck), car, setup, weather, this.view, {
       crash: (strength) => this.crashed(strength),
       damage: (events) => this.damaged(events),
-    }, herd, { damage: plan.damage, replay: again?.tape, rivals, change: plan.change, compound: plan.compound, fragility: plan.event.kind === 'school' ? SCHOOL_DAMAGE : spec.arena ? ARENA_DAMAGE : 1 });
+    }, herd, { damage: plan.damage, replay: again?.tape, rivals, online, change: plan.change, compound: plan.compound, fragility: plan.event.kind === 'school' ? SCHOOL_DAMAGE : spec.arena || plan.online?.solid ? ARENA_DAMAGE : 1 });
     const lesson = again ? undefined : LESSONS.find((l) => plan.event.kind === 'school' && l.id === plan.event.lesson);
     this.trainer = lesson ? new Trainer(lesson, this.session.stage.route.notes) : null;
     this.lessonOver = 0;
@@ -862,6 +970,17 @@ export class Game {
     return Promise.all((plan.rivals ?? []).map(async (_, i) => {
       const model = others[(i + (plan.spec.arena ? plan.luck : 0)) % others.length]?.model;
       return new RivalCarView(model ? await loadModel(model.replace('.glb', '_parked.glb')) : null);
+    }));
+  }
+
+  /** The cars of the other players in a live race. */
+  private playerCars({ solid, others }: NonNullable<RunPlan['online']>): Promise<RivalCarView[]> {
+    return Promise.all(others.map(async ({ name, car }) => {
+      const model = CARS.find((c) => c.id === car)?.model ?? CARS[0]?.model;
+      const view = new RivalCarView(model ? await loadModel(model.replace('.glb', '_parked.glb')) : null);
+      if (!solid) view.turnToGlass();
+      view.setName(name);
+      return view;
     }));
   }
 
@@ -980,7 +1099,7 @@ export class Game {
     const finished =
       phase === 'finished' && !open
         ? {
-            ranked: plan.change === null && event.kind !== 'knockout', stage: spec.id, weather, mode: this.runMode, car: plan.car, time: session.time, splits: get().splits.map((s) => s.time),
+            ranked: plan.change === null && event.kind !== 'knockout' && event.kind !== 'online', stage: spec.id, weather, mode: this.runMode, car: plan.car, time: session.time, splits: get().splits.map((s) => s.time),
             luck: plan.luck, change: plan.change, ghost: encodeGhost(session.ghost.frames), daily: event.kind === 'daily' ? event.date : undefined,
           }
         : null;
@@ -1008,6 +1127,7 @@ export class Game {
       updateProfile({ knockout: finishHeat(knockout, finished ? session.time : null, session.rivals?.arrival ?? undefined) });
       won = this.closeKnockout();
     }
+    if (event.kind === 'online') void this.crew.act({ action: 'result', round: event.race.round, time: finished ? session.time : null });
     const { panels, wheels, engine } = session.damage;
     const awards = this.giveAwards({
       finished: finished !== null, stage: spec.id, custom: isCustom(spec.id), open, weather, car: plan.car, simcade, daily: event.kind === 'daily', metres,
@@ -1071,6 +1191,7 @@ export class Game {
       session.update(dt, alpha, live || replay !== null);
       ahead = (alpha - 1) * PHYSICS_DT;
       if (live) this.whileDriving(session, elapsed);
+      this.keepInTouch(session, phase, elapsed);
       if (replay) this.whileWatching(session, dt);
       this.ghost?.update(live ? session.time : 0, session.target.position);
       if (phase === 'menu' || phase === 'intro') this.menuCamera(session);
@@ -1202,7 +1323,7 @@ export class Game {
   }
 
   /** News of the other cars, and the dust behind them. */
-  private followRivals(session: Session, rivals: Rivals, elapsed: number): void {
+  private followRivals(session: Session, rivals: Rivals | Remotes, elapsed: number): void {
     const { language } = get().profile;
     for (const pass of rivals.passes()) {
       this.newsFor = 3;
@@ -1226,7 +1347,7 @@ export class Game {
     this.raiseDust(session, rivals.cars, elapsed);
   }
 
-  private raiseDust({ stage, target, weather }: Session, cars: Rivals['cars'], elapsed: number): void {
+  private raiseDust({ stage, target, weather }: Session, cars: readonly Pick<Rivals['cars'][number], 'pose' | 'speed' | 'index'>[], elapsed: number): void {
     for (const { pose, speed, index } of cars) {
       if (speed < 4 || pose.position.distanceToSquared(target.position) > 130 ** 2) continue;
       const surface = stage.surfaceAt(stage.route.x(index), stage.route.z(index));
@@ -1240,7 +1361,14 @@ export class Game {
   }
 
   private count(session: Session, elapsed: number): void {
-    const call = session.countdown.update(elapsed);
+    let step = elapsed;
+    if (this.event.kind === 'online') {
+      // Everybody counts down to the same moment.
+      step = Math.max(0, COUNTDOWN + this.raceClock() - this.counted);
+      this.counted += step;
+      if (get().waiting && step > 0) set({ waiting: false });
+    }
+    const call = session.countdown.update(step);
     if (call === null) return;
     const { language } = get().profile;
     set({ count: call });
@@ -1527,6 +1655,7 @@ export class Game {
       style: session.style.points,
       trick: session.style.current,
       near: session.rivals?.nearest(session.index, session.stage.spec.arena ? 900 : 150) ?? null,
+      place: session.rivals instanceof RemoteField ? { at: session.rivals.placeOf(session.index), of: session.rivals.cars.length + 1 } : null,
       lesson: this.trainer?.view ?? null,
       toGate: Math.max(0, session.course.next - session.index),
       weather: session.weather.id,

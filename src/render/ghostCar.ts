@@ -1,5 +1,5 @@
 import { cameraPosition, color, normalWorld, positionWorld, uniform } from 'three/tsl';
-import { AdditiveBlending, Group, Mesh, MeshBasicNodeMaterial, Quaternion, Vector3 } from 'three/webgpu';
+import { AdditiveBlending, type UniformNode, Group, Mesh, MeshBasicNodeMaterial, Quaternion, Vector3 } from 'three/webgpu';
 import type { GhostTrack } from '../game/ghost';
 import type { Model } from './assets';
 import { buildCar } from './builtCar';
@@ -7,6 +7,18 @@ import { buildCar } from './builtCar';
 /** Metres at which the ghost starts to fade, so it never hides the road when the two cars overlap. */
 const NEAR = 4;
 const CLEAR = 14;
+
+/** Bright at the outline and faint in the middle, like glass. */
+export function glassMaterial(strength: UniformNode<'float', number>, tint = '#7fd4ff'): MeshBasicNodeMaterial {
+  const material = new MeshBasicNodeMaterial({ transparent: true, depthWrite: false, blending: AdditiveBlending, fog: false });
+  const facing = normalWorld.dot(cameraPosition.sub(positionWorld).normalize()).abs();
+  material.colorNode = color(tint);
+  material.opacityNode = facing.oneMinus().pow(1.6).mul(0.5).add(0.09).mul(strength);
+  return material;
+}
+
+/** How clearly a see-through car shows at this distance from the player. */
+export const glassStrength = (metres: number): number => Math.min(1, Math.max(0.12, (metres - NEAR) / (CLEAR - NEAR)));
 
 /** A see-through car that repeats a recorded run. */
 export class GhostCar {
@@ -17,11 +29,7 @@ export class GhostCar {
 
   constructor(model: Model | null, private readonly track: GhostTrack) {
     const body = model ? model.scene.clone(true) : buildCar();
-    const material = new MeshBasicNodeMaterial({ transparent: true, depthWrite: false, blending: AdditiveBlending, fog: false });
-    // Bright at the outline and faint in the middle, like glass.
-    const facing = normalWorld.dot(cameraPosition.sub(positionWorld).normalize()).abs();
-    material.colorNode = color('#7fd4ff');
-    material.opacityNode = facing.oneMinus().pow(1.6).mul(0.5).add(0.09).mul(this.strength);
+    const material = glassMaterial(this.strength);
     body.traverse((o) => {
       if (!(o instanceof Mesh)) return;
       o.material = material;
@@ -35,7 +43,6 @@ export class GhostCar {
     this.root.visible = this.track.sample(time, this.position, this.rotation);
     this.root.position.copy(this.position);
     this.root.quaternion.copy(this.rotation);
-    const away = this.position.distanceTo(player);
-    this.strength.value = Math.min(1, Math.max(0.12, (away - NEAR) / (CLEAR - NEAR)));
+    this.strength.value = glassStrength(this.position.distanceTo(player));
   }
 }

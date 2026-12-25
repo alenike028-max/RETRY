@@ -520,3 +520,20 @@ button:disabled { cursor: default; }
 .account-page { display: grid; gap: 0.6rem; justify-items: start; }
 .account-page progress { width: 16rem; height: 0.4rem; accent-color: var(--signal); }
 .account-page .account-form { width: min(24rem, 100%); }
+
+/* Friends, lobbies, and live races */
+.garage.friends { background: linear-gradient(90deg, rgb(13 16 18 / 82%), rgb(13 16 18 / 60%)); }
+.friends-page { display: grid; grid-template-columns: minmax(0, 36rem) minmax(0, 24rem); gap: 1.2rem; align-items: start; justify-content: center; min-height: 0; overflow: auto; pointer-events: auto; animation: rise 0.4s; }
+@media (max-width: 760px) { .friends-page { grid-template-columns: minmax(0, 1fr); } }
+.people { display: grid; gap: 0.3rem; margin: 0; padding: 0; list-style: none; }
+.person { display: flex; gap: 0.6rem; align-items: center; justify-content: space-between; min-height: 2.2rem; padding: 0.2rem 0.6rem; border-radius: 4px; background: rgb(255 255 255 / 4%); }
+.person em { font-style: normal; }
+.person > span:last-child { display: flex; gap: 0.3rem; }
+.ready { color: #8fcf9a; }
+.wrong { color: #ff9a80; }
+.lobby-code { margin-left: 0.4rem; color: #e58a66; letter-spacing: 0.12em; user-select: text; }
+.inline-form { display: flex; gap: 0.35rem; }
+.inline-form input { flex: 1; min-width: 0; padding: 0.45rem 0.7rem; border: 1px solid var(--rule); border-radius: 4px; color: inherit; background: rgb(255 255 255 / 7%); font: inherit; pointer-events: auto; }
+.badge { display: inline-block; min-width: 1.3rem; padding: 0 0.3rem; border-radius: 1rem; background: var(--signal); font-size: 0.85rem; text-align: center; }
+.race-place strong { font-size: 1.5rem; }
+.race-wait { position: absolute; top: 34%; left: 50%; padding: 0.6rem 1.2rem; border-radius: 6px; background: var(--panel); font-size: 1.2rem; translate: -50% 0; }

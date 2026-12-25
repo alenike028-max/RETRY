@@ -1,7 +1,9 @@
-import { BufferAttribute, type BufferGeometry, Group, type Material, Mesh, Quaternion, Vector3 } from 'three/webgpu';
+import { uniform } from 'three/tsl';
+import { BufferAttribute, type BufferGeometry, Group, CanvasTexture, type Material, Mesh, Quaternion, Sprite, SpriteNodeMaterial, SRGBColorSpace, Vector3 } from 'three/webgpu';
 import { CAR } from '../physics/config';
 import type { Model } from './assets';
 import { buildCar } from './builtCar';
+import { glassMaterial, glassStrength } from './ghostCar';
 
 const AXLE_Y = -0.14;
 /** Everything inside a drum this much larger than the tyre turns with the wheel. */
@@ -78,6 +80,8 @@ export class RivalCarView extends Group {
   private readonly lastNose = new Vector3();
   private fresh = true;
   private lock = 0;
+  private glass: { readonly strength: { value: number }; readonly material: Material } | null = null;
+  private sign: { readonly map: CanvasTexture; readonly material: Material } | null = null;
 
   /** Without a model it uses the car built in code. */
   constructor(model: Model | null) {
@@ -88,6 +92,54 @@ export class RivalCarView extends Group {
     this.traverse((o) => {
       if (o instanceof Mesh) o.castShadow = o.receiveShadow = true;
     });
+  }
+
+  /** Shows the car as glass, for races where cars pass through each other. */
+  turnToGlass(): void {
+    const strength = uniform(1);
+    const material = glassMaterial(strength, '#ffc27a');
+    this.traverse((o) => {
+      if (!(o instanceof Mesh)) return;
+      o.material = material;
+      o.castShadow = o.receiveShadow = false;
+    });
+    this.glass = { strength, material };
+  }
+
+  /** Writes the player's name above the car. */
+  setName(name: string): void {
+    const canvas = document.createElement('canvas');
+    [canvas.width, canvas.height] = [512, 96];
+    const c = canvas.getContext('2d');
+    if (!c) return;
+    c.font = '600 60px Bahnschrift, "DIN Alternate", sans-serif';
+    c.textAlign = 'center';
+    c.textBaseline = 'middle';
+    c.lineWidth = 12;
+    c.lineJoin = 'round';
+    c.strokeStyle = 'rgb(12 15 17 / 85%)';
+    c.fillStyle = '#e4e2dc';
+    c.strokeText(name, 256, 50, 490);
+    c.fillText(name, 256, 50, 490);
+    const map = new CanvasTexture(canvas);
+    map.colorSpace = SRGBColorSpace;
+    const sign = new Sprite(new SpriteNodeMaterial({ map, transparent: true, depthWrite: false, fog: false }));
+    sign.scale.set(2.9, 0.54, 1);
+    sign.position.y = 1.75;
+    this.add(sign);
+    this.sign = { map, material: sign.material };
+  }
+
+  /** Call once a frame with the distance from the player's car. */
+  fade(metres: number): void {
+    if (this.glass) this.glass.strength.value = glassStrength(metres);
+  }
+
+  /** Frees what belongs to this car alone. The model is shared. */
+  dispose(): void {
+    this.glass?.material.dispose();
+    this.sign?.map.dispose();
+    this.sign?.material.dispose();
   }
 
   /** Call once a frame, after the car has been moved. */

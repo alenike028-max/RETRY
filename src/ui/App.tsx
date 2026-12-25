@@ -11,6 +11,7 @@ import { HeatResult } from './Knockout';
 import { LostTime } from './LostTime';
 import { Podium } from './Podium';
 import { PrizeName } from './Career';
+import { FriendsButton, Standings } from './Friends';
 import { Garage } from './Garage';
 import { Hud } from './Hud';
 import { Challenge, Invitation, Verdict } from './Duel';
@@ -26,6 +27,7 @@ export function App({ game }: { game: Game | null }) {
   const panel = useGameStore((s) => s.panel);
   const ready = useGameStore((s) => !['loading', 'error', 'intro', 'replay'].includes(s.phase));
   const driving = useGameStore((s) => s.phase === 'running' || s.phase === 'countdown');
+  const online = useGameStore((s) => s.event.kind === 'online');
   const atHome = useGameStore((s) => s.phase === 'menu' && !s.gate);
   useEffect(() => {
     document.documentElement.lang = language;
@@ -35,7 +37,7 @@ export function App({ game }: { game: Game | null }) {
       <Screen />
       {ready && !panel && <SettingsButton />}
       {atHome && !panel && <PlayerCard />}
-      {driving && !panel && <RestartButton />}
+      {driving && !panel && !online && <RestartButton />}
       {panel && <Settings page={panel} />}
     </GameContext>
   );
@@ -125,6 +127,7 @@ function Title() {
             <button type="button" onClick={() => game?.openGarage('career')}>
               {text.career}
             </button>
+            <FriendsButton />
             <button type="button" onClick={() => game?.openGarage('cars')}>
               {text.gameMode}
             </button>
@@ -147,6 +150,7 @@ function Pause() {
   const text = useText();
   const game = useGame();
   const free = useGameStore((s) => s.event.kind === 'free');
+  const online = useGameStore((s) => s.event.kind === 'online');
   return (
     <main className="veil">
       <nav className="pause" aria-label={text.paused}>
@@ -154,9 +158,11 @@ function Pause() {
         <button type="button" className="primary" autoFocus onClick={() => game?.resume()}>
           {text.resume}
         </button>
-        <button type="button" onClick={() => void game?.play()}>
-          {text.restart}
-        </button>
+        {!online && (
+          <button type="button" onClick={() => void game?.play()}>
+            {text.restart}
+          </button>
+        )}
         {free ? (
           <button type="button" onClick={() => game?.openGarage('stages')}>
             {text.gameMode}
@@ -186,7 +192,8 @@ function Results() {
   const { phase, time, distance, record, splits, finished, payout, canReplay, event, lost } = useGameStore();
   const inCup = event.kind === 'cup';
   const inArena = event.kind === 'knockout';
-  const again = inCup ? text.toService : inArena ? text.toBracket : text.again;
+  const online = event.kind === 'online';
+  const again = online ? text.social.toLobby : inCup ? text.toService : inArena ? text.toBracket : text.again;
   if (event.kind === 'school') return <LessonResults />;
   return (
     <main className="veil results">
@@ -243,7 +250,7 @@ function Results() {
             {text.toPodium}
           </button>
         ) : (
-          <button type="button" className="primary" autoFocus onClick={() => (inArena ? game?.openGarage('career') : void game?.play())}>
+          <button type="button" className="primary" autoFocus onClick={() => (online ? game?.openGarage('friends') : inArena ? game?.openGarage('career') : void game?.play())}>
             {again}
           </button>
         )}
@@ -252,8 +259,8 @@ function Results() {
             {text.watchReplay}
           </button>
         )}
-        {!inCup && !inArena && finished?.ghost && <Challenge run={finished} />}
-        {!inCup && !inArena && (
+        {!inCup && !inArena && !online && finished?.ghost && <Challenge run={finished} />}
+        {!inCup && !inArena && !online && (
           <button type="button" onClick={() => game?.openGarage(event.kind === 'daily' ? 'career' : 'stages')}>
             {event.kind === 'daily' ? text.career : text.gameMode}
           </button>
@@ -263,6 +270,7 @@ function Results() {
         </button>
       </section>
       {lost && <LostTime {...lost} />}
+      {online && <Standings />}
       {finished?.ranked && <RunRanking run={finished} />}
     </main>
   );

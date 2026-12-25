@@ -1,6 +1,6 @@
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { lineUp } from '../src/audio/codriver';
+import { deviceVoice, lineUp } from '../src/audio/codriver';
 import { RIVALS } from '../src/game/cup';
 import { Chatter, REMARKS, type Remark } from '../src/game/chatter';
 import { PaceCaller } from '../src/game/paceCaller';
@@ -129,5 +129,21 @@ describe('Chatter', () => {
     const c = new Chatter();
     const picks = Array.from({ length: 12 }, () => c.pick(['a', 'b', 'c']));
     picks.forEach((p, i) => expect(p).not.toBe(picks[i - 1]));
+  });
+});
+
+describe('deviceVoice', () => {
+  const voice = (lang: string, localService = true): SpeechSynthesisVoice => ({ lang, localService, name: lang, voiceURI: lang, default: false });
+
+  it('never reads Italian with a Spanish voice', () => {
+    expect(deviceVoice([voice('es-ES'), voice('en-GB')], 'it')).toBe('none');
+  });
+
+  it('prefers a voice on the device', () => {
+    expect(deviceVoice([voice('it-IT', false), voice('it-IT')], 'it')).toMatchObject({ localService: true });
+  });
+
+  it('leaves the choice to the browser while the list is still empty', () => {
+    expect(deviceVoice([], 'it')).toBeNull();
   });
 });

@@ -36,6 +36,14 @@ const HURRY = 0.07;
 /** A line may wait this long, in seconds, for the one before. After that it takes over. */
 const PATIENCE = 0.7;
 
+/** The device's voice for a language, 'none' if it only speaks others, or null while the list is still loading. */
+export function deviceVoice(all: readonly SpeechSynthesisVoice[], language: Language): SpeechSynthesisVoice | 'none' | null {
+  if (all.length === 0) return null;
+  const voices = all.filter((v) => v.lang.startsWith(language));
+  // Voices from the internet can start a second late.
+  return voices.find((v) => v.localService) ?? voices[0] ?? 'none';
+}
+
 /**
  * The co-driver, heard over the helmet intercom. Lines are recorded in advance,
  * and the device's own voices read whatever is missing.
@@ -154,9 +162,9 @@ export class CoDriverVoice {
     if (speechSynthesis.pending) speechSynthesis.cancel();
     const line = new SpeechSynthesisUtterance(text);
     line.lang = language === 'it' ? 'it-IT' : 'en-GB';
-    const voices = speechSynthesis.getVoices().filter((v) => v.lang.startsWith(language));
-    // Voices from the internet can start a second late.
-    line.voice = voices.find((v) => v.localService) ?? voices[0] ?? null;
+    const voice = deviceVoice(speechSynthesis.getVoices(), language);
+    if (voice === 'none') return;
+    line.voice = voice;
     line.rate = 1.4;
     line.volume = this.level;
     this.freeAt = Math.max(this.now, this.freeAt) + this.usual;

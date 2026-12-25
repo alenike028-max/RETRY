@@ -22,6 +22,9 @@ the file: the game then shows a stand-in.
 | `yaris.glb` | [Toyota GR Yaris Rally WRC](https://sketchfab.com/3d-models/toyota-gr-yaris-rally-wrc-wwwvecarzcom-1c2ce5ff548f4ab49d72183d1e0f2afe) | [vecarz](https://sketchfab.com/heynic) | CC BY 4.0 | Real car, brand, and sponsors. Same doubt about its origin. |
 | `driver.glb` | [Rally driver character](https://sketchfab.com/3d-models/rally-driver-character-a0fb3a4b28b8450e993a7a5913dbf70f) | [3dUVpro](https://sketchfab.com/3dUVpro) | CC BY 4.0 | The suit carries a real sponsor's logos. |
 
+`i20_parked.glb` and `yaris_parked.glb` are light copies for the roadside, made with `build_parked.py`. The same licences and
+concerns apply.
+
 Changes: split into detachable parts, simplified, recoloured, textures resized.
 
 To rebuild one, unpack its Sketchfab glTF download and run Blender 4.4, for example:

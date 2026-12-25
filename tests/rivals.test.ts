@@ -2,6 +2,7 @@ import { Group } from 'three';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { newCup, rivalsOf } from '../src/game/cup';
 import { timesAlong } from '../src/game/pace';
+import { Vehicle } from '../src/physics/vehicle';
 import { type RivalPlan, Rivals } from '../src/game/rivals';
 import { createWorld, initPhysics, PHYSICS_DT, RAPIER } from '../src/world/physicsWorld';
 import { Stage } from '../src/world/stage';
@@ -145,6 +146,32 @@ describe('rivals on the road', () => {
     expect(most).toBeGreaterThan(0.3);
     run(6, () => far);
     expect(car.speed).toBeGreaterThan(6);
+    world.free();
+  });
+
+  it("cannot be driven through by the player's own car", () => {
+    const { stage, rivals, run, world } = setUp([plan({ head: 10 })]);
+    const [car] = rivals.cars;
+    if (!car) throw new Error('No car');
+    run(3, () => far);
+    const player = new Vehicle(RAPIER, world, stage);
+    const h = stage.route.headingAt(Math.round(car.index));
+    const [side, up] = [{ x: Math.cos(h), z: -Math.sin(h) }, car.position];
+    // Level with the rival, three metres to its left, moving into it.
+    player.place(up.x + side.x * 3, up.z + side.z * 3, h);
+    const v = car.body.linvel();
+    player.body.setLinvel({ x: v.x - side.x * 5, y: 0, z: v.z - side.z * 5 }, true);
+    let least = Infinity;
+    const input = { throttle: 0.5, brake: 0, steer: 0, handbrake: 0 };
+    run(1.2, () => {
+      player.step(PHYSICS_DT, input);
+      return far;
+    }, () => {
+      const at = player.body.translation();
+      least = Math.min(least, (at.x - car.position.x) * side.x + (at.z - car.position.z) * side.z);
+    });
+    expect(least).toBeLessThan(2.4);
+    expect(least).toBeGreaterThan(1.4);
     world.free();
   });
 

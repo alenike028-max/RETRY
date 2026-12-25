@@ -9,11 +9,13 @@ const group = (member: number, touches: number): number => (member << 16) | touc
 const WORLD = 1;
 const DEBRIS = 4;
 const RIVAL = 8;
+/** The player's car. The same number is used by `CAR_COLLISIONS` in vehicle.ts. */
+const PLAYER = 2;
 export const WORLD_GROUP = group(WORLD, 0xffff);
 /** Broken parts hit the ground and barriers but never the car. */
 export const DEBRIS_GROUP = group(DEBRIS, WORLD);
 /** Rival cars steer clear of the scenery by themselves, so they only touch cars. */
-export const RIVAL_GROUP = group(RIVAL, RIVAL);
+export const RIVAL_GROUP = group(RIVAL, RIVAL | PLAYER);
 
 const TRUNK: Readonly<Record<string, number>> = { tree_a: 0.3, tree_b: 0.22, spruce: 0.2 };
 export const BARRIER_HEIGHT = 1;

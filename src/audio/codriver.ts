@@ -17,6 +17,10 @@ export class CoDriverVoice {
     speechSynthesis.speak(line);
   }
 
+  get speaking(): boolean {
+    return typeof speechSynthesis !== 'undefined' && speechSynthesis.speaking;
+  }
+
   stop(): void {
     if (typeof speechSynthesis !== 'undefined') speechSynthesis.cancel();
   }

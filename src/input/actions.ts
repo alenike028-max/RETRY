@@ -10,6 +10,9 @@ export type Action =
   | 'lights'
   | 'voice'
   | 'restart'
+  | 'musicToggle'
+  | 'musicNext'
+  | 'musicPrevious'
   | 'pause'
   | 'confirm';
 
@@ -25,4 +28,6 @@ export const PAD_ACTIONS: Readonly<Record<number, Action>> = {
   9: 'pause',
   12: 'lights',
   13: 'restart',
+  14: 'musicPrevious',
+  15: 'musicNext',
 };

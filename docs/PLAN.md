@@ -15,6 +15,8 @@
 | Desktop | Electron, milestone 7. |
 | Hosting | Vercel, connected to the GitHub repository. |
 
+Spotify is not integrated: its developer policy forbids games (checked 2026-12-25).
+
 ## Milestones
 
 1. **Driving**: project, physics, two modes, keyboard and gamepad, WebGPU/WebGL comparison. Placeholder car on asphalt, gravel, mud, and snow.
@@ -45,13 +47,13 @@ Done:
 - Title screen with a random stage and weather at each visit, 3D garage (three cars, upgrades, paint, rims), stage selection, pause menu, settings behind a cog (rebindable keys, graphics, credits).
 - Rain, snow, mud, and water on the lens, with wipers in the cockpit view. The dashboard shows gear and speed.
 - Synthesised sound.
+- Music player for the user's own files: playlists, shuffle, covers, card while driving, quieter when the co-driver speaks. Copies stay in the browser (IndexedDB).
 
 The game is live at https://retry-peach.vercel.app and updates on every push to `main`. The user chose to publish the supplied cars and driver. See `ASSETS.md`.
 
 To do:
 
 - [ ] Handling feedback from the user
-- [ ] Music: Spotify's developer policy forbids games (checked 2026-12-25). Alternative offered: a player for the user's own files
 - [ ] A physical gamepad and rumble have never been tried
 - [ ] In-game benchmark comparing WebGPU and WebGL2
 - [ ] Licence: ask the user (MIT is the suggestion for code)

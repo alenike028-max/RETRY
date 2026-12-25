@@ -134,6 +134,9 @@ function Pause() {
         <button type="button" onClick={() => game?.openGarage('stages')}>
           {text.gameMode}
         </button>
+        <button type="button" onClick={() => game?.openPanel('music')}>
+          {text.music}
+        </button>
         <button type="button" onClick={() => game?.openPanel('controls')}>
           {text.controls}
         </button>

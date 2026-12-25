@@ -46,3 +46,11 @@ describe('minimap', () => {
     expect(after[1]).toBeLessThan(0);
   });
 });
+
+describe('music settings', () => {
+  it('keeps a valid volume, order, and playlist', () => {
+    const saved = parseProfile(JSON.stringify({ musicVolume: 3, shuffle: true, playlist: 'p1' }), 'it');
+    expect(saved).toMatchObject({ musicVolume: 1, shuffle: true, playlist: 'p1' });
+    expect(parseProfile(JSON.stringify({ musicVolume: 'x', playlist: 4 }), 'it')).toMatchObject({ musicVolume: 0.5, shuffle: false, playlist: null });
+  });
+});

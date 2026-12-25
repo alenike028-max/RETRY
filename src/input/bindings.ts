@@ -1,7 +1,7 @@
 import type { Action } from './actions';
 
 export type Control = 'left' | 'right' | 'throttle' | 'brake' | 'handbrake';
-export type BindingId = Control | Extract<Action, 'shiftUp' | 'shiftDown' | 'reset' | 'camera' | 'wipers' | 'lights' | 'voice' | 'gearbox' | 'mode' | 'restart'>;
+export type BindingId = Control | Extract<Action, 'shiftUp' | 'shiftDown' | 'reset' | 'camera' | 'wipers' | 'lights' | 'voice' | 'gearbox' | 'mode' | 'restart' | 'musicToggle' | 'musicNext' | 'musicPrevious'>;
 
 /** Key codes (`KeyboardEvent.code`, so layouts do not matter) for each control. */
 export type Bindings = Readonly<Record<BindingId, readonly string[]>>;
@@ -24,6 +24,9 @@ export const DEFAULT_BINDINGS: Bindings = {
   voice: ['KeyV'],
   gearbox: ['KeyG'],
   mode: ['KeyM'],
+  musicToggle: ['KeyP'],
+  musicPrevious: ['KeyB'],
+  musicNext: ['KeyN'],
 };
 
 export const BINDING_IDS = Object.keys(DEFAULT_BINDINGS) as BindingId[];

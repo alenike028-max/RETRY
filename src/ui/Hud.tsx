@@ -3,6 +3,7 @@ import { useGameStore } from '../state/store';
 import { useText } from './context';
 import { formatGap, formatTime, gearLabel, revFraction, speedKmh } from './format';
 import { NoteIcon } from './NoteIcon';
+import { NowPlaying } from './Music';
 import { noteText } from './notes';
 
 const SEGMENTS = 28;
@@ -20,6 +21,7 @@ export function Hud() {
       <DamageDiagram />
       <Banner />
       <SplitTime />
+      <NowPlaying />
     </div>
   );
 }

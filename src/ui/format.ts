@@ -20,6 +20,12 @@ export function formatTime(seconds: number): string {
   return `${Math.floor(cs / 6000)}:${pad(Math.floor(cs / 100) % 60)}.${pad(cs % 100)}`;
 }
 
+/** Length of a song, such as 3:07. */
+export function formatLength(seconds: number): string {
+  const whole = Math.floor(seconds);
+  return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, '0')}`;
+}
+
 /** Signed difference in seconds, such as −1.24 or +0.30. */
 export function formatGap(seconds: number): string {
   return `${seconds <= 0 ? '−' : '+'}${Math.abs(seconds).toFixed(2)}`;

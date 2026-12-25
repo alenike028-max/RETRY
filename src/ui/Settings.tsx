@@ -4,10 +4,12 @@ import type { Quality } from '../state/profile';
 import { useGameStore } from '../state/store';
 import { useGame, useText } from './context';
 import { Credits } from './Credits';
+import { MusicPage } from './Music';
 
 const PAD: Readonly<Record<BindingId, string>> = {
   throttle: 'RT / R2', brake: 'LT / L2', left: '', right: '', handbrake: 'A / ✕', shiftDown: 'LB / L1', shiftUp: 'RB / R1', reset: 'B / ○',
   camera: 'Y / △', wipers: 'X / □', lights: 'D-pad ↑', voice: '', gearbox: '', mode: 'View / Create', restart: 'D-pad ↓',
+  musicToggle: '', musicPrevious: 'D-pad ←', musicNext: 'D-pad →',
 };
 
 export function Choice<T extends string>({ label, options, value, onChange }: {
@@ -30,7 +32,7 @@ export function Choice<T extends string>({ label, options, value, onChange }: {
   );
 }
 
-const PAGES = { controls: Controls, graphics: Graphics, credits: Credits } as const;
+const PAGES = { controls: Controls, graphics: Graphics, music: MusicPage, credits: Credits } as const;
 
 /** Everything behind the cog, one tab at a time. */
 export function Settings({ page }: { page: keyof typeof PAGES }) {
@@ -43,7 +45,7 @@ export function Settings({ page }: { page: keyof typeof PAGES }) {
         <header>
           <h2>{text.settings}</h2>
           <div role="tablist" className="tabs">
-            {(['controls', 'graphics', 'credits'] as const).map((id) => (
+            {(['controls', 'graphics', 'music', 'credits'] as const).map((id) => (
               <button key={id} type="button" role="tab" aria-selected={page === id} onClick={() => game?.openPanel(id)}>
                 {text[id]}
               </button>

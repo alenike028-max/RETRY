@@ -4,6 +4,7 @@ import { GameAudio } from '../audio/gameAudio';
 import type { Action } from '../input/actions';
 import { type BindingId, DEFAULT_BINDINGS, rebind } from '../input/bindings';
 import { InputManager } from '../input/inputManager';
+import { MusicPlayer } from '../music/player';
 import type { DamageEvent } from '../physics/damage';
 import { SURFACES } from '../physics/surfaces';
 import type { DriveInput } from '../physics/vehicle';
@@ -43,6 +44,7 @@ const set = useGameStore.setState;
 
 export class Game {
   session: Session | null = null;
+  readonly music = new MusicPlayer();
   private readonly stepper = new FixedStepper(PHYSICS_DT);
   private readonly input = new InputManager((action) => this.act(action));
   private readonly rig = new CameraRig({ heightAt: (x, z) => this.session?.stage.heightAt(x, z) ?? 0 });
@@ -207,6 +209,8 @@ export class Game {
       set({ phase: 'menu' });
       return;
     }
+    if (action === 'musicToggle') return this.music.toggle();
+    if (action === 'musicNext' || action === 'musicPrevious') return void this.music.skip(action === 'musicNext' ? 1 : -1);
     if (action === 'pause') {
       if (panel) set({ panel: null });
       else if (phase === 'running' || phase === 'countdown') this.pause();
@@ -336,6 +340,8 @@ export class Game {
     const { phase } = get();
     if (phase !== 'running' && phase !== 'countdown') return;
     this.voice.stop();
+    // A hidden page draws no frames, so the music would stay low.
+    this.music.update(2, false);
     set({ phase: 'paused' });
   }
 
@@ -410,6 +416,7 @@ export class Game {
     this.lastTime = time;
     this.clock += elapsed;
     this.input.poll();
+    this.music.update(elapsed, this.voice.speaking);
     const { phase } = get();
     this.input.driving = phase === 'running' || phase === 'countdown';
     this.countFrames(elapsed);

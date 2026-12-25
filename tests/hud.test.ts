@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { detectLanguage, STRINGS } from '../src/ui/i18n';
-import { gearLabel, revFraction, speedKmh } from '../src/ui/format';
+import { formatLength, gearLabel, revFraction, speedKmh } from '../src/ui/format';
 
 describe('hud formatting', () => {
   it('labels reverse, neutral and forward gears', () => {
@@ -33,4 +33,8 @@ describe('languages', () => {
     expect(detectLanguage('en-GB')).toBe('en');
     expect(detectLanguage('de')).toBe('en');
   });
+});
+
+it('shows song lengths in minutes and seconds', () => {
+  expect([0, 7.9, 187, 3600].map(formatLength)).toEqual(['0:00', '0:07', '3:07', '60:00']);
 });

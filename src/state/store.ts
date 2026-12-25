@@ -6,7 +6,7 @@ import type { WeatherId } from '../world/weather';
 import { loadProfile, type Profile, saveProfile } from './profile';
 
 export type Phase = 'loading' | 'intro' | 'menu' | 'garage' | 'countdown' | 'running' | 'paused' | 'finished' | 'retired' | 'error';
-export type Panel = 'controls' | 'graphics' | 'credits' | null;
+export type Panel = 'controls' | 'graphics' | 'music' | 'credits' | null;
 export type GarageTab = 'cars' | 'stages';
 
 export interface CarHealth {

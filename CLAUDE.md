@@ -39,6 +39,7 @@ The full original brief is in `docs/BRIEF.md`.
   - Keep `smoothstep` edges in ascending order: WGSL leaves the reverse undefined.
   - Very distant objects must be transparent, or the ambient occlusion pass turns them black.
 - `src/audio/`: synthesised sounds and the co-driver's voice.
+- `src/music/`: player for the user's own files. `library.ts` (playlists, queue) and `tags.ts` (titles, covers) are pure; `storage.ts` is IndexedDB. Never upload or bundle songs.
 - `src/state/`: `store.ts` is what the interface shows; the game writes it, React reads it. `profile.ts` is what is saved in the browser.
 - `src/ui/`: React HUD and menus. All text is in `i18n.ts` and `notes.ts`, in Italian and English.
 - `public/models/`: third-party models. The game must work if a car or the driver is missing.

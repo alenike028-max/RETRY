@@ -23,6 +23,10 @@ export interface Profile {
   readonly quality: Quality;
   readonly volume: number;
   readonly voice: boolean;
+  readonly musicVolume: number;
+  readonly shuffle: boolean;
+  /** Playlist in use, or null for every track. */
+  readonly playlist: string | null;
   /** Best times in seconds, by stage and weather. Longest distance in metres for the open world. */
   readonly bests: Readonly<Record<string, number>>;
   /** Checkpoint times of each best run. */
@@ -45,6 +49,9 @@ export function defaultProfile(browserLanguage: string): Profile {
     quality: 'high',
     volume: 0.7,
     voice: true,
+    musicVolume: 0.5,
+    shuffle: false,
+    playlist: null,
     bests: {},
     bestSplits: {},
   };
@@ -76,13 +83,20 @@ export function parseProfile(text: string | null, browserLanguage: string): Prof
     view: pick('view', ['chase', 'hood', 'cockpit', 'bumper'] as const, base.view),
     bindings: parseBindings(saved.bindings),
     quality: pick('quality', ['low', 'medium', 'high'] as const, base.quality),
-    volume: typeof saved.volume === 'number' ? Math.min(1, Math.max(0, saved.volume)) : base.volume,
+    volume: level(saved.volume, base.volume),
     voice: saved.voice !== false,
+    musicVolume: level(saved.musicVolume, base.musicVolume),
+    shuffle: saved.shuffle === true,
+    playlist: typeof saved.playlist === 'string' ? saved.playlist : null,
     bests: Object.fromEntries(Object.entries(bests).filter((e): e is [string, number] => typeof e[1] === 'number')),
     bestSplits: Object.fromEntries(
       Object.entries(bestSplits).filter((e): e is [string, number[]] => Array.isArray(e[1]) && e[1].every((t) => typeof t === 'number')),
     ),
   };
+}
+
+function level(value: unknown, fallback: number): number {
+  return typeof value === 'number' ? Math.min(1, Math.max(0, value)) : fallback;
 }
 
 function parseSetup(value: unknown): CarSetup {

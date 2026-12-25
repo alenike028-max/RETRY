@@ -123,6 +123,59 @@ kbd { padding: 0.05rem 0.35rem; border: 1px solid var(--rule); border-radius: 3p
 .credits a:hover { text-decoration-color: currentcolor; }
 .credits + p, .credits + p + p { margin-bottom: 0.6rem; font-size: 0.95rem; }
 
+/* Music */
+.icon { display: block; width: 1.1rem; height: 1.1rem; fill: currentcolor; }
+.cover-art { display: grid; aspect-ratio: 1; place-items: center; border-radius: 4px; background: rgb(228 226 220 / 8%); color: var(--quiet); overflow: hidden; }
+.cover-art img { width: 100%; height: 100%; object-fit: cover; }
+.cover-art .icon { width: 38%; height: 38%; }
+.transport { display: flex; gap: 0.3rem; align-items: center; justify-content: center; }
+.transport button { padding: 0.35rem; border-color: transparent; background: none; }
+.transport button:hover { background: var(--lift); }
+.transport .main { padding: 0.45rem; border-radius: 50%; color: var(--ink); background: var(--paper); }
+.transport .main:hover { background: #fff; }
+
+.now-playing { position: absolute; top: 5rem; right: 1.6rem; display: grid; width: 9rem; padding: 0.55rem; border-radius: 6px; background: var(--panel); text-align: center; text-shadow: none; pointer-events: auto; }
+.now-playing .cover-art { margin-bottom: 0.45rem; }
+.now-playing :is(strong, span) { overflow: hidden; line-height: 1.25; text-overflow: ellipsis; white-space: nowrap; }
+.now-playing strong { font-weight: 600; }
+.now-playing span { min-height: 1.25em; font-size: 0.9rem; }
+.now-playing i { height: 2px; margin: 0.35rem 0 0.3rem; background: var(--signal); transform-origin: left; }
+
+.sheet:has(.music) { width: min(56rem, 100%); }
+.music { display: grid; grid-template: 'player player' auto 'lists tracks' minmax(0, 1fr) 'privacy privacy' auto / 13rem minmax(0, 1fr); gap: 0.9rem 1.2rem; height: 100%; }
+.music.over .tracks { outline: 2px dashed var(--signal); outline-offset: 0.4rem; }
+.music input:not([type='range']) { min-width: 0; padding: 0.38rem 0.6rem; border: 1px solid var(--rule); border-radius: 4px; color: inherit; background: none; font: inherit; pointer-events: auto; }
+.music input::placeholder { color: var(--quiet); }
+.music input[type='range'] { width: 100%; min-width: 0; accent-color: var(--signal); pointer-events: auto; }
+.music button:disabled { opacity: 0.35; cursor: default; }
+.player { display: grid; grid-area: player; grid-template-columns: 4rem minmax(0, 1fr) auto minmax(0, 1fr); gap: 0.3rem 1rem; align-items: center; padding-bottom: 0.9rem; border-bottom: 1px solid var(--rule); }
+.player .cover-art { grid-row: span 2; }
+.title-line { display: grid; }
+.title-line > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.title-line strong { font-size: 1.15rem; font-weight: 600; }
+.player > button { grid-column: 3; justify-self: center; }
+.seek { display: flex; gap: 0.6rem; align-items: center; color: var(--quiet); }
+.playlists { display: grid; grid-area: lists; gap: 0.3rem; align-content: start; overflow: auto; }
+.playlists > button { display: flex; justify-content: space-between; gap: 0.5rem; overflow-wrap: anywhere; }
+.playlists > button span { color: var(--quiet); }
+.playlists form { display: grid; grid-template-columns: 1fr auto; gap: 0.3rem; }
+.tracks { display: grid; grid-area: tracks; grid-template-rows: auto; grid-auto-rows: auto; align-content: start; min-height: 0; overflow: auto; }
+.tracks header { position: sticky; z-index: 1; top: 0; display: flex; gap: 0.35rem; align-items: center; padding-bottom: 0.6rem; background: #101315; }
+.tracks header > :first-child { flex: 1; font-size: 1.1rem; font-weight: 600; }
+.tracks li { display: grid; grid-template-columns: minmax(0, 1fr) repeat(3, auto); align-items: center; border-bottom: 1px solid var(--rule); }
+.tracks li button { padding: 0.35rem; border-color: transparent; background: none; }
+.tracks li button:not(.track) { color: var(--quiet); }
+.tracks li button:not(.track) .icon { width: 0.85rem; height: 0.85rem; }
+.tracks li button:hover:enabled { background: var(--lift); }
+.tracks .track { display: grid; grid-template-columns: 1.6rem minmax(0, 3fr) minmax(0, 2fr) auto; gap: 0.6rem; }
+.track > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.track strong { font-weight: 400; }
+.track span { color: var(--quiet); }
+.track[aria-pressed='true'] .mark, .tracks .current :is(strong, .mark) { color: #e58a66; font-weight: 600; }
+.empty-list { padding: 1.5rem 0; }
+.problem { padding: 0.4rem 0.7rem; margin-bottom: 0.4rem; border-radius: 4px; background: rgb(210 100 60 / 22%); }
+.privacy { grid-area: privacy; font-size: 0.9rem; }
+
 /* Garage: header, content, footer. Nothing scrolls at normal window sizes. */
 .garage { position: absolute; inset: 0; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; gap: 1.2rem; padding: 1.4rem 1.6rem; overflow: hidden; }
 .garage > header { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; height: 2.5rem; }

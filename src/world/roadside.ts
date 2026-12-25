@@ -87,6 +87,7 @@ export class Roadside {
   /** Adds accidents, with their pace notes, on route that has been generated since the last call. */
   plan(): void {
     const { route, finish } = this.stage;
+    if (this.stage.spec.calm) return;
     const { notes } = route;
     const end = Math.min(route.count, finish);
     while ((this.accidentBlocks + 1) * ACCIDENT_BLOCK + 100 < end) {

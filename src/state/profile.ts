@@ -4,6 +4,7 @@ import { CARS, type CarId, type CarSetup, MAX_LEVEL, STOCK_SETUP, type UpgradeId
 import { type CupState, parseCup } from '../game/cup';
 import { FIRST_CREDITS, fitted, type Levels } from '../game/economy';
 import { type Bindings, DEFAULT_BINDINGS, parseBindings } from '../input/bindings';
+import { LESSONS } from '../game/school';
 import type { DrivingMode } from '../physics/assists';
 import type { CameraView } from '../render/cameraRig';
 import { detectLanguage, type Language } from '../ui/i18n';
@@ -48,6 +49,8 @@ export interface Profile {
   readonly daily: { readonly date: string; readonly time: number } | null;
   /** Awards already won. */
   readonly awards: readonly string[];
+  /** Lessons of the rally school already passed. */
+  readonly lessons: readonly string[];
   readonly stats: Stats;
   /** Codes of the player's own stages, latest first. */
   readonly myStages: readonly string[];
@@ -86,6 +89,7 @@ export function defaultProfile(browserLanguage: string): Profile {
     trophies: {},
     daily: null,
     awards: [],
+    lessons: [],
     stats: { metres: 0, stages: [], weathers: [], cars: [] },
     myStages: [],
     ghost: 'own',
@@ -122,6 +126,7 @@ export function parseProfile(text: string | null, browserLanguage: string): Prof
     trophies: Object.fromEntries(Object.entries(trophies).filter((e): e is [string, number] => typeof e[1] === 'number')),
     daily: typeof daily?.date === 'string' && typeof daily.time === 'number' ? { date: daily.date, time: daily.time } : null,
     awards: AWARDS.map((a) => a.id).filter((id) => texts(saved.awards).includes(id)),
+    lessons: LESSONS.map((l) => l.id).filter((id) => texts(saved.lessons).includes(id)),
     stats: parseStats(saved.stats, Object.keys(bests)),
     myStages: texts(saved.myStages).filter((c) => parseCode(c)).slice(0, 8),
     ghost: pick('ghost', ['own', 'leader', 'off'] as const, base.ghost),

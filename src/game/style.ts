@@ -21,6 +21,9 @@ const SETTLE = 0.35;
 export class StyleJudge {
   points = 0;
   bestDrift = 0;
+  /** Drifts that ended well, and the points of the latest. */
+  drifts = 0;
+  lastDrift = 0;
   /** Seconds. */
   longestAir = 0;
   /** The trick under way, and what it is worth so far. */
@@ -52,6 +55,8 @@ export class StyleJudge {
       if (this.slide > LEAST_DRIFT) {
         const points = Math.round(this.worth);
         this.points += points;
+        this.drifts++;
+        this.lastDrift = points;
         this.bestDrift = Math.max(this.bestDrift, points);
       }
       this.dropDrift();

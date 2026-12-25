@@ -25,6 +25,8 @@ export interface StageSpec {
   readonly weather: WeatherId;
   /** Snow lies here all year round. */
   readonly frozen?: boolean;
+  /** No accidents on the road. */
+  readonly calm?: boolean;
 }
 
 /** The weather a stage really gets: rain turns to snow where it is frozen. */

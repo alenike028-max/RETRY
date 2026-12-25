@@ -43,7 +43,7 @@ export interface Tile {
   readonly grass: Float32Array;
 }
 
-export type SignKind = 'left' | 'right' | 'hairpinLeft' | 'hairpinRight' | 'jump' | 'crest' | 'narrow' | 'animals' | 'ford' | 'bridge';
+export type SignKind = 'left' | 'right' | 'hairpinLeft' | 'hairpinRight' | 'jump' | 'crest' | 'narrow' | 'animals' | 'ford' | 'bridge' | 'tunnel' | 'village';
 
 export interface Sign {
   readonly kind: SignKind;
@@ -225,6 +225,7 @@ export function buildSection(stage: Stage, number: number): Section {
   for (let r = 0; r < rows; r++) {
     const weights = surfaceWeights(stage, from + r);
     const half = route.half(from + r);
+    const dark = stage.tunnelAt(from + r) > 0;
     for (let c = 0; c < cols; c++) {
       const k = r * cols + c;
       const p = grid[r + 1]?.[c] ?? [0, 0, 0];
@@ -242,7 +243,9 @@ export function buildSection(stage: Stage, number: number): Section {
       const l = Math.hypot(nx, ny, nz) || 1;
       normal.set([nx / l, ny / l, nz / l], k * 3);
       const [f, e] = PROFILE[c] ?? [0, 0];
-      road.set([f * half + e, from + r], k * 2);
+      const out = f * half + e;
+      // No grass grows in a tunnel.
+      road.set([dark ? Math.min(half - 0.05, Math.max(0.05 - half, out)) : out, from + r], k * 2);
       splat.set(weights.slice(0, 4), k * 4);
       sand[k] = weights[4] ?? 0;
       if (r < rows - 1 && c < cols - 1) index.push(k, k + cols, k + 1, k + 1, k + cols, k + cols + 1);
@@ -338,6 +341,8 @@ function signFor(stage: Stage, note: PaceNote, from: number, to: number): Sign[]
     if (note.grade > 3) return [];
     kind = note.kind;
   } else if (note.kind === 'accident') return [];
+  else if (note.kind === 'leap') kind = 'jump';
+  else if (note.kind === 'torrent') kind = 'ford';
   else kind = note.kind;
   const h = route.headingAt(at);
   // Signs stand on the right, facing oncoming traffic.

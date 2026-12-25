@@ -37,7 +37,7 @@ export function merge(list: BufferGeometry[]): BufferGeometry {
 const box = (w: number, h: number, d: number, x = 0, y = 0, z = 0): BufferGeometry => new BoxGeometry(w, h, d).translate(x, y, z);
 
 /** Two-metre barrier pieces, running along Z with their base at Y = 0. */
-export function barrierParts(): Record<BarrierKind, PropPart[]> {
+export function barrierParts(): Record<Exclude<BarrierKind, 'tunnel'>, PropPart[]> {
   const steel = snowCovered(new MeshStandardNodeMaterial({ color: '#a4aab0', roughness: 0.38, metalness: 0.75 }));
   const post = snowCovered(new MeshStandardNodeMaterial({ color: '#5b6066', roughness: 0.6, metalness: 0.5 }));
   const concrete = snowCovered(new MeshStandardNodeMaterial({ color: '#a7a299', roughness: 0.93 }));
@@ -118,6 +118,12 @@ const DRAWINGS: Readonly<Record<SignKind, Draw>> = {
     c.lineWidth = 14;
     c.stroke(new Path2D('M62 150 H194 M84 150 V184 M172 150 V184 M70 150 Q128 76 186 150'));
   },
+  tunnel: (c) => {
+    c.fill(new Path2D('M60 192 V126 A68 60 0 0 1 196 126 V192 H164 V134 A36 34 0 0 0 92 134 V192 Z'));
+    c.lineWidth = 9;
+    c.stroke(new Path2D('M128 192 V172 M128 158 V144'));
+  },
+  village: (c) => c.fill(new Path2D('M58 192 V136 L88 106 L118 136 V192 H98 V160 H78 V192 Z M126 192 V104 L160 72 L194 104 V192 H174 V154 H148 V192 Z')),
 };
 
 function signTexture(kind: SignKind): CanvasTexture {

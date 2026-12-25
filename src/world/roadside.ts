@@ -40,7 +40,7 @@ export interface StandingCar extends Item {
 export type PropKind =
   | 'tent' | 'truck' | 'trailer' | 'flag' | 'chest' | 'generator' | 'crate' | 'tyres' | 'bale' | 'block' | 'barrel'
   | 'cabin' | 'izba' | 'barn' | 'hay' | 'goat' | 'bighorn' | 'moose' | 'fox'
-  | 'barrier' | 'tape' | 'cone' | 'triangle' | 'sign' | 'gate' | 'podium' | 'post';
+  | 'house' | 'barrier' | 'tape' | 'cone' | 'triangle' | 'sign' | 'gate' | 'podium' | 'post';
 
 export interface Prop extends Item {
   readonly kind: PropKind;
@@ -74,6 +74,18 @@ const visitorCar = (random: () => number): CarLook => RALLY_LOOKS + Math.floor(r
 const empty = (): RoadsideItems => ({ people: [], cars: [], props: [] });
 
 /** Everything that people brought to the stage: crowds, parked cars, accidents, and service parks. */
+/** Each kind of house: metres along the road, up to the eaves, and away from the road. A `Prop` names one by its brand. */
+export const HOUSES = [
+  { width: 8, height: 6.2, depth: 7.5 },
+  { width: 6.4, height: 8.6, depth: 7 },
+  { width: 9.6, height: 5.8, depth: 8 },
+  { width: 7.2, height: 7.4, depth: 7.5 },
+  { width: 5.6, height: 6.8, depth: 6.5 },
+  // The church, with its bell tower.
+  { width: 9, height: 7.5, depth: 9 },
+] as const;
+const CHURCH = 5;
+
 /** Metres from the finish line to the podium. */
 const PODIUM = 46;
 
@@ -122,6 +134,11 @@ export class Roadside {
     };
     for (let b = Math.floor(from / BLOCK); b * BLOCK < to; b++) add(this.block(b).items);
     add((this.camps ??= this.pitchCamps()));
+    for (const f of this.stage.route.features) {
+      if (f.to < from - 20 || f.from > to + 20) continue;
+      if (f.kind === 'village') add(this.village(f.from, f.to));
+      if (f.kind === 'leap') add(this.fans(f.from, f.to));
+    }
     for (const a of this.accidents) if (a.at > from - 80 && a.at < to + 80) add(this.accident(a.at, a.side, a.block));
     for (let n = 0, at = this.stage.checkpoint(0); at < Math.min(to, this.stage.finish); at = this.stage.checkpoint(++n)) {
       if (at >= from) add(this.gate(at, n));
@@ -133,6 +150,8 @@ export class Roadside {
   occupied(index: number, across: number, gap: number): boolean {
     const flat = this.stage.flatAt(index);
     if (flat > 0 && gap < flat + 2) return true;
+    if (this.stage.tunnelNear(index, 3) && gap < 9) return true;
+    if (gap < 9 && this.stage.route.features.some((f) => f.kind === 'leap' && index > f.from - 12 && index < f.to + 22)) return true;
     const side = across > 0 ? 1 : -1;
     return this.block(Math.floor(index / BLOCK)).zones.some((z) => z.side === side && index >= z.from - 2 && index <= z.to + 2 && gap < z.depth);
   }
@@ -222,7 +241,7 @@ export class Roadside {
       const bend = route.curvature(middle);
       if (Math.abs(bend) > 0.008) side = bend > 0 ? 1 : -1;
       if (middle > last || stage.flatAt(from) > 0 || stage.flatAt(from + length) > 0) continue;
-      if (route.features.some((f) => f.river && middle > f.from - 25 && middle < f.to + 25)) continue;
+      if (route.features.some((f) => (f.river ?? ['tunnel', 'leap'].includes(f.kind)) && middle > f.from - 25 && middle < f.to + 25)) continue;
       if (zones.some((z) => Math.abs((z.from + z.to) / 2 - middle) < 60)) continue;
       if (!this.usable(this.spot(middle, side, 4.5), 3)) continue;
       const people: Spectator[] = [];
@@ -266,7 +285,7 @@ export class Roadside {
       const at = number * BLOCK + 14 + Math.floor(random() * (BLOCK - 28));
       const side = random() < 0.5 ? 1 : -1;
       if (at > last || stage.flatAt(at) > 0) return undefined;
-      if (route.features.some((f) => f.river && at > f.from - 30 && at < f.to + 30)) return undefined;
+      if (route.features.some((f) => (f.river ?? ['tunnel', 'leap', 'village'].includes(f.kind)) && at > f.from - 30 && at < f.to + 30)) return undefined;
       if (zones.some((z) => z.side === side && at > z.from - 12 - reach && at < z.to + 12 + reach)) return undefined;
       const spot = this.spot(at, side, gap, turn);
       if (!this.usable(spot, gap * 0.8)) return undefined;
@@ -329,6 +348,60 @@ export class Roadside {
     for (const [along, gap, mood] of people) {
       const spot = this.spot(at + along, side, gap, mood === 'warn' ? -side * 0.9 : 0);
       if (this.usable(spot, 2.1, 0.9)) items.people.push(this.person(spot, mood, random()));
+    }
+    return items;
+  }
+
+  /** Two rows of houses, with people at the corners. */
+  private village(from: number, to: number): RoadsideItems {
+    const items = empty();
+    const random = seededRandom(this.stage.spec.seed * 431 + from * 17);
+    const church = random() < 0.5 ? 1 : -1;
+    for (const side of [1, -1] as const) {
+      let at = from + 2 + random() * 3;
+      let last = -1;
+      for (let n = 0; ; n++) {
+        let brand = side === church && n === 3 ? CHURCH : Math.floor(random() * CHURCH);
+        if (brand === last) brand = (brand + 1) % CHURCH;
+        const width = HOUSES[brand]?.width ?? 8;
+        // Route points are a metre apart, and closer together inside the bend.
+        const middle = Math.ceil(at + width * 0.52);
+        if (middle + width / 2 > to) break;
+        items.props.push({ ...this.spot(middle, side, 1.25), kind: 'house', brand });
+        last = brand;
+        at = middle + width * 0.52 + 0.1;
+        if (n % 3 !== 1 || at + 6 > to) continue;
+        // A lane between the houses, full of people.
+        for (const along of [1, 3]) items.props.push({ ...this.spot(at + 0.6 + along, side, 1.7), kind: 'barrier', brand: 4 });
+        for (let p = 0; p < 7; p++) {
+          const spot = this.spot(at + 0.8 + (p % 4) * 1.05 + random() * 0.4, side, 2.6 + Math.floor(p / 4) * 0.9 + random() * 0.4, (random() - 0.5) * 0.6);
+          const pick = random();
+          items.people.push(this.person(spot, pick < 0.3 ? 'watch' : pick < 0.7 ? 'cheer' : 'wave', random()));
+        }
+        at += 5.4;
+      }
+    }
+    return items;
+  }
+
+  /** The best seats of the stage: crowds along both sides of a big jump. */
+  private fans(from: number, to: number): RoadsideItems {
+    const items = empty();
+    const random = seededRandom(this.stage.spec.seed * 257 + from * 13);
+    for (const side of [1, -1] as const) {
+      for (let i = from - 6; i < to + 16; i += 2) {
+        const spot = this.spot(i, side, 3.4);
+        if (this.usable(spot, 2.6)) items.props.push({ ...spot, kind: 'barrier', brand: 4 });
+      }
+      for (let i = from - 5; i < to + 15; i += 0.9) {
+        const spot = this.spot(i + random() * 0.5, side, 4.1 + random() * 2.6, (random() - 0.5) * 0.7);
+        const pick = random();
+        if (this.usable(spot, 3.2, 0.8)) items.people.push(this.person(spot, pick < 0.25 ? 'watch' : pick < 0.7 ? 'cheer' : 'wave', random()));
+      }
+      for (let i = from; i < to + 14; i += 9) {
+        const spot = this.spot(i, side, 3.8);
+        if (this.usable(spot, 2.6)) items.props.push({ ...spot, kind: 'flag', brand: Math.floor(random() * BRANDS.length) });
+      }
     }
     return items;
   }

@@ -42,6 +42,7 @@ Done:
 - Free look with the mouse while driving, from outside and in the cockpit.
 - Marshal in work clothes with a flag, start lights, 3-2-1 start, finish, results, best time per stage and weather.
 - Driver and co-driver in the car, pace notes on screen and spoken by a recorded, natural voice in Italian and English over a helmet intercom. The co-driver also comments on crashes, spins, damage, splits, jumps, drifts, and a record in sight, when the notes leave time for it.
+- Borgo dei Falchi, an eighth stage, and the open world have tunnels with lamps and an echo, villages with houses tight against the road, big jumps between crowds, and deep fords. Custom stages do not, so that old codes keep giving the same road.
 - 21 awards. Five of them also open a prize for the garage: two rims and three graphics (`PRIZES` in `awards.ts`).
 - In the cockpit the driver's arms, in suit and gloves, hold the wheel and turn with it. The right hand takes the handbrake lever and pulls it.
 - Animals crossing (stags, does, boars, camels), others grazing, road signs, minimap.

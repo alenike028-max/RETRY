@@ -11,6 +11,8 @@ export interface SoundFrame {
   readonly ground: GroundInput;
   /** Another car nearby. `pan` goes from -1, left, to 1, right. */
   readonly other: { readonly engine: EngineInput; readonly loudness: number; readonly pan: number } | null;
+  /** 0 in the open, 1 inside a tunnel. */
+  readonly tunnel: number;
 }
 
 /** Engine, road, weather, and impacts. Everything is computed, so there are no recordings to license. */
@@ -119,7 +121,7 @@ export class GameAudio {
     set(this.exhaust.gain.gain, inside ? 0.6 : 0.72);
     set(this.bay.filter.frequency, inside ? 7000 : 9500);
     set(this.bay.gain.gain, inside ? 0.95 : 0.5);
-    set(this.echo.gain, inside ? 0.05 : 0.2);
+    set(this.echo.gain, (inside ? 0.05 : 0.2) + (inside ? 0.4 : 0.75) * frame.tunnel);
     this.engine?.port.postMessage(frame.engine);
     const scrape = Math.max(frame.ground.scrape, this.contact.rubbing(c.currentTime));
     this.ground?.port.postMessage({ ...frame.ground, scrape } satisfies GroundInput);

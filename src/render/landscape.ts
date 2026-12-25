@@ -24,11 +24,14 @@ import { createGroundMaterial } from './groundMaterial';
 import { DETAIL_LAYER, InstancePool, isDistant } from './instances';
 import { barrierParts, type PropPart, signParts } from './props';
 import { snowCovered } from './snow';
+import { Tunnels } from './tunnel';
 import type { Dust } from './dust';
 import { type ParkedModels, plainParts, RoadsideView } from './roadsideView';
 import { Vegetation } from './vegetation';
 
-const SIGNS: readonly SignKind[] = ['left', 'right', 'hairpinLeft', 'hairpinRight', 'jump', 'crest', 'narrow', 'animals', 'ford', 'bridge'];
+const SIGNS: readonly SignKind[] = ['left', 'right', 'hairpinLeft', 'hairpinRight', 'jump', 'crest', 'narrow', 'animals', 'ford', 'bridge', 'tunnel', 'village'];
+/** The walls of a tunnel are drawn with the tunnel. */
+type DrawnBarrier = Exclude<BarrierKind, 'tunnel'>;
 const SKIRT = 7;
 /** Coarse terrain is lowered under the fine tiles around the road. */
 const FAR_SINK = 7;
@@ -60,7 +63,8 @@ export class Landscape {
   private readonly ground: MeshStandardNodeMaterial;
   private readonly water: MeshPhysicalNodeMaterial;
   private readonly meshes = new Map<string, Mesh[]>();
-  private readonly barriers: Record<BarrierKind, InstancePool>;
+  private readonly barriers: Record<DrawnBarrier, InstancePool>;
+  private readonly tunnels: Tunnels;
   private readonly signs = new Map<SignKind, InstancePool>();
   private readonly decks: InstancePool;
   /** Stone bridges. Without their model, plain slabs carry the road. */
@@ -70,6 +74,7 @@ export class Landscape {
   constructor(noise: DataTexture, detail: DataTexture, plants: Model | null, atlas: Texture, parked: ParkedModels) {
     this.ground = createGroundMaterial(noise, detail);
     this.water = waterMaterial(noise);
+    this.tunnels = new Tunnels(this.ground, noise);
     const { scenery } = parked;
     this.plants = new Vegetation(plants, atlas, rockParts(scenery));
     this.roadside = new RoadsideView(parked);
@@ -157,7 +162,7 @@ export class Landscape {
     const one = new Vector3(1, 1, 1);
     const at = (x: number, y: number, z: number, yaw: number, pitch = 0, scale = one): Matrix4 =>
       new Matrix4().compose(new Vector3(x, y, z), turn.setFromEuler(euler.set(pitch, yaw, 0, 'YXZ')).clone(), scale);
-    for (const kind of Object.keys(this.barriers) as BarrierKind[]) {
+    for (const kind of Object.keys(this.barriers) as DrawnBarrier[]) {
       // The stone bridge has parapets of its own.
       if (kind === 'bridge' && this.bridges) continue;
       // The front of a barrier faces the road.
@@ -174,7 +179,13 @@ export class Landscape {
     const from = s.number * SECTION;
     const slabs = (this.bridges ? [] : s.decks).map((d) => at(d.x, d.y - 0.47, d.z, d.yaw, 0, new Vector3(d.width, 0.86, 2.05)));
     for (const f of route.features) {
-      if (!f.river || f.from < from || f.from >= from + SECTION) continue;
+      if (f.from < from || f.from >= from + SECTION) continue;
+      if (f.kind === 'tunnel') {
+        const built = this.tunnels.build(stage, f);
+        this.root.add(...built);
+        this.meshes.set(s.key, [...(this.meshes.get(s.key) ?? []), ...built]);
+      }
+      if (!f.river) continue;
       const mesh = new Mesh(riverGeometry(f.river), this.water);
       mesh.receiveShadow = true;
       mesh.renderOrder = 1;

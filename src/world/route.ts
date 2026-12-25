@@ -31,7 +31,7 @@ export interface Feature {
   readonly river?: River;
 }
 
-export type BarrierKind = 'rail' | 'concrete' | 'wood' | 'bridge';
+export type BarrierKind = 'rail' | 'concrete' | 'wood' | 'bridge' | 'tunnel';
 
 export interface Barrier {
   readonly from: number;
@@ -63,6 +63,9 @@ export function riverCentre(river: River, x: number): number {
   const free = Math.min(1, Math.max(0, (d - 25) / 60));
   return river.z + Math.sin((x - river.x) * 0.021) * 9 * free;
 }
+
+/** Metres from the road edge to a tunnel's walls, and the height of the hill over it. */
+export const TUNNEL = { wall: 1, hill: 8.5 } as const;
 
 /** Low, broad landforms the road follows. */
 export function landAt(x: number, z: number, hills: number): number {
@@ -323,19 +326,20 @@ export class Route {
     };
     switch (kind) {
       case 'bridge':
+      case 'torrent':
       case 'ford': {
         this.straighten();
         this.straight(RIVER_REACH, undefined, undefined, true);
         const from = this.count;
-        const size = kind === 'bridge' ? 52 : 56;
-        const dip = (s: number): number => (kind === 'ford' ? -0.8 * (1 - Math.cos((2 * Math.PI * s) / size)) : 0);
+        const size = kind === 'bridge' ? 52 : kind === 'ford' ? 56 : 72;
+        const dip = (s: number): number => (kind === 'bridge' ? 0 : -(kind === 'ford' ? 0.8 : 1.05) * (1 - Math.cos((2 * Math.PI * s) / size)));
         this.straight(size, dip, undefined, true);
         const middle = from + size / 2;
         const y = this.y(middle);
         const river: River =
           kind === 'bridge'
             ? { x: this.x(middle), z: this.z(middle), level: y - 5, halfWidth: 9, bank: 20 }
-            : { x: this.x(middle), z: this.z(middle), level: y + 0.45, halfWidth: 6, bank: 20 };
+            : { x: this.x(middle), z: this.z(middle), level: y + (kind === 'ford' ? 0.45 : 0.78), halfWidth: kind === 'ford' ? 6 : 9, bank: 20 };
         this.features.push({ kind, from, to: this.count, river });
         note(from, size);
         if (kind === 'bridge') {
@@ -345,20 +349,50 @@ export class Route {
         this.straight(RIVER_REACH, undefined, undefined, true);
         return;
       }
+      case 'leap':
       case 'jump':
       case 'crest': {
-        this.straight(30);
+        this.straight(kind === 'leap' ? 55 : 30);
         const from = this.count;
-        const [rise, up, down] = kind === 'jump' ? [1.5, 18, 26] : [1.3, 34, 34];
+        const [rise, up, down] = kind === 'jump' ? [1.5, 18, 26] : kind === 'leap' ? [2.3, 24, 38] : [1.3, 34, 34];
         const shape = (s: number): number => {
           const t = s < up ? s / up : 1 - (s - up) / down;
           // A jump keeps climbing to its lip; a crest rounds off.
-          return rise * (kind === 'jump' && s < up ? t ** 1.35 : t * t * (3 - 2 * t));
+          return rise * (kind !== 'crest' && s < up ? t ** 1.35 : t * t * (3 - 2 * t));
         };
         this.straight(up + down, shape);
         this.features.push({ kind, from, to: this.count });
         note(from, up + down);
-        this.straight(kind === 'jump' ? 60 : 30);
+        this.straight(kind === 'leap' ? 90 : kind === 'jump' ? 60 : 30);
+        return;
+      }
+      case 'tunnel': {
+        this.straight(24);
+        const from = this.count;
+        const size = 110 + Math.round(this.random() * 50);
+        this.straight(size);
+        this.features.push({ kind, from, to: this.count });
+        note(from, size);
+        this.straight(24);
+        for (const side of [1, -1] as const) this.barriers.push({ from: from - 1, to: from + size + 1, side, offset: this.spec.halfWidth + TUNNEL.wall, kind: 'tunnel' });
+        return;
+      }
+      case 'village': {
+        const { halfWidth } = this.spec;
+        this.straight(26, undefined, undefined, true);
+        const from = this.count;
+        // Straight, a gentle bend between the houses, and straight again.
+        const side = this.heading > 0 ? -1 : 1;
+        const [lead, turn] = [46, 38];
+        const size = lead * 2 + turn;
+        for (let s = 0; s < size; s++) {
+          const t = Math.min(1, (s + 1) / 16, (size - s) / 16);
+          const ramp = Math.max(0, Math.min(1, (s - lead) / 8, (lead + turn - s) / 8));
+          this.push((side * ramp) / 125, 0, halfWidth - (halfWidth - 3.3) * t * t * (3 - 2 * t), true);
+        }
+        this.features.push({ kind, from, to: this.count });
+        note(from, size);
+        this.straight(20, undefined, undefined, true);
         return;
       }
       case 'narrow': {

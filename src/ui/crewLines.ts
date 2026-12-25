@@ -71,7 +71,7 @@ export const countLine = (call: number, language: Language): string => (call > 0
 
 export const slowCarLine = (language: Language): string => (language === 'it' ? 'attenzione, auto lenta davanti' : 'caution, slow car ahead');
 
-const PLAIN: readonly NoteKind[] = ['jump', 'crest', 'bridge', 'ford', 'narrow', 'animals', 'accident'];
+const PLAIN: readonly NoteKind[] = ['jump', 'crest', 'bridge', 'ford', 'narrow', 'animals', 'accident', 'tunnel', 'village', 'leap', 'torrent'];
 
 /** Every line there is, for the script that records them. */
 export function allLines(language: Language): string[] {

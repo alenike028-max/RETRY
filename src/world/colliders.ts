@@ -1,7 +1,7 @@
 import type RAPIER_NS from '@dimforge/rapier3d-compat';
 import { Euler, Quaternion } from 'three';
 import { RAPIER } from './physicsWorld';
-import type { PropKind } from './roadside';
+import { HOUSES, type Prop, type PropKind } from './roadside';
 import type { Section, Tile } from './tile';
 
 /** Collision groups: membership in the high half, what it touches in the low half. */
@@ -38,6 +38,12 @@ const SOLID: Readonly<Partial<Record<PropKind, readonly (readonly [number, numbe
   gate: [[0.45, 2.5, 0.45, 6.2, 2.5, 0], [0.45, 2.5, 0.45, -6.2, 2.5, 0]],
   post: [[0.25, 2.7, 0.25, 0, 2.7, 0]],
   podium: [[4.2, 0.5, 2, 0, -0.1, -0.6], [4.2, 1.8, 0.1, 0, 2.1, -2.5]],
+};
+
+const boxesOf = ({ kind, brand }: Prop): readonly (readonly [number, number, number, number, number, number])[] => {
+  const house = kind === 'house' ? HOUSES[brand] : undefined;
+  if (house) return [[house.width / 2, house.height / 2, house.depth / 2, 0, house.height / 2, -house.depth / 2]];
+  return SOLID[kind] ?? [];
 };
 
 export function addTileColliders(world: RAPIER_NS.World, tile: Tile): RAPIER_NS.Collider[] {
@@ -80,7 +86,7 @@ export function addSectionColliders(world: RAPIER_NS.World, section: Section): R
   );
   const barriers = section.barriers.map((b) => {
     turn.setFromEuler(euler.set(b.pitch, b.yaw, 0, 'YXZ'));
-    const thick = b.kind === 'concrete' ? 0.24 : 0.12;
+    const thick = b.kind === 'concrete' || b.kind === 'tunnel' ? 0.24 : 0.12;
     return world.createCollider(
       RAPIER.ColliderDesc.cuboid(thick, BARRIER_HEIGHT / 2 + 0.2, b.length / 2 + 0.08)
         .setTranslation(b.x, b.y + BARRIER_HEIGHT / 2 - 0.2, b.z)
@@ -91,7 +97,7 @@ export function addSectionColliders(world: RAPIER_NS.World, section: Section): R
     );
   });
   const props = section.props.flatMap((p) =>
-    (SOLID[p.kind] ?? []).map(([w, h, d, x, y, z]) => {
+    boxesOf(p).map(([w, h, d, x, y, z]) => {
       const [s, c] = [Math.sin(p.yaw), Math.cos(p.yaw)];
       return world.createCollider(
         RAPIER.ColliderDesc.cuboid(w, h, d)

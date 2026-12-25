@@ -4,8 +4,8 @@ import type { Trouble } from '../game/rivals';
 import { type Language, STRINGS } from './i18n';
 
 const FEATURES = {
-  it: { jump: 'attenzione, salto', crest: 'dosso', bridge: 'ponte', ford: 'attenzione, guado', narrow: 'strettoia', animals: 'pericolo, animali', accident: 'pericolo, auto ferma' },
-  en: { jump: 'caution, jump', crest: 'crest', bridge: 'bridge', ford: 'caution, water splash', narrow: 'narrows', animals: 'danger, animals', accident: 'danger, car stopped' },
+  it: { jump: 'attenzione, salto', crest: 'dosso', bridge: 'ponte', ford: 'attenzione, guado', narrow: 'strettoia', animals: 'pericolo, animali', accident: 'pericolo, auto ferma', tunnel: 'galleria', village: 'paese, strada stretta', leap: 'attenzione, grande salto', torrent: 'attenzione, guado profondo' },
+  en: { jump: 'caution, jump', crest: 'crest', bridge: 'bridge', ford: 'caution, water splash', narrow: 'narrows', animals: 'danger, animals', accident: 'danger, car stopped', tunnel: 'tunnel', village: 'village, tight road', leap: 'caution, big jump', torrent: 'caution, deep water' },
 } as const;
 
 /** Said when the weather starts to turn. */

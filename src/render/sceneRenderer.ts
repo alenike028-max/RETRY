@@ -71,6 +71,8 @@ export interface WorldFrame {
   readonly dt: number;
   /** Brightness multiplier. The title screen is darker, so its text stays easy to read. */
   readonly dim: number;
+  /** 0 in the open, 1 inside a tunnel. */
+  readonly shade: number;
 }
 
 export class SceneRenderer {
@@ -231,7 +233,7 @@ export class SceneRenderer {
     this.skids.update(vehicle.wheels, this.left, vehicle.speed);
   }
 
-  renderWorld({ vehicle, target, rig, car, dt, dim }: WorldFrame, blending: boolean): void {
+  renderWorld({ vehicle, target, rig, car, dt, dim, shade }: WorldFrame, blending: boolean): void {
     if (this.car) {
       this.car.root.position.copy(target.position);
       this.car.root.quaternion.copy(target.rotation);
@@ -246,11 +248,15 @@ export class SceneRenderer {
     }
     if (rig.seated) this.seeThroughGlass();
     ENV.car.value.copy(target.position);
-    ENV.shelter.value = rig.seated ? 2.1 : 0.4;
+    // The rain stays outside a tunnel.
+    ENV.shelter.value = shade > 0 ? 3 + 30 * shade : rig.seated ? 2.1 : 0.4;
     this.sky.follow(this.camera.position);
     this.landscape.update(this.camera.position);
     const w = this.weather;
-    if (w) this.renderer.toneMappingExposure = w.exposure * dim;
+    if (w) {
+      this.renderer.toneMappingExposure = w.exposure * dim;
+      this.scene.environmentIntensity = w.ambient + (Math.min(w.ambient, Math.max(0.3, w.ambient * 0.25)) - w.ambient) * shade;
+    }
     if (w) this.rain.update(w.rain, w.snow, target.velocity);
     if (dt > 0) {
       ENV.clock.value += dt;

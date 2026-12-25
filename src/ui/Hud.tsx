@@ -145,7 +145,7 @@ function PaceNotes() {
   return (
     <ol className="notes">
       {notes.map(({ note, distance }) => {
-        const danger = ['jump', 'ford', 'animals', 'narrow', 'hairpin', 'accident'].includes(note.kind);
+        const danger = ['jump', 'leap', 'ford', 'torrent', 'village', 'animals', 'narrow', 'hairpin', 'accident'].includes(note.kind);
         return (
           <li key={note.index} className={danger ? 'danger' : ''}>
             <NoteIcon note={note} />

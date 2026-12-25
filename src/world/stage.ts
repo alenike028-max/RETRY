@@ -1,7 +1,7 @@
 import type { SurfaceId } from '../physics/surfaces';
 import type { Ground } from '../physics/vehicle';
 import { fbm } from './noise';
-import { landAt, type River, riverCentre, Route, START_INDEX } from './route';
+import { type Feature, landAt, type River, riverCentre, Route, START_INDEX, TUNNEL } from './route';
 import { Roadside } from './roadside';
 import type { StageSpec } from './stages';
 
@@ -11,6 +11,8 @@ const SHOULDER = 22;
 const REACH = 32;
 /** Width of the level ground of a service park, on each side of the road. */
 const PARK = 21;
+/** The same in a village, under its houses. */
+const YARDS = 11;
 /** Metres between checkpoints. */
 const CHECKPOINT_EVERY = 800;
 /** Rivers fade out of the game this far from the road. */
@@ -36,6 +38,8 @@ export class Stage implements Ground {
   /** Snow lies on everything. */
   snowy: boolean;
   private readonly checkpoints: number[] = [];
+  private villages: Feature[] = [];
+  private tunnels: Feature[] = [];
 
   constructor(
     readonly spec: StageSpec,
@@ -47,6 +51,7 @@ export class Stage implements Ground {
     this.snowy = fresh || spec.frozen === true;
     this.route = new Route(spec);
     if (spec.endless) this.route.extend(2200);
+    this.survey();
     this.finish = spec.endless ? Infinity : START_INDEX + spec.length;
     this.roadside = new Roadside(this, luck);
     this.roadside.plan();
@@ -55,7 +60,14 @@ export class Stage implements Ground {
   /** Grows an endless stage. */
   extend(wanted: number): void {
     this.route.extend(wanted);
+    this.survey();
     this.roadside.plan();
+  }
+
+  private survey(): void {
+    const { features } = this.route;
+    this.villages = features.filter((f) => f.kind === 'village');
+    this.tunnels = features.filter((f) => f.kind === 'tunnel');
   }
 
   /** Route point of the n-th checkpoint, or Infinity after the last one. */
@@ -80,7 +92,32 @@ export class Stage implements Ground {
   flatAt(index: number): number {
     const start = 1 - smooth(START_INDEX + 45, START_INDEX + 75, index);
     const finish = this.finish < Infinity ? smooth(this.finish - 40, this.finish - 10, index) : 0;
-    return PARK * Math.max(start, finish);
+    return Math.max(PARK * Math.max(start, finish), YARDS * this.villageAt(index));
+  }
+
+  /** 0 outside, 1 among the houses. */
+  private villageAt(index: number): number {
+    for (const f of this.villages) if (index > f.from - 14 && index < f.to + 14) return Math.min(smooth(f.from - 14, f.from, index), 1 - smooth(f.to, f.to + 14, index));
+    return 0;
+  }
+
+  /** 0 in the open, 1 well inside a tunnel. */
+  tunnelAt(index: number): number {
+    const f = this.tunnelNear(index, 0);
+    return f ? Math.min(1, (index - f.from) / 14, (f.to - index) / 14) : 0;
+  }
+
+  /** The tunnel at a route point, or within `reach` metres of it. */
+  tunnelNear(index: number, reach: number): Feature | undefined {
+    return this.tunnels.find((f) => index >= f.from - reach && index <= f.to + reach);
+  }
+
+  /** Whole hill over a tunnel, before it falls away to the sides and the ends. */
+  hillAt(index: number, gap: number): number {
+    const f = this.tunnelNear(index, 0);
+    if (!f) return 0;
+    const slope = 3 + Math.max(0, gap - 4.5) * 1.5;
+    return Math.min(smooth(0, slope, index - f.from), smooth(0, slope, f.to - index)) * (1 - smooth(10, 25, gap));
   }
 
   /**
@@ -95,17 +132,27 @@ export class Stage implements Ground {
     return this.terrainAt(x, z);
   }
 
+  /** What a camera has to stay above. Inside a tunnel this is the road, not the hill. */
+  floorAt(x: number, z: number): number {
+    const near = this.route.nearest(x, z, 16);
+    if (near.distance < Infinity && near.distance < this.route.half(near.index) + 9 && this.tunnelNear(near.index, 4)) return near.height;
+    return this.heightAt(x, z);
+  }
+
   /** Land height, ignoring bridges. */
   terrainAt(x: number, z: number): number {
     const { route } = this;
     const near = route.nearest(x, z, REACH + this.parkReach(z), true);
     const d = near.distance - route.half(near.index) - this.flatAt(near.index);
     if (d <= VERGE) return near.height;
+    // `near` is reused by the calls below.
+    const { height, index } = near;
+    const hill = this.hillAt(index, d) * smooth(2.4, 4.2, d);
     const wild = this.wildAt(x, z);
-    if (d >= SHOULDER) return wild;
-    const { height } = near;
-    const shoulder = height + (this.roadsAround(x, z) - height) * smooth(VERGE, VERGE + 5, d);
-    return shoulder + (wild - shoulder) * smooth(VERGE, SHOULDER, d);
+    if (d >= SHOULDER && hill === 0) return wild;
+    const shoulder = d >= SHOULDER ? wild : height + (this.roadsAround(x, z) - height) * smooth(VERGE, VERGE + 5, d);
+    const land = shoulder + (wild - shoulder) * smooth(VERGE, SHOULDER, d);
+    return land + Math.max(0, height + TUNNEL.hill - land) * hill;
   }
 
   /** Distance to the road centre and position along it. Reused object: read it before the next call. */
@@ -161,7 +208,10 @@ export class Stage implements Ground {
   /** Straightest point near `wanted`, away from bridges, water, and jumps. */
   private clearSpot(wanted: number): number {
     const { route } = this;
-    if (this.spec.endless) route.extend(wanted + 200);
+    if (this.spec.endless) {
+      route.extend(wanted + 200);
+      this.survey();
+    }
     let best = wanted;
     let least = Infinity;
     for (let k = 0; k <= 130; k += 5) {
@@ -178,6 +228,7 @@ export class Stage implements Ground {
   /** How much further to look for the road, near a service park. */
   private parkReach(z: number): number {
     const { route } = this;
+    for (const f of this.villages) if (z > route.z(f.from) - REACH - 40 && z < route.z(f.to) + REACH + 40) return PARK;
     const nearStart = z < route.z(START_INDEX + 75) + REACH + PARK;
     return nearStart || (this.finish < Infinity && z > route.z(this.finish - 40) - REACH - PARK) ? PARK : 0;
   }

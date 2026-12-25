@@ -176,9 +176,9 @@ describe('awards', () => {
   });
   it('adds up what was done over many runs', () => {
     let stats = NO_STATS;
-    for (const stage of ['mulini', 'lupo', 'bianco', 'dune', 'nero', 'foresta']) stats = countRun(stats, { ...run, stage });
+    for (const stage of ['mulini', 'lupo', 'bianco', 'dune', 'nero', 'foresta', 'lanterne']) stats = countRun(stats, { ...run, stage });
     expect(ids({ stage: 'nero' }, stats, ['first'])).toEqual([]);
-    expect(ids({ stage: 'lanterne' }, stats, ['first'])).toEqual(['explorer']);
+    expect(ids({ stage: 'borgo' }, stats, ['first'])).toEqual(['explorer']);
     expect(ids({ finished: false, stage: 'foresta' }, stats, ['first'])).toEqual([]);
   });
   it('has a different name and a reward for each', () => {

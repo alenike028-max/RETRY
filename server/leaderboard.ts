@@ -3,7 +3,7 @@
 import { dailyFor, dayOf } from './daily.js';
 import { CUSTOM, planOfId } from './stageCode.js';
 
-export const LENGTHS: Readonly<Record<string, number>> = { mulini: 3000, lupo: 5000, bianco: 4000, dune: 3400, nero: 3200, foresta: 6200, lanterne: 4600 };
+export const LENGTHS: Readonly<Record<string, number>> = { mulini: 3000, lupo: 5000, bianco: 4000, dune: 3400, nero: 3200, foresta: 6200, lanterne: 4600, borgo: 5400 };
 export const WEATHERS: readonly string[] = ['sun', 'sunset', 'rain', 'snow', 'fog', 'wind', 'night'];
 export const CARS: readonly string[] = ['yfour', 'rx20', 'tr3', 'hfour', 'retry4'];
 const MODES: readonly string[] = ['arcade', 'simcade'];

@@ -1,7 +1,7 @@
 import type { SurfaceId } from '../physics/surfaces';
 import type { WeatherId } from './weather';
 
-export type FeatureKind = 'bridge' | 'ford' | 'jump' | 'crest' | 'narrow' | 'animals';
+export type FeatureKind = 'bridge' | 'ford' | 'jump' | 'crest' | 'narrow' | 'animals' | 'tunnel' | 'village' | 'leap' | 'torrent';
 export type Biome = 'forest' | 'alpine' | 'nordic' | 'desert' | 'moor';
 
 export interface StageSpec {
@@ -70,11 +70,17 @@ export const STAGES: readonly StageSpec[] = [
     surfaces: [[0, 'asphalt'], [0.45, 'gravel']], features: ['crest', 'narrow', 'jump', 'bridge', 'crest', 'narrow'],
     twist: 0.65, hills: 0.9, halfWidth: 4.1, weather: 'night',
   },
+  {
+    id: 'borgo', name: 'Borgo dei Falchi', location: 'Liguria, Italia', length: 5400, seed: 167, biome: 'forest',
+    surfaces: [[0, 'asphalt'], [0.26, 'gravel'], [0.74, 'asphalt']],
+    features: ['village', 'leap', 'tunnel', 'torrent', 'bridge', 'leap', 'tunnel', 'village'],
+    twist: 0.55, hills: 0.9, halfWidth: 4.1, weather: 'sunset',
+  },
 ];
 
 /** Never ends. The seed, first surface, and weather are drawn for each run. */
 export const OPEN_WORLD: StageSpec = {
   id: 'open', name: 'Mondo aperto', location: 'Percorso infinito', length: 0, endless: true, seed: 1, biome: 'forest',
-  surfaces: [], features: ['bridge', 'crest', 'animals', 'jump', 'ford', 'narrow'],
+  surfaces: [], features: ['bridge', 'crest', 'village', 'jump', 'tunnel', 'animals', 'ford', 'leap', 'narrow', 'torrent'],
   twist: 0.6, hills: 0.9, halfWidth: 4.1, weather: 'sun',
 };

@@ -85,7 +85,7 @@ export class Game {
   readonly music = new MusicPlayer();
   private readonly stepper = new FixedStepper(PHYSICS_DT);
   private readonly input = new InputManager((action) => this.act(action));
-  private readonly rig = new CameraRig({ heightAt: (x, z) => this.session?.stage.heightAt(x, z) ?? 0 });
+  private readonly rig = new CameraRig({ heightAt: (x, z) => this.session?.stage.floorAt(x, z) ?? 0 });
   private readonly audio = new GameAudio();
   private readonly voice = new CoDriverVoice();
   private chatter = new Chatter();
@@ -690,7 +690,8 @@ export class Game {
     this.lessonOver = 0;
     this.applyProfile(profile);
     this.rig.eye.set(...car.spec.eye);
-    this.lights = weather === 'night' || weather === 'fog' || weather === 'rain';
+    // Switched on before the start: doing it at the mouth of a tunnel would make the picture stop for a moment.
+    this.lights = weather === 'night' || weather === 'fog' || weather === 'rain' || spec.features.includes('tunnel');
     this.wipersOn = weather === 'rain' || weather === 'snow';
     this.sky = weather;
     this.glass = new Windscreen();
@@ -963,6 +964,7 @@ export class Game {
           wiper: stroke(this.glass.phase),
           ahead,
         },
+        shade: session.stage.tunnelAt(session.index),
       },
       session.weather.moving,
     );
@@ -1184,7 +1186,8 @@ export class Game {
 
   private updateGlass(session: Session, dt: number): void {
     const inside = this.rig.seated;
-    const { rain, snow } = session.weather.now;
+    const open = 1 - session.stage.tunnelAt(session.index);
+    const [rain, snow] = [session.weather.now.rain * open, session.weather.now.snow * open];
     const { glass } = this;
     if (glass.update(dt, { rain, snow, wipers: this.wipersOn }) && inside) this.audio.wipe();
     this.mud = Math.max(0, this.mud - dt * 0.09);
@@ -1254,6 +1257,8 @@ export class Game {
       this.airborne = 0;
     }
     const inside = this.rig.view === 'cockpit' && !resting;
+    const { stage, index } = this.session ?? {};
+    const shade = stage && index !== undefined ? stage.tunnelAt(index) : 0;
     this.audio.update({
       engine: {
         rpm: vehicle.drivetrain.rpm,
@@ -1267,8 +1272,8 @@ export class Game {
         speed: vehicle.speed,
         slide: Math.min(Math.max(slide, 0), 1),
         surface: vehicle.wheels.find((w) => w.grounded)?.surface ?? 'asphalt',
-        rain: weather.now.rain,
-        wind: weather.now.wind,
+        rain: weather.now.rain * (1 - shade),
+        wind: weather.now.wind * (1 - shade),
         inside,
         contact,
         scrape,
@@ -1276,6 +1281,7 @@ export class Game {
         level: 1,
       },
       other: this.nearbyEngine(),
+      tunnel: shade,
     });
   }
 

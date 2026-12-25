@@ -31,8 +31,8 @@ describe('challenge of the day', () => {
       seen.weather.add(c.weather);
       seen.car.add(c.car);
     }
-    // The night special stays out, so that past and present challenges never change.
-    expect(seen.stage.size).toBe(STAGES.length - 1);
+    // The night special and the village stay out, so that past and present challenges never change.
+    expect(seen.stage.size).toBe(STAGES.length - 2);
     expect(seen.weather.size).toBe(WEATHER_IDS.length);
     expect(seen.car.size).toBeGreaterThan(3);
   });

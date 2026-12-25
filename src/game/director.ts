@@ -45,6 +45,9 @@ export class Director {
   }
 
   shotAt(index: number): Shot {
+    // Only a camera on the car can see into a tunnel.
+    const tunnel = this.stage.tunnelNear(index, 1);
+    if (tunnel) return { kind: 'onboard', from: tunnel.from, to: tunnel.to };
     const shot = this.shots.find((s) => index < s.to) ?? this.shots.at(-1);
     if (!shot) throw new Error('No shots');
     return shot;
@@ -85,7 +88,9 @@ export class Director {
     const { route } = stage;
     const random = seededRandom(stage.spec.seed * 97 + number * 389);
     random();
-    const middle = Math.min(route.count - 1, stage.start + Math.round((number + 0.5 + (random() - 0.5) * 0.4) * SPACING));
+    let middle = Math.min(route.count - 1, stage.start + Math.round((number + 0.5 + (random() - 0.5) * 0.4) * SPACING));
+    const tunnel = stage.tunnelNear(middle, 15);
+    if (tunnel) middle = middle < (tunnel.from + tunnel.to) / 2 ? tunnel.from - 15 : tunnel.to + 15;
     // Positive curvature bends one way: stand on the other side.
     const bend = route.curvature(middle);
     const side = Math.abs(bend) > 0.004 ? -Math.sign(bend) : random() < 0.5 ? 1 : -1;

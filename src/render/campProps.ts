@@ -20,6 +20,7 @@ import type { Model } from './assets';
 import { ENV } from './environment';
 import { merge, type PropPart } from './props';
 import { snowCovered, whitened } from './snow';
+import { villageParts } from './village';
 
 /** Background and lettering of each invented sponsor. */
 /** Main and second colour of each team in `BRANDS`. */
@@ -286,6 +287,7 @@ export function campParts(pack: Model | null, scenery: Model | null = null): Rec
   };
   const bales = fromLand('hay_small', (g) => merge([g, g.clone().translate(0.03, 0.5, 0.04)]));
   return {
+    house: { variants: villageParts(), shared: [] },
     cabin: fromLand('cabin'),
     izba: fromLand('izba'),
     barn: fromLand('barn'),

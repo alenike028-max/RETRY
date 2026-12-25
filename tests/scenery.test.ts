@@ -116,3 +116,19 @@ describe('snow stage', () => {
     expect(weatherOn(forest, 'rain')).toBe('rain');
   });
 });
+
+it('gathers fans at the foot of the podium, off the road', () => {
+  const [spec] = STAGES;
+  if (!spec) throw new Error('no stages');
+  const stage = new Stage(spec, false, 7);
+  const podium = stage.roadside.podium();
+  if (!podium) throw new Error('no podium');
+  const near = stage.roadside.between(stage.finish, stage.finish + 90).people.filter((p) => Math.hypot(p.x - podium.x, p.z - podium.z) < 5 && p.team === undefined);
+  expect(near.length).toBeGreaterThan(10);
+  for (const p of near) {
+    expect(Math.sin(p.yaw) * (podium.x - p.x) + Math.cos(p.yaw) * (podium.z - p.z)).toBeGreaterThan(0);
+    const road = stage.route.nearest(p.x, p.z, stage.finish);
+    expect(road.distance).toBeGreaterThan(stage.route.half(road.index) + 1);
+  }
+  expect(new Stage(OPEN_WORLD, false, 7).roadside.podium()).toBeNull();
+});

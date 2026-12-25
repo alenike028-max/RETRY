@@ -4,16 +4,18 @@ import type { AwardId } from '../game/awards';
 import type { ShotKind } from '../game/director';
 import { FREE, type GameEvent } from '../game/event';
 import type { Pass, Trouble } from '../game/rivals';
+import type { Stretch } from '../game/lost';
 import type { LessonNews, LessonView } from '../game/school';
 import type { Trick } from '../game/style';
 import type { FinishedRun } from '../online/leaderboard';
 import type { PartDamage, PartId } from '../physics/damage';
 import type { SurfaceId } from '../physics/surfaces';
 import type { NoteKind, PaceNote } from '../world/route';
+import type { StageSpec } from '../world/stages';
 import type { WeatherId } from '../world/weather';
 import { loadProfile, type Profile, saveProfile } from './profile';
 
-export type Phase = 'loading' | 'intro' | 'menu' | 'garage' | 'countdown' | 'running' | 'paused' | 'finished' | 'retired' | 'replay' | 'error';
+export type Phase = 'loading' | 'intro' | 'menu' | 'garage' | 'countdown' | 'running' | 'paused' | 'finished' | 'retired' | 'podium' | 'replay' | 'error';
 export type Panel = 'controls' | 'graphics' | 'music' | 'credits' | null;
 export type GarageTab = 'cars' | 'stages' | 'career';
 export type ReplayCamera = 'auto' | ShotKind | 'free';
@@ -122,6 +124,8 @@ export interface GameState {
   /** Drift or jump under way. */
   trick: { readonly kind: Trick; readonly points: number } | null;
   payout: Payout | null;
+  /** Where time was won and lost against the ghost, once at the finish. */
+  lost: { readonly spec: StageSpec; readonly stretches: readonly Stretch[] } | null;
   /** Nearest rival, with metres ahead of the player; negative when behind. */
   near: { readonly name: string; readonly gap: number } | null;
   /** An overtaking that just happened. */
@@ -180,6 +184,7 @@ export const useGameStore = create<GameState>(() => ({
   style: 0,
   trick: null,
   payout: null,
+  lost: null,
   near: null,
   pass: null,
   lesson: null,

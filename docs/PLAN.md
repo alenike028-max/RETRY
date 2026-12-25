@@ -62,6 +62,11 @@ Done:
 - Replay with trackside, helicopter, drone, on-board, and free cameras, slow motion, and photos. Stages only, and only the run just driven.
 - Live gap to the ghost, style points for drifts and jumps, and 18 awards with credits.
 - Rivals on the road in championships: four of the seven start before or after the player, can be passed, and appear in the replay. Their wheels turn, their engines are heard, and they run wide, puncture, or retire.
+- Service park with the damaged car on show, a running clock, and suggested work.
+- Mechanics in team colours who lean over cars and carry tyres.
+- Race number, driver's name, and five graphics for every car, drawn on the bodywork.
+- Prize giving at the end of a championship: the top three on the podium, a cup, confetti, and fans.
+- Time won and lost against the ghost, stretch by stretch, on the results page.
 - Rally school: handbrake, drifting, and pace notes, with tasks checked while driving.
 - Custom stages: landscape, surface, length, bends, and hills, shared with a code. Each has its own leaderboard, kept for 90 days after its last run.
 

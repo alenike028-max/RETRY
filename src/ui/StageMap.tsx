@@ -43,6 +43,27 @@ export function useStageShape(spec: StageSpec): StageShape {
   }, [spec]);
 }
 
+/** The stage in pieces, each with a class of its own. */
+export function PaintedMap({ spec, pieces }: { spec: StageSpec; pieces: readonly { readonly from: number; readonly to: number; readonly tone: string }[] }) {
+  const { viewBox, start, size } = useStageShape(spec);
+  const paths = useMemo(() => {
+    const route = new Route(spec);
+    return pieces.map(({ from, to, tone }) => {
+      const points: string[] = [];
+      for (let i = from; i < to + 8; i += 8) points.push(`${route.z(Math.min(i, to)).toFixed(0)} ${route.x(Math.min(i, to)).toFixed(0)}`);
+      return { tone, from, path: `M${points.join('L')}` };
+    });
+  }, [spec, pieces]);
+  return (
+    <svg viewBox={viewBox} className="painted-map" aria-hidden="true">
+      {paths.map((p) => (
+        <path key={p.from} d={p.path} className={p.tone} />
+      ))}
+      <circle cx={start[0]} cy={start[1]} r={size * 0.014} />
+    </svg>
+  );
+}
+
 export function StageMap({ spec }: { spec: StageSpec }) {
   const { path, viewBox, start, end, size } = useStageShape(spec);
   return (

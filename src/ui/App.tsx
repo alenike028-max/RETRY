@@ -6,6 +6,8 @@ import { useGameStore } from '../state/store';
 import { stageById } from '../world/customStage';
 import { GameContext, useGame, useText } from './context';
 import { formatGap, formatTime } from './format';
+import { LostTime } from './LostTime';
+import { Podium } from './Podium';
 import { Garage } from './Garage';
 import { Hud } from './Hud';
 import { Challenge, Invitation, Verdict } from './Duel';
@@ -62,6 +64,8 @@ function Screen() {
     case 'finished':
     case 'retired':
       return <Results />;
+    case 'podium':
+      return <Podium />;
     case 'replay':
       return <Replay />;
     default:
@@ -170,7 +174,7 @@ function Pause() {
 function Results() {
   const text = useText();
   const game = useGame();
-  const { phase, time, distance, record, splits, finished, payout, canReplay, event } = useGameStore();
+  const { phase, time, distance, record, splits, finished, payout, canReplay, event, lost } = useGameStore();
   const inCup = event.kind === 'cup';
   if (event.kind === 'school') return <LessonResults />;
   return (
@@ -220,9 +224,15 @@ function Results() {
             {text.finalPlace}: {payout.place}°, +{payout.prize} {text.creditsUnit}
           </p>
         )}
-        <button type="button" className="primary" autoFocus onClick={() => void game?.play()}>
-          {inCup ? text.toService : text.again}
-        </button>
+        {payout?.place ? (
+          <button type="button" className="primary" autoFocus onClick={() => void game?.celebrate()}>
+            {text.toPodium}
+          </button>
+        ) : (
+          <button type="button" className="primary" autoFocus onClick={() => void game?.play()}>
+            {inCup ? text.toService : text.again}
+          </button>
+        )}
         {canReplay && (
           <button type="button" onClick={() => void game?.watchReplay()}>
             {text.watchReplay}
@@ -238,6 +248,7 @@ function Results() {
           {text.menu}
         </button>
       </section>
+      {lost && <LostTime {...lost} />}
       {finished?.ranked && <RunRanking run={finished} />}
     </main>
   );

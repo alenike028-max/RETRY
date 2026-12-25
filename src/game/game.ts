@@ -23,6 +23,7 @@ import { ENV } from '../render/environment';
 import { Marshal } from '../render/marshal';
 import { Gantry } from '../render/props';
 import { RivalCarView } from '../render/rivalCar';
+import { PodiumParty } from '../render/podium';
 import { SceneRenderer } from '../render/sceneRenderer';
 import type { Profile } from '../state/profile';
 import { type GarageTab, type Notice, type Panel, type ReplayCamera, updateProfile, useGameStore } from '../state/store';
@@ -44,6 +45,7 @@ import { FREE, type GameEvent, planRun, type RunPlan } from './event';
 import { FixedStepper } from './fixedStepper';
 import { decodeGhost, encodeGhost, GhostTrack } from './ghost';
 import { GhostGap } from './ghostGap';
+import { GapTrace } from './lost';
 import { loadGhost, saveGhost } from './ghostStorage';
 import { drawMap, healthOf } from './readout';
 import type { Rivals } from './rivals';
@@ -95,7 +97,8 @@ export class Game {
   private plan: RunPlan | null = null;
   private ghost: GhostCar | null = null;
   /** Comparison with the ghost, and the time to beat. */
-  private rival: { readonly gap: GhostGap; readonly time: number } | null = null;
+  private rival: { readonly gap: GhostGap; readonly time: number; readonly trace: GapTrace } | null = null;
+  private party: PodiumParty | null = null;
   /** The run that can be watched again. */
   private lastRun: { readonly tape: Tape; readonly plan: RunPlan; readonly phase: 'finished' | 'retired' } | null = null;
   private director: Director | null = null;
@@ -203,7 +206,7 @@ export class Game {
       const code = stage.slice(CUSTOM.length);
       updateProfile({ myStages: [code, ...myStages.filter((c) => c !== code)].slice(0, 8) });
     }
-    set({ phase: 'countdown', panel: null, inRun: true, count: null, time: 0, record: false, notice: null, splits: [], split: null, event, payout: null, canReplay: false, style: 0, trick: null, near: null, pass: null, lesson: this.trainer?.view ?? null, lessonNews: null });
+    set({ phase: 'countdown', panel: null, inRun: true, count: null, time: 0, record: false, notice: null, splits: [], split: null, event, payout: null, lost: null, canReplay: false, style: 0, trick: null, near: null, pass: null, lesson: this.trainer?.view ?? null, lessonNews: null });
     if (this.session) this.rig.snap(this.session.target);
   }
 
@@ -288,6 +291,42 @@ export class Game {
     return { prize, place };
   }
 
+  /** Prize giving for a cup that has just ended, on the steps in the finish camp. */
+  async celebrate(): Promise<void> {
+    const model = await loadModel('driver.glb');
+    const podium = this.session?.stage.roadside.podium();
+    if (!podium || get().payout?.place == null || this.party) return;
+    this.party = new PodiumParty(model);
+    this.party.root.position.set(podium.x, podium.y, podium.z);
+    this.party.root.rotation.y = podium.yaw;
+    this.view.add(this.party.root);
+    this.clock = 0;
+    set({ phase: 'podium' });
+  }
+
+  endCeremony(): void {
+    this.clearParty();
+    void this.play();
+  }
+
+  private clearParty(): void {
+    if (!this.party) return;
+    this.view.remove(this.party.root);
+    this.party.dispose();
+    this.party = null;
+  }
+
+  private podiumCamera({ stage }: Session, party: PodiumParty): void {
+    const { position: at, rotation } = party.root;
+    const a = rotation.y + Math.sin(this.clock * 0.22) * 0.42;
+    const far = 6.4 + 2.6 * Math.exp(-this.clock * 0.5);
+    this.eye.set(at.x + Math.sin(a) * far, at.y + 3.3, at.z + Math.cos(a) * far);
+    this.eye.y = Math.max(this.eye.y, stage.heightAt(this.eye.x, this.eye.z) + 2);
+    this.look.copy(at).setY(at.y + 1.5);
+    this.rig.view = 'chase';
+    this.rig.frame(this.eye, this.look, 46);
+  }
+
   // --- Replay ---
 
   async watchReplay(): Promise<void> {
@@ -365,7 +404,7 @@ export class Game {
       this.ghost = new GhostCar(model, new GhostTrack(frames));
       this.view.add(this.ghost.root);
       const { stage } = session;
-      this.rival = { gap: new GhostGap(frames, (x, z) => stage.road(x, z), stage.start), time: (sent ? leader?.time : own?.time) ?? 0 };
+      this.rival = { gap: new GhostGap(frames, (x, z) => stage.road(x, z), stage.start), time: (sent ? leader?.time : own?.time) ?? 0, trace: new GapTrace(stage.start) };
       set({ ghostOf: sent ? (leader?.name ?? '') : '' });
     })();
   }
@@ -744,13 +783,14 @@ export class Game {
       longestAir: session.style.longestAir, bestDrift: session.style.bestDrift, style,
     });
     const canReplay = !open && session.tape.length > 3;
+    const stretches = finished && this.rival ? this.rival.trace.stretches(session.stage.finish, session.stage.route.notes) : [];
     this.lastRun = canReplay ? { tape: session.tape, plan, phase } : null;
     this.dismissGhost();
     // The next visit to the title screen starts from the line again.
     this.stale = true;
     set({
       outlook: 1 + Math.floor(Math.random() * 1e6),
-      phase, record, finished, time: session.time, distance: session.distance, count: null, inRun: false, canReplay,
+      phase, record, finished, lost: stretches.length > 0 ? { spec, stretches } : null, time: session.time, distance: session.distance, count: null, inRun: false, canReplay,
       payout: { credits, prize: won?.prize ?? 0, place: won?.place ?? null, style, awards },
     });
   }
@@ -799,6 +839,10 @@ export class Game {
       this.ghost?.update(live ? session.time : 0, session.target.position);
       if (phase === 'menu' || phase === 'intro') this.menuCamera(session);
       else if (replay) this.replayCamera(session, dt);
+      else if (phase === 'podium' && this.party) {
+        this.party.update(dt);
+        this.podiumCamera(session, this.party);
+      }
       else this.rig.update(elapsed, session.target);
       this.poseMarshal(session, dt);
       if (replay?.rate === 0) this.audio.hush();
@@ -817,7 +861,7 @@ export class Game {
         dt: moving ? dt : 0,
         // Eyes adjust to the darker cabin.
         // By night the title screen needs more light for the car to be seen at all.
-        dim: phase === 'menu' || phase === 'intro' ? 0.76 + ENV.night.value * 3.6 : this.rig.view === 'cockpit' && session.car.spec.display ? 1.35 : 1,
+        dim: phase === 'menu' || phase === 'intro' || phase === 'podium' ? 0.76 + ENV.night.value * 3.6 : this.rig.view === 'cockpit' && session.car.spec.display ? 1.35 : 1,
         car: {
           wheels: session.vehicle.wheels,
           damage: session.damage,
@@ -982,6 +1026,7 @@ export class Game {
     if (this.trainer) this.followLesson(session, this.trainer, elapsed);
     else this.judge(session);
     if (get().phase !== 'running') return;
+    if (this.rival) this.rival.trace.add(session.index, this.rival.gap.at(session.index, session.time));
     if (session.rivals) this.followRivals(session, session.rivals, elapsed);
     if (session.lost || this.overturnedFor > ROLLOVER_DELAY) this.recover();
     this.rumble(session);

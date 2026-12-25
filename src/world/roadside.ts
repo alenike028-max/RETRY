@@ -74,6 +74,9 @@ const visitorCar = (random: () => number): CarLook => RALLY_LOOKS + Math.floor(r
 const empty = (): RoadsideItems => ({ people: [], cars: [], props: [] });
 
 /** Everything that people brought to the stage: crowds, parked cars, accidents, and service parks. */
+/** Metres from the finish line to the podium. */
+const PODIUM = 46;
+
 export class Roadside {
   private readonly blocks = new Map<number, Block>();
   private readonly accidents: { at: number; side: 1 | -1; block: number }[] = [];
@@ -150,6 +153,12 @@ export class Roadside {
   }
 
   /** Position `gap` metres outside the road edge, facing the road unless turned. */
+  /** The podium in the finish camp, facing the road. Null in the open world. */
+  podium(): Prop | null {
+    const { finish } = this.stage;
+    return Number.isFinite(finish) ? { ...this.spot(finish + PODIUM, 1, 6), kind: 'podium', brand: 4 } : null;
+  }
+
   private spot(at: number, side: 1 | -1, gap: number, turn = 0): Item {
     const { route } = this.stage;
     const h = route.headingAt(at);
@@ -401,10 +410,17 @@ export class Roadside {
       for (const side of both) {
         crowd(finish - 26, finish + 24, side);
         [36, 46, 56, 66, 76, 86].forEach((at, i) => {
-          if (!(side === 1 && at === 46)) box(finish + at, side, i % 2 === 0);
+          if (!(side === 1 && at === PODIUM)) box(finish + at, side, i % 2 === 0);
         });
       }
-      items.props.push({ ...this.spot(finish + 46, 1, 6), kind: 'podium', brand: 4 });
+      const podium = this.podium();
+      if (podium) items.props.push(podium);
+      // Fans at its foot, with their backs to the road. Flags stay at the ends, where they hide nobody.
+      for (let i = -3.4; i <= 3.4; i += 0.62) {
+        for (const gap of [2.2, 3]) {
+          if (random() < 0.8) items.people.push(this.person(this.spot(finish + PODIUM + i + gap * 0.1, 1, gap, Math.PI + i * 0.09), Math.abs(i) > 2.6 ? 'wave' : random() < 0.7 ? 'cheer' : 'watch', random()));
+        }
+      }
     }
     return items;
   }

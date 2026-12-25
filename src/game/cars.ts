@@ -67,6 +67,8 @@ export interface CarSetup {
   readonly rims: RimStyle;
   readonly rimColor: string;
   readonly levels: Readonly<Record<UpgradeId, number>>;
+  /** Four extra lamps on the bonnet, for the night. */
+  readonly lamps: boolean;
 }
 
 export const STOCK_SETUP: CarSetup = {
@@ -74,6 +76,7 @@ export const STOCK_SETUP: CarSetup = {
   rims: 'original',
   rimColor: '#d5d3cc',
   levels: { engine: 0, brakes: 0, tyres: 0, suspension: 0, weight: 0 },
+  lamps: false,
 };
 
 export const PAINTS = ['#c4161c', '#ff5a2b', '#f2b705', '#1f7a4d', '#1457c8', '#5b2a86', '#e9e7e1', '#17191c'] as const;

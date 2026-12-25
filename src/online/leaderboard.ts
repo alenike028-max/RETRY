@@ -1,4 +1,5 @@
 import type { CarId } from '../game/cars';
+import type { Change } from '../game/forecast';
 import type { DrivingMode } from '../physics/assists';
 import type { WeatherId } from '../world/weather';
 
@@ -16,6 +17,9 @@ export interface FinishedRun extends Board {
   readonly car: CarId;
   /** False when the weather turned on the way, so the time cannot be compared. */
   readonly ranked?: boolean;
+  /** Accidents, animals, and weather of the run, to repeat it in a duel. */
+  readonly luck?: number;
+  readonly change?: Change | null;
   readonly time: number;
   readonly splits: readonly number[];
   /** Recording, which others race against if this is the fastest run. */

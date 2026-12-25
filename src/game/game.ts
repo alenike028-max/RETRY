@@ -10,6 +10,7 @@ import { MusicPlayer } from '../music/player';
 import type { DamageEvent } from '../physics/damage';
 import { SURFACES } from '../physics/surfaces';
 import type { DriveInput } from '../physics/vehicle';
+import { duelIn, fetchDuel } from '../online/duel';
 import { fetchLeader } from '../online/leaderboard';
 import { loadModel } from '../render/assets';
 import { CameraRig } from '../render/cameraRig';
@@ -37,7 +38,7 @@ import { type AwardId, countRun, earned, type RunFacts } from './awards';
 import { carById, CARS, type CarId, type CarSetup, type UpgradeId } from './cars';
 import { cupById, finishStage, isOver, type JobId, newCup, prizeOf, repair, standings, startStage } from './cup';
 import { Director } from './director';
-import { buyUpgrade, fitted, rewardFor } from './economy';
+import { buyLamps, buyUpgrade, fitted, rewardFor } from './economy';
 import { FREE, type GameEvent, planRun, type RunPlan } from './event';
 import { FixedStepper } from './fixedStepper';
 import { decodeGhost, encodeGhost, GhostTrack } from './ghost';
@@ -45,7 +46,7 @@ import { GhostGap } from './ghostGap';
 import { loadGhost, saveGhost } from './ghostStorage';
 import { drawMap, healthOf } from './readout';
 import type { Rivals } from './rivals';
-import { type Lesson, LESSONS, SCHOOL_DAMAGE, Trainer } from './school';
+import { BAD_NEWS, type Lesson, LESSONS, SCHOOL_DAMAGE, Trainer } from './school';
 import { Session } from './session';
 import { styleCredits } from './style';
 import type { Tape } from './tape';
@@ -168,6 +169,11 @@ export class Game {
     view.add(game.marshal.root);
     view.add(game.startGate.root);
     view.add(game.finishGate.root);
+    const invitation = duelIn(window.location.href);
+    if (invitation) {
+      void fetchDuel(invitation).then((duel) => set({ duel: duel ?? 'gone' }));
+      window.history.replaceState(null, '', window.location.pathname);
+    }
     await game.build();
     set({ phase: 'intro' });
     view.loop((time) => game.frame(time / 1000));
@@ -225,6 +231,15 @@ export class Game {
     const after = buyUpgrade(profile, profile.car, upgrade);
     if (!after) return;
     updateProfile(after);
+    this.stale = true;
+  }
+
+  buyLamps(): void {
+    const { profile } = get();
+    const after = buyLamps(profile, profile.car);
+    if (!after) return;
+    updateProfile(after);
+    this.garageCar?.apply(after.setups[profile.car]);
     this.stale = true;
   }
 
@@ -323,10 +338,11 @@ export class Game {
     this.dismissGhost();
     const { plan, session } = this;
     const { ghost } = get().profile;
-    if (!plan || !session || plan.spec.endless || plan.event.kind === 'school' || ghost === 'off') return;
+    if (!plan || !session || plan.spec.endless || plan.event.kind === 'school' || (ghost === 'off' && plan.event.kind !== 'duel')) return;
     void (async () => {
       const daily = plan.event.kind === 'daily' ? plan.event.date : undefined;
-      const leader = ghost === 'leader' ? await fetchLeader({ stage: plan.spec.id, weather: plan.weather, mode: this.runMode, daily }) : null;
+      const duel = plan.event.kind === 'duel' ? plan.event.duel : null;
+      const leader = duel ? { ...duel, data: duel.ghost } : ghost === 'leader' ? await fetchLeader({ stage: plan.spec.id, weather: plan.weather, mode: this.runMode, daily }) : null;
       const sent = leader ? decodeGhost(leader.data) : null;
       const own = sent ? null : await loadGhost(plan.key);
       const frames = sent ?? own?.frames;
@@ -386,7 +402,7 @@ export class Game {
 
   changeSetup(change: Partial<CarSetup>): void {
     const { profile } = get();
-    const setup = fitted({ ...profile.setups[profile.car], ...change }, profile.owned[profile.car]);
+    const setup = fitted({ ...profile.setups[profile.car], ...change }, profile.owned[profile.car], profile.lamps.includes(profile.car));
     updateProfile({ setups: { ...profile.setups, [profile.car]: setup } });
     this.garageCar?.apply(setup);
     this.stale = true;
@@ -678,7 +694,7 @@ export class Game {
     const record = open ? score > (best ?? 0) : phase === 'finished' && score < (best ?? Infinity);
     if (record) {
       // Records of past challenges are of no more use.
-      const kept = <T>(all: Readonly<Record<string, T>>): Record<string, T> => Object.fromEntries(Object.entries(all).filter(([k]) => !k.startsWith('daily:') || k === key));
+      const kept = <T>(all: Readonly<Record<string, T>>): Record<string, T> => Object.fromEntries(Object.entries(all).filter(([k]) => !/^(daily|duel):/.test(k) || k === key));
       const bestSplits = open ? profile.bestSplits : { ...kept(profile.bestSplits), [key]: get().splits.map((s) => s.time) };
       updateProfile({ bests: { ...kept(profile.bests), [key]: score }, bestSplits });
     }
@@ -687,7 +703,7 @@ export class Game {
       phase === 'finished' && !open
         ? {
             ranked: plan.change === null, stage: spec.id, weather, mode: this.runMode, car: plan.car, time: session.time, splits: get().splits.map((s) => s.time),
-            ghost: encodeGhost(session.ghost.frames), daily: event.kind === 'daily' ? event.date : undefined,
+            luck: plan.luck, change: plan.change, ghost: encodeGhost(session.ghost.frames), daily: event.kind === 'daily' ? event.date : undefined,
           }
         : null;
     if (finished) void saveGhost(key, { car: plan.car, time: session.time, frames: session.ghost.frames });
@@ -850,6 +866,7 @@ export class Game {
       heading: Math.atan2(2 * (x * z + w * y), 1 - 2 * (x * x + y * y)),
       handbrake: this.drive.handbrake > 0.5,
       onRoad: near.distance < stage.route.half(near.index) + 1.5,
+      airborne: vehicle.wheels.every((k) => !k.grounded),
       index,
       drifts: style.drifts,
       lastDrift: style.lastDrift,
@@ -860,9 +877,10 @@ export class Game {
   private followLesson(session: Session, trainer: Trainer, elapsed: number): void {
     for (const news of trainer.news()) {
       this.newsFor = 3;
-      this.audio.beep(news !== 'wide' && news !== 'slow');
+      this.audio.beep(!BAD_NEWS.has(news));
       set({ lessonNews: news });
       if (news === 'task') this.explain(trainer);
+      if (news === 'late') this.recover(session.stage.start);
       if (news === 'finished') this.lessonOver = LESSON_END;
     }
     if (session.index > session.stage.finish - 80) this.recover(session.stage.start);

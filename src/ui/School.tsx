@@ -1,4 +1,4 @@
-import { LESSONS } from '../game/school';
+import { BAD_NEWS, LESSONS } from '../game/school';
 import { useGameStore } from '../state/store';
 import { useGame, useText } from './context';
 import { handbrakeKey, taskText } from './lessons';
@@ -15,13 +15,13 @@ export function School() {
       </h1>
       <p className="quiet">{text.schoolNote}</p>
       <ul>
-        {LESSONS.map(({ id, credits }) => {
+        {LESSONS.map(({ id, credits, last }) => {
           const done = passed.includes(id);
           return (
             <li key={id} className={done ? 'done' : ''}>
               <strong>{text.lesson[id][0]}</strong>
               <span>{text.lesson[id][1]}</span>
-              <button type="button" onClick={() => void game?.play({ kind: 'school', lesson: id })}>
+              <button type="button" disabled={last === true && !LESSONS.every((l) => l.last === true || passed.includes(l.id))} title={last ? text.examNote : undefined} onClick={() => void game?.play({ kind: 'school', lesson: id })}>
                 {done ? text.repeat : `${text.start} (+${credits} ${text.creditsUnit})`}
               </button>
             </li>
@@ -39,7 +39,7 @@ export function LessonCard() {
   const news = useGameStore((s) => s.lessonNews);
   const { language, bindings } = useGameStore((s) => s.profile);
   if (!lesson) return null;
-  const { id, goal, task, tasks, done, advice } = lesson;
+  const { id, goal, task, tasks, done, advice, left } = lesson;
   return (
     <section className="progress lesson">
       <h2>
@@ -58,7 +58,12 @@ export function LessonCard() {
           {text.nextBend} <span>{advice} km/h</span>
         </p>
       )}
-      <p role="status" className={news === 'wide' || news === 'slow' ? 'verdict slower' : 'verdict faster'}>
+      {left !== null && (
+        <p className="next-gate">
+          {text.timeLeft} <span>{Math.ceil(left)} s</span>
+        </p>
+      )}
+      <p role="status" className={news && BAD_NEWS.has(news) ? 'verdict slower' : 'verdict faster'}>
         {news ? text.lessonNews[news] : ''}
       </p>
     </section>

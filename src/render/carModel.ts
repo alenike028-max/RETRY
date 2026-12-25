@@ -1,8 +1,10 @@
 import { attribute, color, distance, float, mix, positionGeometry, smoothstep, texture, uniform, uv, vec3 } from 'three/tsl';
 import {
   Box3,
+  BoxGeometry,
   BufferAttribute,
   type BufferGeometry,
+  CylinderGeometry,
   DoubleSide,
   Group,
   type Material,
@@ -11,6 +13,7 @@ import {
   MeshStandardNodeMaterial,
   Object3D,
   Quaternion,
+  Raycaster,
   SpotLight,
   type Texture,
   Vector3,
@@ -87,6 +90,7 @@ export class CarModel {
   private readonly painted = uniform(0);
   private readonly glass: MeshPhysicalNodeMaterial[] = [];
   private readonly beams: SpotLight[] = [];
+  private readonly lampPod = new Group();
   private readonly crew: { driver: Person; codriver: Person };
   private readonly display: DashDisplay | null = null;
   private readonly turn = new Quaternion();
@@ -140,10 +144,14 @@ export class CarModel {
     }
     this.crew = this.seatCrew(person);
     this.addBeams();
+    this.addLamps();
   }
 
   apply(setup: CarSetup): void {
     this.painted.value = setup.paint ? 1 : 0;
+    this.lampPod.visible = setup.lamps;
+    // The extra lamps throw the same two beams farther, wider, and brighter.
+    for (const beam of this.beams) [beam.intensity, beam.distance, beam.angle] = setup.lamps ? [760, 260, 0.5] : [260, 130, 0.42];
     if (setup.paint) setRgb(this.paint.value, setup.paint);
     this.hubs.forEach((_, i) => this.fitRim(i, setup.rims, setup.rimColor));
   }
@@ -373,6 +381,34 @@ export class CarModel {
     }
   }
 
+  /** Four round lamps on the nose, standing on the bonnet. */
+  private addLamps(): void {
+    const hood = this.parts.get('hood');
+    const nose = [hood, this.parts.get('bumper_front'), this.parts.get('shell')].filter((o) => o !== undefined);
+    const down = new Raycaster();
+    this.root.updateMatrixWorld(true);
+    const housing = new MeshStandardNodeMaterial({ color: '#15171a', roughness: 0.4, metalness: 0.6 });
+    const lens = new MeshStandardNodeMaterial({ color: '#cfd8e0', roughness: 0.15 });
+    lens.emissiveNode = color('#eaf1ff').mul(this.lampGlow).mul(6);
+    for (const x of [-0.42, -0.14, 0.14, 0.42]) {
+      // Low on the nose, so they stay out of the driver's sight.
+      const z = 1.74 - Math.abs(x) * 0.2;
+      down.set(new Vector3(x, 2, z), new Vector3(0, -1, 0));
+      const top = down.intersectObjects(nose, true)[0]?.point.y;
+      const lamp = new Group();
+      lamp.position.set(x, (top ?? 0.3) + 0.055, z);
+      const shell = new Mesh(new CylinderGeometry(0.09, 0.065, 0.09, 20).rotateX(Math.PI / 2), housing);
+      const glass = new Mesh(new CylinderGeometry(0.08, 0.08, 0.012, 20).rotateX(Math.PI / 2).translate(0, 0, 0.045), lens);
+      const foot = new Mesh(new BoxGeometry(0.03, 0.12, 0.03).translate(0, -0.1, -0.02), housing);
+      shell.castShadow = true;
+      lamp.add(shell, glass, foot);
+      this.lampPod.add(lamp);
+    }
+    this.root.add(this.lampPod);
+    // They go with the bonnet when it flies off.
+    hood?.attach(this.lampPod);
+  }
+
   /** Gives every body panel its own copy of the mesh data, so it can be bent. */
   private prepareDents(): void {
     for (const name of ['shell', 'hood', 'bumper_front', 'bumper_rear', 'door_l', 'door_r', 'wing', 'lights_front', 'lights_rear', 'glass']) {
@@ -448,11 +484,10 @@ export class CarModel {
     m.colorNode = mix(mix(painted, color('#6f7073'), worn), color('#5c4a34'), mud);
     m.roughnessNode = mix(mix(m.roughness, 0.55, worn), 0.95, mud);
     if (imported && part === 'bumper_rear' && !this.parts.has('lights_rear')) {
-      // Tail lamps painted on the bodywork: light up the red areas where the lamps are.
+      // Tail lamps painted on the bodywork: a strip on each side lights up, whatever the livery there.
       const at = positionGeometry;
-      const lamp = smoothstep(0.5, 0.54, at.x.abs()).mul(smoothstep(0.26, 0.29, at.y)).mul(smoothstep(0.4, 0.43, at.y).oneMinus());
-      const red = smoothstep(0.06, 0.2, own.r.sub(own.g.max(own.b)));
-      m.emissiveNode = color('#ff1c0c').mul(lamp).mul(red).mul(this.brakeGlow.mul(3).add(this.lampGlow.mul(0.6)));
+      const lamp = smoothstep(0.52, 0.54, at.x.abs()).mul(smoothstep(0.33, 0.345, at.y)).mul(smoothstep(0.385, 0.4, at.y).oneMinus());
+      m.emissiveNode = color('#ff1c0c').mul(lamp).mul(this.brakeGlow.mul(3).add(this.lampGlow.mul(0.6)));
     }
     if (m instanceof MeshPhysicalNodeMaterial) m.clearcoatNode = worn.oneMinus().mul(mud.oneMinus()).mul(0.9);
     return m;

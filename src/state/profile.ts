@@ -45,6 +45,8 @@ export interface Profile {
   readonly credits: number;
   /** Upgrades bought for each car. Fitted ones are in `setups`. */
   readonly owned: Readonly<Record<CarId, Levels>>;
+  /** Cars that have the extra lamps. */
+  readonly lamps: readonly CarId[];
   /** The cup being driven, or null. */
   readonly cup: CupState | null;
   /** Best place in each cup finished. */
@@ -90,6 +92,7 @@ export function defaultProfile(browserLanguage: string): Profile {
     bests: {},
     bestSplits: {},
     credits: FIRST_CREDITS,
+    lamps: [],
     owned: Object.fromEntries(CARS.map((c) => [c.id, STOCK_SETUP.levels])) as Record<CarId, Levels>,
     cup: null,
     trophies: {},
@@ -124,8 +127,10 @@ export function parseProfile(text: string | null, browserLanguage: string): Prof
   const owned = Object.fromEntries(CARS.map((c) => [c.id, parseLevels(bought[c.id])])) as Record<CarId, Levels>;
   const trophies = (saved.trophies ?? {}) as Record<string, unknown>;
   const daily = saved.daily as Profile['daily'] | undefined;
+  const lamps = CARS.map((c) => c.id).filter((c) => texts(saved.lamps).includes(c));
   return {
     ...base,
+    lamps,
     credits: typeof saved.credits === 'number' && saved.credits >= 0 ? Math.floor(saved.credits) : base.credits,
     owned,
     cup: parseCup(saved.cup),
@@ -138,7 +143,7 @@ export function parseProfile(text: string | null, browserLanguage: string): Prof
     ghost: pick('ghost', ['own', 'leader', 'off'] as const, base.ghost),
     language: pick('language', ['it', 'en'] as const, base.language),
     car: pick('car', CARS.map((c) => c.id), base.car),
-    setups: Object.fromEntries(CARS.map((c) => [c.id, fitted(parseSetup(setups[c.id]), owned[c.id])])) as Record<CarId, CarSetup>,
+    setups: Object.fromEntries(CARS.map((c) => [c.id, fitted(parseSetup(setups[c.id]), owned[c.id], lamps.includes(c.id))])) as Record<CarId, CarSetup>,
     stage: typeof saved.stage === 'string' && isCustom(saved.stage) ? saved.stage : pick('stage', [...STAGES, OPEN_WORLD].map((s) => s.id), base.stage),
     weather: pick('weather', [...(Object.keys(WEATHER) as WeatherId[]), 'random'] as const, base.weather),
     changing: saved.changing === true,
@@ -187,6 +192,7 @@ function parseSetup(value: unknown): CarSetup {
     rims: (['original', 'five', 'multi', 'disc'] as const).find((r) => r === s.rims) ?? 'original',
     rimColor: hex(s.rimColor) ? s.rimColor : STOCK_SETUP.rimColor,
     levels: parseLevels(s.levels),
+    lamps: s.lamps === true,
   };
 }
 

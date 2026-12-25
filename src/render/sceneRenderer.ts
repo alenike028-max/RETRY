@@ -243,6 +243,7 @@ export class SceneRenderer {
       ENV.clock.value += dt;
       LENS.time.value += dt;
       this.throwDust(vehicle, target, dt);
+      this.landscape.lightCrowd(dt, ENV.night.value, this.camera.position, this.dust);
       this.dust.update(dt, this.camera);
       this.bakeIn -= dt;
       if (blending && this.bakeIn <= 0) this.bake();

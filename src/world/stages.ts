@@ -65,6 +65,11 @@ export const STAGES: readonly StageSpec[] = [
     surfaces: [[0, 'gravel']], features: ['jump', 'crest', 'jump', 'animals', 'bridge', 'jump', 'crest', 'ford', 'jump', 'narrow'],
     twist: 0.3, hills: 0.7, halfWidth: 4.4, weather: 'sun',
   },
+  {
+    id: 'lanterne', name: 'Notte delle Lanterne', location: 'Langhe, Italia', length: 4600, seed: 131, biome: 'forest',
+    surfaces: [[0, 'asphalt'], [0.45, 'gravel']], features: ['crest', 'narrow', 'jump', 'bridge', 'crest', 'narrow'],
+    twist: 0.65, hills: 0.9, halfWidth: 4.1, weather: 'night',
+  },
 ];
 
 /** Never ends. The seed, first surface, and weather are drawn for each run. */

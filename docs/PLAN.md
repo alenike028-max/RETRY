@@ -49,6 +49,9 @@ Done:
 - Title screen with a random stage and weather at each visit, 3D garage (five cars, upgrades, paint, rims), stage selection, pause menu, settings behind a cog (rebindable keys, graphics, credits).
 - In the cockpit view, rain, snow, and mud lie on the car's own windows. Snow settles, and the wipers clear what their blades touch. Outside views get a light touch on the lens. The dashboard shows gear and speed.
 - Optional changing weather with a forecast, and five tyre compounds to choose from. Such runs have their own records and stay off the online boards. New championships always use it.
+- A night special (Notte delle Lanterne), extra lamps to buy, and fans with flares and phones after dark. It stays out of the daily challenge, so past and present challenges never change.
+- Duels: a finished run becomes a link (`/?duello=CODE`, `server/duel.ts`, kept 30 days). Whoever opens it drives the same stage, with the same accidents and weather, against that ghost.
+- Seven school lessons. The timed exam opens after the other six.
 - Sound computed from physical models on the audio thread: engine, turbo, gearbox, tyres on each surface, weather, impacts.
 - Radio with five stations, tech house by default, of freely licensed music, streamed from the Internet Archive.
 - Music player for the user's own files: playlists, shuffle, covers, card while driving, quieter when the co-driver speaks. Copies stay in the browser (IndexedDB).

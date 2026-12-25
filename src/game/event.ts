@@ -5,6 +5,7 @@ import type { Profile } from '../state/profile';
 import { stageById } from '../world/customStage';
 import { OPEN_WORLD, type StageSpec, weatherOn } from '../world/stages';
 import { WEATHER_IDS, type WeatherId } from '../world/weather';
+import type { Duel } from '../online/duel';
 import { bestKey } from './bestKey';
 import { type CarId, type CarSetup, STOCK_SETUP } from './cars';
 import { cupById, outlookOf, rivalsOf } from './cup';
@@ -14,7 +15,7 @@ import { type LessonId, LESSONS } from './school';
 import type { Compound } from './tyres';
 
 /** Why the player is driving. */
-export type GameEvent = { readonly kind: 'free' } | { readonly kind: 'daily'; readonly date: string } | { readonly kind: 'cup' } | { readonly kind: 'school'; readonly lesson: LessonId };
+export type GameEvent = { readonly kind: 'free' } | { readonly kind: 'daily'; readonly date: string } | { readonly kind: 'cup' } | { readonly kind: 'school'; readonly lesson: LessonId } | { readonly kind: 'duel'; readonly duel: Duel };
 
 export const FREE: GameEvent = { kind: 'free' };
 
@@ -62,6 +63,10 @@ export function planRun(event: GameEvent, profile: Profile, random: () => number
   if (lesson) {
     const { spec } = lesson;
     return { event, spec, weather: spec.weather, car: profile.car, setup: profile.setups[profile.car], mode: null, luck: 1, damage: undefined, change: null, compound: 'mixed', key: `school:${lesson.id}` };
+  }
+  if (event.kind === 'duel') {
+    const { stage, weather, mode, luck, change, id } = event.duel;
+    return { event, spec: stageById(stage), weather, car: profile.car, setup: profile.setups[profile.car], mode, luck, damage: undefined, change, compound: profile.compound, key: `duel:${id}` };
   }
   const { cup } = profile;
   const leg = event.kind === 'cup' && cup ? cupById(cup.id)?.stages[cup.next] : undefined;

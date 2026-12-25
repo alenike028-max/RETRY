@@ -24,6 +24,7 @@ import { createGroundMaterial } from './groundMaterial';
 import { DETAIL_LAYER, InstancePool, isDistant } from './instances';
 import { barrierParts, type PropPart, signParts } from './props';
 import { snowCovered } from './snow';
+import type { Dust } from './dust';
 import { type ParkedModels, plainParts, RoadsideView } from './roadsideView';
 import { Vegetation } from './vegetation';
 
@@ -128,6 +129,11 @@ export class Landscape {
     for (const pool of this.pools()) pool.flush();
     this.plants.update(eye);
     this.roadside.update(eye);
+  }
+
+  /** Flares and phones of the crowd. */
+  lightCrowd(dt: number, night: number, eye: Vector3, dust: Dust): void {
+    this.roadside.night.update(dt, night, eye, dust);
   }
 
   private pools(): InstancePool[] {

@@ -6,6 +6,7 @@ import { campParts, type KindParts } from './campProps';
 import { InstancePool } from './instances';
 import { merge, type PropPart } from './props';
 import { snowCovered } from './snow';
+import { NightCrowd } from './nightCrowd';
 import { Spectators } from './spectators';
 
 /** Nodes of the visitors' model, in the order of their looks. */
@@ -31,6 +32,7 @@ const STEP = 12;
 /** Draws the crowds, cars, and service parks near the viewer. */
 export class RoadsideView {
   readonly root = new Group();
+  readonly night = new NightCrowd();
   private readonly sections = new Map<string, RoadsideItems>();
   private readonly people: Spectators;
   private readonly cars: readonly InstancePool[];
@@ -53,7 +55,7 @@ export class RoadsideView {
     for (const [kind, { variants, shared }] of Object.entries(campParts(camp, scenery)) as [PropKind, KindParts][]) {
       this.props.set(kind, { variants: variants.map((parts) => new InstancePool(parts, !SMALL.has(kind), true)), shared: new InstancePool(shared, !SMALL.has(kind), true) });
     }
-    this.root.add(this.people.root, ...this.pools().map((p) => p.root));
+    this.root.add(this.people.root, this.night.root, ...this.pools().map((p) => p.root));
   }
 
   add(key: string, items: RoadsideItems): void {
@@ -73,7 +75,9 @@ export class RoadsideView {
     const near = <T extends { x: number; z: number }>(list: readonly T[], range: (item: T) => number): T[] =>
       list.filter((i) => (i.x - eye.x) ** 2 + (i.z - eye.z) ** 2 < range(i) ** 2);
     const all = [...this.sections.values()];
-    this.people.show(all.flatMap((s) => near(s.people, () => PEOPLE_RANGE)), eye);
+    const people = all.flatMap((s) => near(s.people, () => PEOPLE_RANGE));
+    this.people.show(people, eye);
+    this.night.show(people);
     const cars = all.flatMap((s) => near(s.cars, () => CAR_RANGE));
     const props = all.flatMap((s) => near(s.props, (p) => (SMALL.has(p.kind) ? SMALL_RANGE : PROP_RANGE)));
     this.cars.forEach((pool, model) => refill(pool, cars.filter((c) => c.model === model).map(carMatrix)));

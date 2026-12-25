@@ -40,7 +40,7 @@ export const WEATHER: Readonly<Record<WeatherId, Weather>> = {
   snow: { ...SUN, snow: 1, fog: 0.0048, fogColor: [0.74, 0.79, 0.84], cloud: 0.9, sunHeight: 0.5, sunColor: [0.9, 0.95, 1], sunPower: 1.3, ambient: 0.65, exposure: 0.68, wind: 3 },
   fog: { ...SUN, grip: { ...DRY, asphalt: 0.92 }, wet: 0.35, fog: 0.014, fogColor: [0.7, 0.73, 0.75], cloud: 0.85, sunHeight: 0.35, sunColor: [1, 0.96, 0.9], sunPower: 1.1, ambient: 0.6, exposure: 0.54, wind: 0.5 },
   wind: { ...SUN, fog: 0.0024, fogColor: [0.78, 0.72, 0.6], cloud: 0.6, sunHeight: 0.5, sunPower: 3.6, wind: 13 },
-  night: { ...SUN, fog: 0.0026, fogColor: [0.03, 0.045, 0.08], cloud: 0.3, sunHeight: 0.6, sunAngle: 0.4, sunColor: [0.55, 0.68, 1], sunPower: 0.8, ambient: 0.15, exposure: 1.7, wind: 2 },
+  night: { ...SUN, fog: 0.0026, fogColor: [0.03, 0.045, 0.08], cloud: 0.3, sunHeight: 0.6, sunAngle: 0.4, sunColor: [0.55, 0.68, 1], sunPower: 0.3, ambient: 0.075, exposure: 1.7, wind: 2 },
 };
 
 export const WEATHER_IDS = Object.keys(WEATHER) as WeatherId[];

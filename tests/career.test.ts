@@ -178,7 +178,7 @@ describe('credits', () => {
 
   it('never fit a part that was not bought', () => {
     const owned = { ...STOCK_SETUP.levels, engine: 1 };
-    expect(fitted({ ...STOCK_SETUP, levels: { ...STOCK_SETUP.levels, engine: 3, brakes: 2 } }, owned).levels).toMatchObject({ engine: 1, brakes: 0 });
+    expect(fitted({ ...STOCK_SETUP, levels: { ...STOCK_SETUP.levels, engine: 3, brakes: 2 } }, owned, false).levels).toMatchObject({ engine: 1, brakes: 0 });
   });
 
   it('leave earlier players the upgrades they already had', () => {

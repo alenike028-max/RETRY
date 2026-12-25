@@ -26,7 +26,7 @@ interface Look {
   readonly fall: number;
 }
 
-export type PuffKind = SurfaceId | 'smoke' | 'steam' | 'spark';
+export type PuffKind = SurfaceId | 'smoke' | 'steam' | 'spark' | 'flare';
 
 const LOOKS: Readonly<Record<PuffKind, Look>> = {
   asphalt: { color: new Color('#c4c6c8'), alpha: 0.4, size: 0.35, growth: 1.9, life: 1.1, fall: 0.5 },
@@ -38,6 +38,7 @@ const LOOKS: Readonly<Record<PuffKind, Look>> = {
   water: { color: new Color('#d5e3e8'), alpha: 0.8, size: 0.3, growth: 1.1, life: 0.75, fall: -9 },
   smoke: { color: new Color('#3b3c3e'), alpha: 0.55, size: 0.3, growth: 1.8, life: 1.6, fall: 1.6 },
   steam: { color: new Color('#d9dee2'), alpha: 0.4, size: 0.25, growth: 1.5, life: 1.2, fall: 1.4 },
+  flare: { color: new Color('#d8573f'), alpha: 0.3, size: 0.25, growth: 1.9, life: 3, fall: 0.35 },
   spark: { color: new Color('#ffb648'), alpha: 1, size: 0.07, growth: 0, life: 0.45, fall: -9 },
 };
 

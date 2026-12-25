@@ -11,6 +11,8 @@ const GROWTH = [1, 2.2, 4.5];
 
 export const priceOf = (upgrade: UpgradeId, level: number): number => Math.round((PRICES[upgrade] * (GROWTH[level - 1] ?? Infinity)) / 50) * 50;
 
+export const LAMPS_PRICE = 1800;
+
 export interface Earning {
   readonly metres: number;
   readonly finished: boolean;
@@ -39,8 +41,19 @@ export function buyUpgrade(profile: Profile, car: CarId, upgrade: UpgradeId): Pr
   };
 }
 
+/** The same for the extra lamps of a car, which are bought once. */
+export function buyLamps(profile: Profile, car: CarId): Profile | null {
+  if (profile.lamps.includes(car) || profile.credits < LAMPS_PRICE) return null;
+  return {
+    ...profile,
+    credits: profile.credits - LAMPS_PRICE,
+    lamps: [...profile.lamps, car],
+    setups: { ...profile.setups, [car]: { ...profile.setups[car], lamps: true } },
+  };
+}
+
 /** The setup with nothing on the car that is not owned. */
-export function fitted(setup: CarSetup, owned: Levels): CarSetup {
+export function fitted(setup: CarSetup, owned: Levels, lamps: boolean): CarSetup {
   const levels = Object.fromEntries(Object.entries(setup.levels).map(([u, level]) => [u, Math.min(level, owned[u as UpgradeId])])) as unknown as Levels;
-  return { ...setup, levels };
+  return { ...setup, levels, lamps: setup.lamps && lamps };
 }

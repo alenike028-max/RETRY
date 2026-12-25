@@ -8,6 +8,7 @@ import { GameContext, useGame, useText } from './context';
 import { formatGap, formatTime } from './format';
 import { Garage } from './Garage';
 import { Hud } from './Hud';
+import { Challenge, Invitation, Verdict } from './Duel';
 import { RunRanking } from './Leaderboard';
 import { Replay } from './Replay';
 import { LessonResults } from './School';
@@ -103,6 +104,7 @@ function Title() {
       </h1>
       {!intro && (
         <>
+          <Invitation />
           <nav className="title-actions">
             <button type="button" className="primary" onClick={() => void game?.play(FREE)}>
               {text.play}
@@ -200,6 +202,7 @@ function Results() {
             </tbody>
           </table>
         )}
+        <Verdict time={phase === 'finished' ? time : null} />
         {record && <p className="record">{text.record}</p>}
         {payout && payout.credits > 0 && (
           <p>
@@ -225,6 +228,7 @@ function Results() {
             {text.watchReplay}
           </button>
         )}
+        {!inCup && finished?.ghost && <Challenge run={finished} />}
         {!inCup && (
           <button type="button" onClick={() => game?.openGarage(event.kind === 'daily' ? 'career' : 'stages')}>
             {event.kind === 'daily' ? text.career : text.gameMode}

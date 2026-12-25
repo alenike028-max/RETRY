@@ -423,3 +423,9 @@ kbd { padding: 0.05rem 0.35rem; border: 1px solid var(--rule); border-radius: 3p
 .tyres { display: grid; gap: 0.35rem; }
 .tyres h2 { margin: 0.2rem 0 0; }
 .forecast { color: #9fdcff; font-weight: 600; }
+.invitation { max-width: 22rem; margin: 0.8rem 0; padding: 0.8rem 1rem; border: 1px solid #ffc46b88; border-radius: 6px; background: rgb(12 14 16 / 78%); }
+.invitation h2 { margin: 0 0 0.3rem; font-size: 1.2rem; }
+.invitation p { margin: 0 0 0.6rem; }
+.challenge { display: grid; gap: 0.4rem; }
+.challenge p { margin: 0; line-height: 1.35; }
+.challenge input { width: 100%; box-sizing: border-box; font: inherit; font-size: 0.9rem; }

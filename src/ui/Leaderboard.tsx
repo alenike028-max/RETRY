@@ -71,7 +71,7 @@ export function RunRanking({ run }: { run: FinishedRun }) {
   );
 }
 
-function NameForm({ onDone }: { onDone: () => void }) {
+export function NameForm({ onDone }: { onDone: () => void }) {
   const text = useText();
   const { driverName, driverId } = useGameStore((s) => s.profile);
   const [name, setName] = useState(driverName);

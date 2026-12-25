@@ -1,7 +1,7 @@
 import type { CSSProperties } from 'react';
 import { carById, CARS, MAX_LEVEL, PAINTS, RIM_COLORS, RIM_STYLES, statsFor, UPGRADES } from '../game/cars';
 import { bestKey } from '../game/bestKey';
-import { priceOf } from '../game/economy';
+import { LAMPS_PRICE, priceOf } from '../game/economy';
 import { FREE } from '../game/event';
 import type { WeatherChoice } from '../state/profile';
 import { useGameStore } from '../state/store';
@@ -63,6 +63,7 @@ function Cars() {
   const setup = useGameStore((s) => s.profile.setups[s.profile.car]);
   const owned = useGameStore((s) => s.profile.owned[s.profile.car]);
   const credits = useGameStore((s) => s.profile.credits);
+  const lamps = useGameStore((s) => s.profile.lamps.includes(s.profile.car));
   const missing = useGameStore((s) => s.missing.includes(s.profile.car));
   const car = carById(id);
   const stats = statsFor(car, setup);
@@ -111,6 +112,19 @@ function Cars() {
           ))}
         </ul>
         <p className="quiet small">{text.upgradeNote}</p>
+        <h2>{text.lamps}</h2>
+        <div className="options">
+          {lamps ? (
+            <button type="button" aria-pressed={setup.lamps} onClick={() => game?.changeSetup({ lamps: !setup.lamps })}>
+              {setup.lamps ? text.lampsOn : text.lampsOff}
+            </button>
+          ) : (
+            <button type="button" disabled={credits < LAMPS_PRICE} onClick={() => game?.buyLamps()}>
+              {text.buy}: {LAMPS_PRICE} {text.creditsUnit}
+            </button>
+          )}
+        </div>
+        <p className="quiet small">{text.lampsNote}</p>
         <h2>{text.paint}</h2>
         <div className="swatches">
           <button type="button" className="livery" aria-pressed={setup.paint === null} onClick={() => game?.changeSetup({ paint: null })}>

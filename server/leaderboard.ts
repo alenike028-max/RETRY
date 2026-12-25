@@ -3,7 +3,7 @@
 import { dailyFor, dayOf } from './daily.js';
 import { CUSTOM, planOfId } from './stageCode.js';
 
-export const LENGTHS: Readonly<Record<string, number>> = { mulini: 3000, lupo: 5000, bianco: 4000, dune: 3400, nero: 3200, foresta: 6200 };
+export const LENGTHS: Readonly<Record<string, number>> = { mulini: 3000, lupo: 5000, bianco: 4000, dune: 3400, nero: 3200, foresta: 6200, lanterne: 4600 };
 export const WEATHERS: readonly string[] = ['sun', 'sunset', 'rain', 'snow', 'fog', 'wind', 'night'];
 export const CARS: readonly string[] = ['yfour', 'rx20', 'tr3', 'hfour', 'retry4'];
 const MODES: readonly string[] = ['arcade', 'simcade'];
@@ -16,13 +16,15 @@ const SLOWEST = 3600;
 const GHOST_RATE = 7.5;
 const POSE_CHARS = (17 * 4) / 3;
 /** Longest request, with room for the recording of a 15-minute run. */
-const LONGEST_REQUEST = 200_000;
+export const LONGEST_REQUEST = 200_000;
 /** Seconds that the tables of past challenges are kept. */
 const WEEK = 8 * 86_400;
+/** The same, for duels between friends. */
+const MONTH = 30 * 86_400;
 /** The same, for stages made by players. */
 const SEASON = 90 * 86_400;
 /** Runs accepted from one address each minute. */
-const PER_MINUTE = 20;
+export const PER_MINUTE = 20;
 const NAME = /^[\p{L}\p{N}][\p{L}\p{N} ._'-]{1,15}$/u;
 const DRIVER = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 
@@ -53,6 +55,9 @@ export interface Store {
   read(board: string, driver: string, count: number): Promise<Standings>;
   setGhost(board: string, ghost: Ghost): Promise<void>;
   ghost(board: string): Promise<Ghost | null>;
+  /** Keeps a duel, as text, for a month. */
+  setDuel(id: string, duel: string): Promise<void>;
+  duel(id: string): Promise<string | null>;
   /** Counts a request, and returns how many this address has made in the last minute. */
   count(address: string): Promise<number>;
 }
@@ -95,7 +100,7 @@ function isRecording(ghost: unknown, time: number): ghost is string {
   return Math.abs(ghost.length / POSE_CHARS / GHOST_RATE - Math.min(time, 900)) < 2;
 }
 
-function parseRun(text: string, now: number): Run | null {
+export function parseRun(text: string, now: number): Run | null {
   let r: Record<string, unknown>;
   try {
     r = Object(JSON.parse(text)) as Record<string, unknown>;
@@ -116,7 +121,7 @@ function parseRun(text: string, now: number): Run | null {
 }
 
 /** The driver's code works like a password, so only its fingerprint is stored. */
-async function fingerprint(text: string): Promise<string> {
+export async function fingerprint(text: string): Promise<string> {
   const bytes = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text)));
   return Array.from(bytes.subarray(0, 12), (b) => b.toString(16).padStart(2, '0')).join('');
 }
@@ -124,7 +129,7 @@ async function fingerprint(text: string): Promise<string> {
 /** Times are kept in whole milliseconds. */
 const sameTime = (a: number, b: number): boolean => Math.round(a * 1000) === Math.round(b * 1000);
 
-const reply = (body: object, status = 200): Response => Response.json(body, { status, headers: { 'Cache-Control': 'no-store' } });
+export const reply = (body: object, status = 200): Response => Response.json(body, { status, headers: { 'Cache-Control': 'no-store' } });
 
 export async function handle(request: Request, store: Store | null, now = Date.now()): Promise<Response> {
   if (request.method !== 'GET' && request.method !== 'POST') return reply({ error: 'method' }, 405);
@@ -194,6 +199,13 @@ export function redisStore(url: string, token: string, send: (url: string, init?
       const [text] = await ask([['GET', `ghost:${board}`]]);
       return typeof text === 'string' ? (JSON.parse(text) as Ghost) : null;
     },
+    async setDuel(id, duel) {
+      await ask([['SET', `duel:${id}`, duel, 'EX', MONTH]]);
+    },
+    async duel(id) {
+      const [text] = await ask([['GET', `duel:${id}`]]);
+      return typeof text === 'string' ? text : null;
+    },
     async read(board, driver, count) {
       const [list, rank, total] = await ask([
         ['ZRANGE', `times:${board}`, 0, count - 1, 'WITHSCORES'], ['ZRANK', `times:${board}`, driver], ['ZCARD', `times:${board}`],
@@ -218,6 +230,7 @@ export function memoryStore(): Store {
   const names = new Map<string, string>();
   const counts = new Map<string, number>();
   const ghosts = new Map<string, Ghost>();
+  const duels = new Map<string, string>();
   return {
     save(board, driver, { name, car, time }) {
       const times = boards.get(board) ?? new Map<string, { car: string; time: number }>();
@@ -235,6 +248,11 @@ export function memoryStore(): Store {
       ghosts.set(board, ghost);
       return Promise.resolve();
     },
+    setDuel(id, duel) {
+      duels.set(id, duel);
+      return Promise.resolve();
+    },
+    duel: (id) => Promise.resolve(duels.get(id) ?? null),
     ghost: (board) => Promise.resolve(ghosts.get(board) ?? null),
     count(address) {
       const made = (counts.get(address) ?? 0) + 1;

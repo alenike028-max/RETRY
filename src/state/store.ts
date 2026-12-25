@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import type { Duel } from '../online/duel';
 import type { AwardId } from '../game/awards';
 import type { ShotKind } from '../game/director';
 import { FREE, type GameEvent } from '../game/event';
@@ -77,6 +78,8 @@ export interface GameState {
   inRun: boolean;
   profile: Profile;
   weather: WeatherId;
+  /** The duel that came with the link. */
+  duel: Duel | 'gone' | null;
   /** Decides the forecast of the next run. Changes after each run. */
   outlook: number;
   /** Signed, in m/s. */
@@ -148,6 +151,7 @@ export const useGameStore = create<GameState>(() => ({
   inRun: false,
   profile: loadProfile(),
   weather: 'sun',
+  duel: null,
   outlook: 1 + Math.floor(Math.random() * 1e6),
   speed: 0,
   gear: 1,

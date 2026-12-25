@@ -1,4 +1,4 @@
-import { acos, atan, color, cos, dot, float, floor, fract, hash, mix, mod, screenSize, screenUV, sin, sign, smoothstep, step, texture, uniform, vec2, vec3, vec4 } from 'three/tsl';
+import { acos, atan, color, cos, dot, float, floor, fract, hash, mix, mod, screenSize, screenUV, sin, select, smoothstep, step, texture, uniform, vec2, vec3, vec4 } from 'three/tsl';
 import { type Node, type PassNode, type Texture, Vector2, Vector3, Vector4 } from 'three/webgpu';
 import { MUD_LEFT, WIPER_PACE } from '../game/windscreen';
 import { ENV } from './environment';
@@ -94,7 +94,8 @@ function pane() {
   const ahead = LENS.glassAhead.div(depth.max(0.001));
   const ray = vec3(dot(LENS.rayX, p), dot(LENS.rayY, p), dot(LENS.rayZ, p));
   // Side windows stand upright, a little inside the car's widest point.
-  const beside = sign(ray.x).mul(0.76).sub(LENS.eye.x).div(ray.x.abs().max(0.001).mul(sign(ray.x)));
+  const facing = step(0, ray.x).mul(2).sub(1);
+  const beside = facing.mul(0.76).sub(LENS.eye.x).div(ray.x.abs().max(0.001).mul(facing));
   const side = LENS.eye.zy.add(ray.zy.mul(beside));
   const onFront = step(0.001, depth).mul(step(ahead, beside));
   const at = mix(side, vec2(front.x.negate(), front.y), onFront);
@@ -136,11 +137,13 @@ export function lensOutput(scene: PassNode, noise: Texture, glow: boolean) {
   const inside = LENS.inside;
   const glass = pane();
   // From inside, everything lies on the windows, in front of what is out there and behind the dashboard.
-  const on = mix(flat, glass.at.mul(1.25), inside);
+  // `select` and not `mix`: outside the car the pane is meaningless, and must not leak in.
+  const within = inside.greaterThan(0.5);
+  const on = select(within, glass.at.mul(1.25), flat);
   const seenDepth = scene.getViewZNode().negate();
-  const outside = mix(float(1), smoothstep(glass.distance.sub(0.03), glass.distance.add(0.05), seenDepth), inside);
+  const outside = select(within, smoothstep(glass.distance.sub(0.03), glass.distance.add(0.05), seenDepth), float(1));
   // Rain covers wiped glass again within a second or two.
-  const again = mix(float(1), glass.since.mul(-1.1).exp().oneMinus(), inside);
+  const again = select(within, glass.since.mul(-1.1).exp().oneMinus(), float(1));
   const water = LENS.water.min(1).mul(again).mul(outside);
   const big = drops(on, 9, 1, water).add(drops(on.add(3.7), 19, 0.6, water));
   const small = drops(on.add(8.1), 34, 0.12, water).add(drops(on.add(1.3), 61, 0, water).mul(inside));
@@ -152,11 +155,11 @@ export function lensOutput(scene: PassNode, noise: Texture, glow: boolean) {
   const glint = smoothstep(0.004, 0.03, bend.y).mul(mix(float(0.12), float(0.2), inside));
 
   const splash = texture(noise, on.mul(0.55).add(LENS.mudSeed)).g.mul(0.62).add(texture(noise, on.mul(0.16).add(LENS.mudSeed.mul(1.7))).r.mul(0.38));
-  const within = LENS.mudSwept.mul(mix(float(1), float(MUD_LEFT), glass.passed));
-  const mud = mix(LENS.mud, within, glass.reached.mul(inside));
+  const wiped = LENS.mudSwept.mul(mix(float(1), float(MUD_LEFT), glass.passed));
+  const mud = select(within, mix(LENS.mud, wiped, glass.reached), LENS.mud);
   const cover = smoothstep(0.86, 0.92, splash.add(mud.mul(mix(float(0.34), float(0.56), inside))).add(uv.y.sub(0.5).mul(0.1).mul(inside.oneMinus()))).mul(smoothstep(0, 0.08, mud)).mul(outside);
   // The blade spreads a thin veil before the glass is clean.
-  const smear = texture(noise, vec2(glass.at.length().mul(3), 0.3)).r.mul(mud).mul(glass.passed).mul(inside).mul(outside).mul(0.45);
+  const smear = select(within, texture(noise, vec2(glass.at.length().mul(3), 0.3)).r.mul(mud).mul(glass.passed).mul(outside).mul(0.45), float(0));
   const dirt = color('#38291a').mul(splash.mul(0.7).add(0.35)).mul(0.5);
 
   let shown = seen.rgb.add(glint.mul(water));
@@ -167,8 +170,8 @@ export function lensOutput(scene: PassNode, noise: Texture, glow: boolean) {
   const landed = flakes(on, 7).max(flakes(on.add(5.3), 13)).max(flakes(on.add(2.9), 22).mul(0.8)).mul(outside).mul(again.mul(0.6).add(0.4));
   // Settled snow: grains that close up into a layer, thickest along the lower edge.
   const grain = texture(noise, on.mul(1.9)).r.mul(0.55).add(texture(noise, on.mul(7.3)).g.mul(0.45));
-  const layer = LENS.snow.min(glass.since.mul(0.16)).mul(inside).mul(outside);
-  const settled = smoothstep(layer.mul(-0.75).add(0.78), layer.mul(-0.75).add(0.95), grain.add(glass.at.y.negate().max(0).mul(layer).mul(0.35))).mul(smoothstep(0, 0.12, layer));
+  const layer = select(within, LENS.snow.min(glass.since.mul(0.16)).mul(outside), float(0));
+  const settled = smoothstep(layer.mul(-0.75).add(0.78), layer.mul(-0.75).add(0.95), grain.add(select(within, glass.at.y.negate().max(0).mul(layer).mul(0.35), float(0)))).mul(smoothstep(0, 0.12, layer));
   const white = ENV.fog.mul(0.95).add(0.05);
   shown = mix(shown, white, landed.mul(0.7));
   shown = mix(shown, white.mul(grain.mul(0.35).add(0.75)), settled.mul(0.88));

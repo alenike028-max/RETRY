@@ -17,9 +17,13 @@ export const BARRIER_HEIGHT = 1;
 
 /** Boxes as half width, half height, half depth, and centre, for roadside objects that stop a car. */
 const SOLID: Readonly<Partial<Record<PropKind, readonly (readonly [number, number, number, number, number, number])[]>>> = {
-  tent: [[3, 1.5, 0.1, 0, 1.5, -2.45], [0.08, 1.5, 0.08, 2.95, 1.5, 2.42], [0.08, 1.5, 0.08, -2.95, 1.5, 2.42]],
-  truck: [[1.25, 2, 5.5, 0, 2, 0]],
-  tyres: [[0.55, 0.45, 0.5, 0.3, 0.45, 0.25]],
+  tent: [[3, 1.5, 0.1, 0, 1.5, -2.2], [0.08, 1.5, 0.08, 2.95, 1.5, 2.2], [0.08, 1.5, 0.08, -2.95, 1.5, 2.2]],
+  truck: [[1.1, 1.4, 3, 0, 1.4, 0]],
+  trailer: [[1.25, 2, 6.7, 0, 2, 0]],
+  chest: [[0.7, 0.53, 0.25, 0, 0.53, 0]],
+  generator: [[0.7, 0.53, 0.34, 0, 0.53, 0]],
+  tyres: [[0.29, 0.34, 0.29, 0, 0.34, 0]],
+  block: [[0.62, 0.5, 0.25, 0, 0.5, 0]],
   bale: [[0.55, 0.38, 0.3, 0, 0.38, 0]],
   gate: [[0.45, 2.5, 0.45, 6.2, 2.5, 0], [0.45, 2.5, 0.45, -6.2, 2.5, 0]],
   post: [[0.25, 2.7, 0.25, 0, 2.7, 0]],

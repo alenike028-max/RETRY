@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { PaceCaller } from '../src/game/paceCaller';
+import { RALLY_LOOKS } from '../src/world/roadside';
 import { Stage } from '../src/world/stage';
 import { OPEN_WORLD, STAGES } from '../src/world/stages';
 import { buildSection, buildTile, finish, NEAR_SIZE, SECTION } from '../src/world/tile';
@@ -33,6 +34,36 @@ describe.each(stages)('roadside of %s', (_id, stage) => {
     const tents = props.filter((p) => p.kind === 'tent' && p.at < 110);
     expect(new Set(tents.map((t) => t.brand)).size).toBeGreaterThanOrEqual(4);
     for (const t of tents) expect(Math.abs(stage.terrainAt(t.x + 2, t.z) - stage.terrainAt(t.x - 2, t.z))).toBeLessThan(0.6);
+  });
+
+  it('fills the service park with vehicles and equipment that do not run into each other', () => {
+    const camp = props.filter((p) => p.at < 110);
+    for (const kind of ['truck', 'trailer', 'chest', 'generator', 'crate', 'barrier', 'block'] as const) {
+      expect(camp.filter((p) => p.kind === kind).length, kind).toBeGreaterThan(0);
+    }
+    const reach = { tent: 3.1, truck: 3, trailer: 6.7 } as const;
+    const across = { tent: 2.3, truck: 1.3, trailer: 1.3 } as const;
+    // Points along each big object, long side first, must stay out of the others.
+    const big = camp.filter((p): p is typeof p & { kind: keyof typeof reach } => p.kind in reach);
+    for (const a of big) {
+      for (let t = -1; t <= 1; t += 0.25) {
+        const long = a.kind === 'tent' ? a.yaw + Math.PI / 2 : a.yaw;
+        const [x, z] = [a.x + Math.sin(long) * reach[a.kind] * t, a.z + Math.cos(long) * reach[a.kind] * t];
+        for (const b of big) {
+          if (a === b) continue;
+          const other = b.kind === 'tent' ? b.yaw + Math.PI / 2 : b.yaw;
+          const [dx, dz] = [x - b.x, z - b.z];
+          const along = Math.abs(dx * Math.sin(other) + dz * Math.cos(other));
+          const side = Math.abs(dx * Math.cos(other) - dz * Math.sin(other));
+          expect(along < reach[b.kind] && side < across[b.kind], `${a.kind} at ${a.at} in ${b.kind} at ${b.at}`).toBe(false);
+        }
+      }
+    }
+  });
+
+  it('has spectators arrive in ordinary cars, and only rally cars crash', () => {
+    expect(cars.some((c) => c.at > 110 && c.model >= RALLY_LOOKS)).toBe(true);
+    for (const c of cars) if (c.wreck || c.at < 110) expect(c.model).toBeLessThan(RALLY_LOOKS);
   });
 
   it('leaves room to pass every wreck, and has the co-driver warn about it', () => {

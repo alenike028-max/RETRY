@@ -7,12 +7,17 @@ import {
   Color,
   CylinderGeometry,
   DoubleSide,
+  Mesh,
   MeshStandardNodeMaterial,
+  type Node,
+  type Object3D,
   PlaneGeometry,
   SRGBColorSpace,
+  type Texture,
   TorusGeometry,
 } from 'three/webgpu';
 import { BRANDS, type PropKind } from '../world/roadside';
+import type { Model } from './assets';
 import { ENV } from './environment';
 import { merge, type PropPart } from './props';
 
@@ -172,29 +177,125 @@ function podium(): [BufferGeometry[], BufferGeometry[]] {
   return [plain, [new PlaneGeometry(6.6, 1.24).translate(0, 2.7, -2.42), new PlaneGeometry(8.4, 0.4).translate(0, 0.18, 1.41)]];
 }
 
-/** Parts for each kind of object. Branded kinds have one entry per sponsor. */
-export function campParts(): Record<Exclude<PropKind, 'post'>, readonly PropPart[][]> {
+/** What to draw for one kind of object: a set of parts for each sponsor, and parts that all copies share. */
+export interface KindParts {
+  readonly variants: readonly PropPart[][];
+  readonly shared: readonly PropPart[];
+}
+
+const whitened = (tone: Node<'vec3'>): Node<'vec3'> => mix(tone, color('#dfe6ee'), ENV.snow.mul(smoothstep(0.35, 0.8, normalWorld.y)).mul(0.85));
+
+/** Paint or canvas in a team's colour. The canvas texture is blue where the colour goes. */
+function branded(css: string, map: Texture | null): MeshStandardNodeMaterial {
+  const m = new MeshStandardNodeMaterial({ roughness: map ? 0.85 : 0.4, side: DoubleSide });
+  const { r, g, b } = new Color(css);
+  const team = vec3(r, g, b);
+  if (!map) {
+    m.colorNode = whitened(team);
+    m.emissiveNode = team.mul(ENV.night).mul(0.12);
+    return m;
+  }
+  const own = texture(map, uv()).rgb;
+  const dyed = mix(own, team.mul(own.b.div(0.27)), smoothstep(0.25, 0.6, own.b.sub(own.r).div(own.b.max(0.02))));
+  m.colorNode = whitened(dyed);
+  // Lamps under the canvas shine through it.
+  m.emissiveNode = dyed.mul(ENV.night).mul(0.3);
+  return m;
+}
+
+function textured(source: MeshStandardNodeMaterial): MeshStandardNodeMaterial {
+  const m = new MeshStandardNodeMaterial({ map: source.map, roughness: 0.75, metalness: 0.1, side: DoubleSide });
+  if (source.map) {
+    const own = texture(source.map, uv()).rgb;
+    m.colorNode = whitened(own);
+    m.emissiveNode = own.mul(ENV.night).mul(0.12);
+  }
+  return m;
+}
+
+/** Splits a downloaded prop into its team-coloured part and the rest. */
+function modelParts(root: Object3D, solid: MeshStandardNodeMaterial): KindParts {
+  root.updateMatrixWorld(true);
+  const plain: BufferGeometry[] = [];
+  const shared: PropPart[] = [];
+  const variants: PropPart[][] = BRANDS.map(() => []);
+  root.traverse((o) => {
+    if (!(o instanceof Mesh)) return;
+    const source = o.material as MeshStandardNodeMaterial;
+    const g = (o.geometry as BufferGeometry).clone().applyMatrix4(o.matrixWorld);
+    for (const name of Object.keys(g.attributes)) if (!['position', 'normal', 'uv'].includes(name)) g.deleteAttribute(name);
+    if (source.name.startsWith('brand')) {
+      variants.forEach((parts, i) => parts.push({ geometry: g, material: branded(COLOURS[i]?.[0] ?? '#222222', source.map) }));
+    } else if (source.map) {
+      shared.push({ geometry: g, material: textured(source) });
+    } else {
+      if (!g.getAttribute('uv')) g.setAttribute('uv', new BufferAttribute(new Float32Array(g.getAttribute('position').count * 2), 2));
+      plain.push(tint(g, `#${source.color.getHexString()}`));
+    }
+  });
+  if (plain.length > 0) shared.push({ geometry: merge(plain), material: solid });
+  return variants.some((v) => v.length > 0) ? { variants, shared } : { variants: [], shared };
+}
+
+/** Lettering for the downloaded props. */
+const FACES: Readonly<Partial<Record<PropKind, () => BufferGeometry[]>>> = {
+  tent: () => [new PlaneGeometry(2.3, 0.36).translate(0, 2.1, 2.34), new PlaneGeometry(4.4, 0.825).translate(0, 1.5, -2.2)],
+  truck: () => [1, -1].map((side) => new PlaneGeometry(3.4, 0.64).rotateY((Math.PI / 2) * side).translate(1.07 * side, 1.95, -0.95)),
+  trailer: () => [1, -1].map((side) => new PlaneGeometry(9.6, 1.8).rotateY((Math.PI / 2) * side).translate(1.28 * side, 2.55, 0)),
+};
+
+/** Things in the tent that the downloaded one does not have. */
+const furnishing = (): BufferGeometry[] => [
+  tint(box(6, 0.6, 4.5, 0, -0.26, 0), '#4c5053'),
+  tint(box(1.7, 0.05, 0.6, -1.6, 0.9, -1.75), '#c9ccce'),
+  ...[-2.35, -0.85].map((x) => tint(box(0.05, 0.9, 0.5, x, 0.45, -1.75), '#33383c')),
+  ...[0.9, -0.9].map((z) => tint(box(4.6, 0.05, 0.1, 0, 2.3, z), '#fff4dc', 2.2)),
+];
+
+/** Parts for each kind of object. Kinds from the downloaded pack have simple stand-ins, or nothing, when it is missing. */
+export function campParts(pack: Model | null): Record<Exclude<PropKind, 'post'>, KindParts> {
   const solid = painted();
   const labels = BRANDS.map((name, i) => lettering(name, COLOURS[i]?.[0] ?? '#222222', COLOURS[i]?.[1] ?? '#ffffff'));
   const checkpoint = lettering('CHECKPOINT', '#16191b', '#e3a90c');
-  const plain = (list: BufferGeometry[]): PropPart[] => [{ geometry: merge(list), material: solid }];
-  const lettered = ([list, faces]: [BufferGeometry[], BufferGeometry[]], label = labels[4]): PropPart[] => [
-    ...plain(list),
-    ...(label ? [{ geometry: merge(faces), material: label }] : []),
-  ];
-  const branded = (make: (brand: string) => [BufferGeometry[], BufferGeometry[]]): PropPart[][] =>
-    BRANDS.map((_, i) => lettered(make(COLOURS[i]?.[0] ?? '#222222'), labels[i]));
+  const nothing: KindParts = { variants: [], shared: [] };
+  const plain = (list: BufferGeometry[]): KindParts => ({ variants: [], shared: [{ geometry: merge(list), material: solid }] });
+  const lettered = ([list, faces]: [BufferGeometry[], BufferGeometry[]], label = labels[4]): KindParts => ({
+    variants: [],
+    shared: [...plain(list).shared, ...(label ? [{ geometry: merge(faces), material: label }] : [])],
+  });
+  const everyTeam = (make: (brand: string) => [BufferGeometry[], BufferGeometry[]]): KindParts => ({
+    variants: BRANDS.map((_, i) => [...lettered(make(COLOURS[i]?.[0] ?? '#222222'), labels[i]).shared]),
+    shared: [],
+  });
+  const fromPack = (kind: PropKind, standIn: () => KindParts): KindParts => {
+    const root = pack?.scene.getObjectByName(kind);
+    if (!root) return standIn();
+    const { variants, shared } = modelParts(root, solid);
+    const faces = FACES[kind]?.();
+    return {
+      variants: faces ? variants.map((parts, i) => [...parts, { geometry: merge(faces), material: labels[i] ?? solid }]) : variants,
+      shared: kind === 'tent' ? [...shared, ...plain(furnishing()).shared] : shared,
+    };
+  };
   const straw = [tint(box(1.1, 0.75, 0.6, 0, 0.36, 0), '#b9974e'), tint(box(1.12, 0.76, 0.05, 0, 0.36, 0.14), '#8d7037'), tint(box(1.12, 0.76, 0.05, 0, 0.36, -0.14), '#8d7037')];
   return {
-    tent: branded(tent),
-    truck: branded(truck),
-    flag: branded(flag),
-    tyres: [plain(tyres())],
-    bale: [plain(straw)],
-    tape: [plain(tape())],
-    cone: [plain(cone())],
-    triangle: [plain(triangle())],
-    gate: [lettered(gate(), checkpoint)],
-    podium: [lettered(podium())],
+    tent: fromPack('tent', () => everyTeam(tent)),
+    truck: fromPack('truck', () => nothing),
+    trailer: fromPack('trailer', () => everyTeam(truck)),
+    flag: everyTeam(flag),
+    chest: fromPack('chest', () => nothing),
+    generator: fromPack('generator', () => nothing),
+    crate: fromPack('crate', () => nothing),
+    tyres: fromPack('tyres', () => plain(tyres())),
+    bale: plain(straw),
+    block: fromPack('block', () => plain([tint(box(1.24, 1, 0.5, 0, 0.5, 0), '#a8231c')])),
+    barrel: fromPack('barrel', () => nothing),
+    barrier: fromPack('barrier', () => plain(tape())),
+    tape: plain(tape()),
+    cone: fromPack('cone', () => plain(cone())),
+    triangle: plain(triangle()),
+    sign: fromPack('sign', () => nothing),
+    gate: lettered(gate(), checkpoint),
+    podium: lettered(podium()),
   };
 }

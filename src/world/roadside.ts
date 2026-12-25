@@ -22,8 +22,10 @@ export interface Spectator extends Item {
   readonly look: number;
 }
 
-/** Which car it is. The last one is built from code. */
-export type CarLook = 0 | 1 | 2;
+/** Which car it is. Rally cars come first, then the ordinary cars of the public. */
+export type CarLook = number;
+export const RALLY_LOOKS = 5;
+const VISITOR_LOOKS = 4;
 
 export interface StandingCar extends Item {
   readonly pitch: number;
@@ -32,7 +34,9 @@ export interface StandingCar extends Item {
   readonly wreck: boolean;
 }
 
-export type PropKind = 'tent' | 'truck' | 'flag' | 'tyres' | 'bale' | 'tape' | 'cone' | 'triangle' | 'gate' | 'podium' | 'post';
+export type PropKind = 
+  | 'tent' | 'truck' | 'trailer' | 'flag' | 'chest' | 'generator' | 'crate' | 'tyres' | 'bale' | 'block' | 'barrel'
+  | 'barrier' | 'tape' | 'cone' | 'triangle' | 'sign' | 'gate' | 'podium' | 'post';
 
 export interface Prop extends Item {
   readonly kind: PropKind;
@@ -61,7 +65,8 @@ interface Block {
 /** Spectator spots are planned per block of route, so endless stages can grow. */
 const BLOCK = 240;
 const ACCIDENT_BLOCK = 900;
-const anyCar = (random: () => number): CarLook => ([0, 1, 2] as const)[Math.floor(random() * 3)] ?? 0;
+const rallyCar = (random: () => number): CarLook => Math.floor(random() * RALLY_LOOKS);
+const visitorCar = (random: () => number): CarLook => RALLY_LOOKS + Math.floor(random() * VISITOR_LOOKS);
 const empty = (): RoadsideItems => ({ people: [], cars: [], props: [] });
 
 /** Everything that people brought to the stage: crowds, parked cars, accidents, and service parks. */
@@ -223,7 +228,7 @@ export class Roadside {
       }
       let depth = 8;
       const park = this.spot(middle, side, 10.5, (random() - 0.5) * 0.9 + Math.PI / 2);
-      const model = anyCar(random);
+      const model = random() < 0.75 ? visitorCar(random) : rallyCar(random);
       if (this.usable(park, 7.5, 0.3)) {
         items.cars.push(this.car(park, model));
         depth = 14;
@@ -240,7 +245,7 @@ export class Roadside {
     const items = empty();
     const random = seededRandom(block * 7907 + this.luck * 31 + 3);
     const kind = Math.floor(random() * 3);
-    const model = anyCar(random);
+    const model = rallyCar(random);
     const turn = random();
     if (kind === 0) items.cars.push(this.car(this.spot(at, side, -0.5, -0.9 + turn * 0.7), model, true));
     // On its roof.
@@ -248,6 +253,7 @@ export class Roadside {
     // On its side.
     else items.cars.push(this.car(this.spot(at, side, 0, Math.PI / 2 - 0.3 + turn * 0.6), model, true, (Math.PI / 2) * side, 0.36));
     items.props.push({ ...this.spot(at - 45, side, 0.7, (Math.PI / 2) * -side), kind: 'triangle', brand: 0 });
+    items.props.push({ ...this.spot(at - 58, side, 1.6, (Math.PI / 2) * -side), kind: 'sign', brand: 0 });
     for (const [along, gap] of [[-9, 0.3], [-6, -0.8], [6, 0.2]] as const) items.props.push({ ...this.spot(at + along, side, gap), kind: 'cone', brand: 0 });
     const people: readonly (readonly [number, number, Mood])[] = [[-32, 2.6, 'warn'], [-3, 3.4, 'watch'], [2, 3, 'watch']];
     for (const [along, gap, mood] of people) {
@@ -277,19 +283,24 @@ export class Roadside {
     const random = seededRandom(stage.spec.seed * 17 + 2);
     const both = [1, -1] as const;
     let team = Math.floor(random() * BRANDS.length);
-    const box = (at: number, side: 1 | -1): void => {
+    /** Two teams share the ground behind them: a long trailer for one, a small truck for the other. */
+    const box = (at: number, side: 1 | -1, first: boolean): void => {
       const brand = team++ % BRANDS.length;
       items.props.push({ ...this.spot(at, side, 10), kind: 'tent', brand });
-      items.props.push({ ...this.spot(at, side, 17.5, Math.PI / 2), kind: 'truck', brand });
+      if (first) items.props.push({ ...this.spot(at + 2, side, 17.5, Math.PI / 2), kind: 'trailer', brand });
+      else items.props.push({ ...this.spot(at + 2.6, side, 17.5), kind: 'truck', brand });
+      items.props.push({ ...this.spot(at + 2.2, side, 11.6), kind: 'chest', brand });
+      items.props.push({ ...this.spot(at + 4.6, side, 11.4), kind: 'generator', brand });
+      for (const [along, gap, turn] of [[3.9, 9.2, 0.3], [4.3, 8.3, 1.1]] as const) items.props.push({ ...this.spot(at + along, side, gap, turn), kind: 'crate', brand });
       items.props.push({ ...this.spot(at + 4.4, side, 6.2), kind: 'flag', brand });
       items.props.push({ ...this.spot(at - 2.4, side, 11.6), kind: 'tyres', brand });
-      if (random() < 0.75) items.cars.push(this.car(this.spot(at, side, 9.6, (random() - 0.5) * 0.2), anyCar(random)));
+      if (random() < 0.75) items.cars.push(this.car(this.spot(at, side, 9.6, (random() - 0.5) * 0.2), rallyCar(random)));
       for (let m = 0; m < 2; m++) {
         items.people.push(this.person(this.spot(at - 2 + random() * 5, side, 5.2 + random() * 1.4, (random() - 0.5) * 2.4), 'watch', random()));
       }
     };
     const crowd = (from: number, to: number, side: 1 | -1): void => {
-      for (let i = from; i < to; i += 2) items.props.push({ ...this.spot(i, side, 2.5), kind: 'tape', brand: 4 });
+      for (let i = from; i < to; i += 2) items.props.push({ ...this.spot(i, side, 2.5), kind: 'barrier', brand: 4 });
       for (let i = from; i < to; i += 0.8) {
         const spot = this.spot(i + random() * 0.4, side, 3.1 + random() * 1.7, (random() - 0.5) * 0.7);
         const pick = random();
@@ -302,20 +313,24 @@ export class Roadside {
 
     const { start, finish, route } = stage;
     for (const side of both) {
-      for (const at of [7, 17, 27, 37, 68, 78]) box(at, side);
+      [7, 17, 27, 37, 68, 78].forEach((at, i) => box(at, side, i % 2 === 0));
       crowd(start + 14, start + 42, side);
       for (const at of [start + 9, start + 11.5]) items.props.push({ ...this.spot(at, side, 3.6), kind: 'bale', brand: 0 });
+      for (const at of [start + 6, start + 7.4]) items.props.push({ ...this.spot(at, side, 2.6), kind: 'block', brand: 0 });
+      items.props.push({ ...this.spot(start + 12.6, side, 2.6), kind: 'barrel', brand: 0 });
     }
     // A trailer closes off the end of the road behind the line.
     const h = route.headingAt(0);
     const [x, z] = [route.x(0) - Math.sin(h) * 9, route.z(0) - Math.cos(h) * 9];
-    items.props.push({ at: 0, x, y: stage.terrainAt(x, z), z, yaw: h + Math.PI / 2, kind: 'truck', brand: 4 });
+    items.props.push({ at: 0, x, y: stage.terrainAt(x, z), z, yaw: h + Math.PI / 2, kind: 'trailer', brand: 4 });
     gatePosts(start + 11);
     if (Number.isFinite(finish)) {
       gatePosts(finish);
       for (const side of both) {
         crowd(finish - 26, finish + 24, side);
-        for (const at of [36, 46, 56, 66, 76, 86, 96]) if (!(side === 1 && at === 46)) box(finish + at, side);
+        [36, 46, 56, 66, 76, 86].forEach((at, i) => {
+          if (!(side === 1 && at === 46)) box(finish + at, side, i % 2 === 0);
+        });
       }
       items.props.push({ ...this.spot(finish + 46, 1, 6), kind: 'podium', brand: 4 });
     }

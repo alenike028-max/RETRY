@@ -23,7 +23,7 @@ import { ENV } from './environment';
 import { createGroundMaterial } from './groundMaterial';
 import { InstancePool } from './instances';
 import { barrierParts, signParts } from './props';
-import { RoadsideView } from './roadsideView';
+import { type ParkedModels, RoadsideView } from './roadsideView';
 import { Vegetation } from './vegetation';
 
 const SIGNS: readonly SignKind[] = ['left', 'right', 'hairpinLeft', 'hairpinRight', 'jump', 'crest', 'narrow', 'animals', 'ford', 'bridge'];
@@ -47,7 +47,7 @@ export class Landscape {
   private readonly decks: InstancePool;
   private readonly indices = new Map<number, BufferAttribute>();
 
-  constructor(noise: DataTexture, detail: DataTexture, plants: Model | null, atlas: Texture, parked: readonly (Model | null)[]) {
+  constructor(noise: DataTexture, detail: DataTexture, plants: Model | null, atlas: Texture, parked: ParkedModels) {
     this.ground = createGroundMaterial(noise, detail);
     this.water = waterMaterial(noise);
     this.plants = new Vegetation(plants, atlas);

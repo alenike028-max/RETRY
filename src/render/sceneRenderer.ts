@@ -109,10 +109,11 @@ export class SceneRenderer {
 
   /** Starts the GPU backend and loads shared assets. Returns the backend in use. */
   async init(quality: Quality): Promise<'WebGPU' | 'WebGL 2'> {
-    const parked = Promise.all([loadModel('yaris_parked.glb'), loadModel('i20_parked.glb')]);
+    const parked = Promise.all(['yaris_parked.glb', 'i20_parked.glb', 'lancia_parked.glb', 'audi_parked.glb', 'visitors.glb', 'camp.glb'].map(loadModel));
     const [, plants, atlas] = await Promise.all([this.renderer.init(), loadModel('plants.glb'), loadTreeAtlas()]);
+    const [yaris = null, i20 = null, lancia = null, audi = null, visitors = null, camp = null] = await parked;
     this.baker = new PMREMGenerator(this.renderer);
-    this.landscape = new Landscape(this.noise, createRoadTexture(), plants, atlas, [...(await parked), null]);
+    this.landscape = new Landscape(this.noise, createRoadTexture(), plants, atlas, { rally: [yaris, i20, null, lancia, audi], visitors, camp });
     this.studio = new Studio(this.renderer, this.noise);
     this.scene.add(this.sky.root, this.landscape.root, this.skids.root, this.dust.mesh, this.rain.rain.mesh, this.rain.snow.mesh, this.sun, this.sun.target);
     this.setQuality(quality);

@@ -1,18 +1,27 @@
-import { Euler, Group, type Material, Matrix4, Mesh, MeshPhysicalNodeMaterial, MeshStandardNodeMaterial, Quaternion, Vector3 } from 'three/webgpu';
-import type { Prop, PropKind, RoadsideItems, StandingCar } from '../world/roadside';
+import { Euler, Group, type Material, Matrix4, Mesh, MeshPhysicalNodeMaterial, MeshStandardNodeMaterial, type Object3D, Quaternion, Vector3 } from 'three/webgpu';
+import { type Prop, type PropKind, RALLY_LOOKS, type RoadsideItems, type StandingCar } from '../world/roadside';
 import type { Model } from './assets';
 import { buildCar } from './builtCar';
-import { campParts } from './campProps';
+import { campParts, type KindParts } from './campProps';
 import { InstancePool } from './instances';
 import { merge, type PropPart } from './props';
 import { Spectators } from './spectators';
+
+/** Nodes of the visitors' model, in the order of their looks. */
+const VISITORS = ['hatchback', 'van', 'offroad', 'pickup'] as const;
+
+export interface ParkedModels {
+  readonly rally: readonly (Model | null)[];
+  readonly visitors: Model | null;
+  readonly camp: Model | null;
+}
 
 /** Metres within which each thing is drawn. */
 const CAR_RANGE = 210;
 const PEOPLE_RANGE = 280;
 const PROP_RANGE = 480;
 const SMALL_RANGE = 200;
-const SMALL: ReadonlySet<PropKind> = new Set(['tape', 'cone', 'tyres', 'triangle']);
+const SMALL: ReadonlySet<PropKind> = new Set(['tape', 'cone', 'tyres', 'triangle', 'chest', 'generator', 'crate', 'barrel', 'sign']);
 /** Metres the viewer moves before the choice is made again. */
 const STEP = 12;
 
@@ -22,15 +31,23 @@ export class RoadsideView {
   private readonly sections = new Map<string, RoadsideItems>();
   private readonly people = new Spectators();
   private readonly cars: readonly InstancePool[];
-  private readonly props = new Map<PropKind, readonly InstancePool[]>();
+  /** Pools for each sponsor, and one for the parts that all sponsors share. */
+  private readonly props = new Map<PropKind, { readonly variants: readonly InstancePool[]; readonly shared: InstancePool }>();
   private readonly at = new Vector3(Infinity, 0, 0);
   private stale = false;
 
-  constructor(models: readonly (Model | null)[]) {
+  /** `rally` follows the order of the looks. `visitors` holds one node for each ordinary car. */
+  constructor({ rally, visitors, camp }: ParkedModels) {
     const built = carParts(buildCar());
-    this.cars = models.map((m) => new InstancePool(m ? carParts(m.scene) : built));
-    for (const [kind, variants] of Object.entries(campParts()) as [PropKind, PropPart[][]][]) {
-      this.props.set(kind, variants.map((parts) => new InstancePool(parts)));
+    const looks = rally.map((m) => (m ? carParts(m.scene) : built));
+    if (looks.length !== RALLY_LOOKS) throw new Error('Wrong number of rally cars');
+    for (const name of VISITORS) {
+      const car = visitors?.scene.getObjectByName(name);
+      looks.push(car ? carParts(car) : built);
+    }
+    this.cars = looks.map((parts) => new InstancePool(parts));
+    for (const [kind, { variants, shared }] of Object.entries(campParts(camp)) as [PropKind, KindParts][]) {
+      this.props.set(kind, { variants: variants.map((parts) => new InstancePool(parts)), shared: new InstancePool(shared) });
     }
     this.root.add(this.people.root, ...this.pools().map((p) => p.root));
   }
@@ -56,14 +73,15 @@ export class RoadsideView {
     const cars = all.flatMap((s) => near(s.cars, () => CAR_RANGE));
     const props = all.flatMap((s) => near(s.props, (p) => (SMALL.has(p.kind) ? SMALL_RANGE : PROP_RANGE)));
     this.cars.forEach((pool, model) => refill(pool, cars.filter((c) => c.model === model).map(carMatrix)));
-    for (const [kind, pools] of this.props) {
+    for (const [kind, { variants, shared }] of this.props) {
       const mine = props.filter((p) => p.kind === kind);
-      pools.forEach((pool, i) => refill(pool, mine.filter((p) => p.brand % pools.length === i).map(propMatrix)));
+      refill(shared, mine.map(propMatrix));
+      variants.forEach((pool, i) => refill(pool, mine.filter((p) => p.brand % variants.length === i).map(propMatrix)));
     }
   }
 
   private pools(): InstancePool[] {
-    return [...this.cars, ...[...this.props.values()].flat()];
+    return [...this.cars, ...[...this.props.values()].flatMap((p) => [...p.variants, p.shared])];
   }
 }
 
@@ -80,7 +98,7 @@ const propMatrix = (p: Prop): Matrix4 =>
   new Matrix4().compose(new Vector3(p.x, p.y, p.z), new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), p.yaw), ONE);
 
 /** Joins a car's meshes by material, so each parked car costs few draw calls. */
-function carParts(root: Group): PropPart[] {
+function carParts(root: Object3D): PropPart[] {
   root.updateMatrixWorld(true);
   const groups = new Map<string, { source: MeshStandardNodeMaterial; meshes: Mesh[] }>();
   root.traverse((o) => {
@@ -104,7 +122,7 @@ function carParts(root: Group): PropPart[] {
 
 function plainFinish(source: MeshStandardNodeMaterial): Material {
   const { name } = source;
-  const paint = /wrc_2017_body|car_paint|^paint$/.test(name);
+  const paint = /wrc_2017_body|car_paint|^paint/.test(name);
   const glass = name === 'darkglass';
   const m = paint || glass ? new MeshPhysicalNodeMaterial({ clearcoat: 0.8, clearcoatRoughness: 0.1 }) : new MeshStandardNodeMaterial();
   m.name = name;

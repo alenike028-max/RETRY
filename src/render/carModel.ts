@@ -28,6 +28,7 @@ import { buildCar, createRim } from './builtCar';
 import { DashDisplay, steeringTurn } from './cockpit';
 import { Person } from './crew';
 import { ENV, setRgb } from './environment';
+import { GLOSS } from './smooth';
 import { buildEngine } from './engineBay';
 import { Lamps } from './lamps';
 import { Livery } from './livery';
@@ -561,7 +562,8 @@ export class CarModel {
     const worn = smoothstep(0.35, 0.8, scuff.mul(streaks.add(0.55)));
     const mud = this.dirt.mul(smoothstep(0.25, 0.75, texture(this.noise, uv().mul(3)).r.add(this.dirt.mul(0.35)))).mul(0.85);
     m.colorNode = mix(mix(painted, color('#6f7073'), worn), color('#5c4a34'), mud);
-    m.roughnessNode = mix(mix(m.roughness, 0.55, worn), 0.95, mud);
+    // Wide enough reflections do not break up into white dots.
+    m.roughnessNode = mix(mix(m.roughness, 0.55, worn), 0.95, mud).max(GLOSS * 0.5);
     let light: Node<'vec3'> = m.colorNode.rgb.mul(this.lamps.spill());
     if (imported && !this.parts.has('lights_rear')) {
       // Lamps that are part of the bodywork: the red ones at the back, and the lenses over the front ones.
@@ -573,6 +575,7 @@ export class CarModel {
       if (/transparent/.test(name)) light = light.add(color('#f2f6ff').mul(this.lamps.bulbs()));
     }
     m.emissiveNode = light;
+    if (m instanceof MeshPhysicalNodeMaterial) m.clearcoatRoughness = 0.07 + GLOSS * 0.3;
     if (m instanceof MeshPhysicalNodeMaterial) m.clearcoatNode = worn.oneMinus().mul(mud.oneMinus()).mul(0.9);
     return m;
   }

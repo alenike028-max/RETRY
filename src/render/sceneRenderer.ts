@@ -1,4 +1,4 @@
-import { builtinAOContext, densityFogFactor, fog, mrt, normalView, pass, screenUV } from 'three/tsl';
+import { builtinAOContext, densityFogFactor, fog, mrt, normalView, pass, renderOutput, screenUV } from 'three/tsl';
 import {
   ACESFilmicToneMapping,
   DirectionalLight,
@@ -8,6 +8,8 @@ import {
   PMREMGenerator,
   RenderPipeline,
   type RenderTarget,
+  type Node,
+  SRGBColorSpace,
   Scene,
   Vector3,
   WebGPURenderer,
@@ -15,6 +17,7 @@ import {
 } from 'three/webgpu';
 import { ao } from 'three/addons/tsl/display/GTAONode.js';
 import { bloom } from 'three/addons/tsl/display/BloomNode.js';
+import { denoise } from 'three/addons/tsl/display/DenoiseNode.js';
 import type { SurfaceId } from '../physics/surfaces';
 import type { Vehicle } from '../physics/vehicle';
 import type { Quality } from '../state/profile';
@@ -32,6 +35,7 @@ import { createNoiseTexture, createRoadTexture } from './noiseTexture';
 import { Precipitation } from './precipitation';
 import { SkidMarks } from './skidMarks';
 import { Sky, sunDirection } from './sky';
+import { softened } from './smooth';
 import { Studio } from './studio';
 
 const SHADOW_HALF = 58;
@@ -153,12 +157,21 @@ export class SceneRenderer {
       const shade = ao(before.getTextureNode('depth'), before.getTextureNode(), this.camera);
       shade.resolutionScale = 0.5;
       shade.radius.value = 0.7;
-      world.contextNode = builtinAOContext(shade.getTextureNode().sample(screenUV).r);
+      // Without the filter, the shading between objects is grainy.
+      const clean = denoise(shade.getTextureNode(), { depth: before.getTextureNode('depth'), normal: before.getTextureNode(), camera: this.camera });
+      world.contextNode = builtinAOContext(clean.getTextureNode().sample(screenUV).r);
     }
-    this.worldPipeline = new RenderPipeline(this.renderer, lensOutput(world, this.noise, q.glow));
+    this.worldPipeline = this.finish(lensOutput(world, this.noise, q.glow));
     const studio = pass(this.studio.scene, this.studio.camera).getTextureNode();
-    this.studioPipeline = new RenderPipeline(this.renderer, q.glow ? studio.add(bloom(studio, 0.14, 0.5, 1.2)) : studio);
+    this.studioPipeline = this.finish(q.glow ? studio.add(bloom(studio, 0.14, 0.5, 1.2)) : studio);
     this.resize();
+  }
+
+  /** Smooths the finished picture, which has to happen in display colours. */
+  private finish(output: Node<'vec4'>): RenderPipeline {
+    const pipeline = new RenderPipeline(this.renderer, softened(renderOutput(output, ACESFilmicToneMapping, SRGBColorSpace)));
+    pipeline.outputColorTransform = false;
+    return pipeline;
   }
 
   loop(frame: (timeMs: number) => void): void {

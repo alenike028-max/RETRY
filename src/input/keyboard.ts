@@ -3,8 +3,8 @@ import type { DriveInput } from '../physics/vehicle';
 import { type Bindings, type Control, CONTROLS, DEFAULT_BINDINGS } from './bindings';
 
 /** Steering travel per second while a key is held, at standstill. */
-const STEER_RATE: Readonly<Record<DrivingMode, number>> = { arcade: 3, simcade: 3.6 };
-const CENTRE_RATE = 5.5;
+const STEER_RATE: Readonly<Record<DrivingMode, number>> = { arcade: 5.6, simcade: 5 };
+const CENTRE_RATE = 8;
 const PEDAL_PRESS = 6;
 const PEDAL_RELEASE = 10;
 
@@ -33,12 +33,12 @@ export class KeyboardDriver {
 
   update(dt: number, mode: DrivingMode, speed: number): void {
     const target = this.held('right') - this.held('left');
-    // Slower hands at speed: at 40 m/s the wheel turns at under half the rate.
-    const rate = STEER_RATE[mode] / (1 + Math.abs(speed) / 32);
+    // Slower hands at speed, but never so slow that the wheel feels heavy.
+    const rate = STEER_RATE[mode] / (1 + Math.abs(speed) / 60);
     const centring = target === 0 || target * this.travel < 0;
     this.travel = approach(this.travel, target, (centring ? CENTRE_RATE : rate) * dt);
     // Arcade softens the first part of the travel, so taps make small corrections.
-    const curve = mode === 'arcade' ? Math.abs(this.travel) ** 0.5 : 1;
+    const curve = mode === 'arcade' ? Math.abs(this.travel) ** 0.4 : 1;
     this.drive.steer = this.travel * curve;
     this.drive.throttle = this.pedal(this.drive.throttle, 'throttle', dt);
     this.drive.brake = this.pedal(this.drive.brake, 'brake', dt);

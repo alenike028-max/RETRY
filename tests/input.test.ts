@@ -51,6 +51,22 @@ describe('keyboard driver', () => {
     expect(k.setKey('Space', true)).toBe(true);
   });
 
+  it.each(['arcade', 'simcade'] as const)('answers quickly at rally speed in %s, both turning in and changing side', (mode) => {
+    const k = new KeyboardDriver();
+    const turn = (seconds: number) => {
+      for (let i = 0; i < Math.round(seconds / PHYSICS_DT); i++) k.update(PHYSICS_DT, mode, 25);
+    };
+    k.setKey('KeyD', true);
+    turn(0.25);
+    expect(k.drive.steer).toBeGreaterThan(0.6);
+    turn(0.15);
+    expect(k.drive.steer).toBeGreaterThan(0.95);
+    k.setKey('KeyD', false);
+    k.setKey('KeyA', true);
+    turn(0.4);
+    expect(k.drive.steer).toBeLessThan(-0.6);
+  });
+
   it('a 100 ms key tap in arcade corrects the line instead of changing lane', () => {
     const { car, run } = makeCar(flat('asphalt'));
     const k = new KeyboardDriver();

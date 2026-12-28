@@ -19,7 +19,7 @@ describe('key hints', () => {
 });
 
 describe('settings', () => {
-  it('open on graphics, with music next and the controls later', () => {
-    expect(SETTINGS_PAGES).toEqual(['graphics', 'music', 'controls', 'account', 'credits']);
+  it('open on the general page, with music next and the controls later', () => {
+    expect(SETTINGS_PAGES).toEqual(['general', 'music', 'controls', 'account', 'credits']);
   });
 });

@@ -21,7 +21,7 @@ import { loadProfile, type Profile, saveProfile, writeSave } from './profile';
 import { Sync } from './sync';
 
 export type Phase = 'loading' | 'intro' | 'menu' | 'garage' | 'countdown' | 'running' | 'paused' | 'finished' | 'retired' | 'podium' | 'replay' | 'error';
-export type Panel = 'controls' | 'graphics' | 'music' | 'account' | 'credits' | null;
+export type Panel = 'controls' | 'general' | 'music' | 'account' | 'credits' | null;
 export type GarageTab = 'cars' | 'stages' | 'career' | 'friends';
 export type ReplayCamera = 'auto' | ShotKind | 'free';
 

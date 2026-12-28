@@ -34,7 +34,7 @@ export function Choice<T extends string>({ label, options, value, onChange }: {
   );
 }
 
-const PAGES = { controls: Controls, graphics: Graphics, music: MusicPage, account: AccountPage, credits: Credits } as const;
+const PAGES = { controls: Controls, general: General, music: MusicPage, account: AccountPage, credits: Credits } as const;
 
 /** Everything behind the cog, one tab at a time. */
 export function Settings({ page }: { page: keyof typeof PAGES }) {
@@ -150,7 +150,7 @@ function Controls() {
   );
 }
 
-function Graphics() {
+function General() {
   const text = useText();
   const game = useGame();
   const profile = useGameStore((s) => s.profile);
@@ -163,6 +163,12 @@ function Graphics() {
         value={profile.quality}
         options={[['low', text.qualities.low], ['medium', text.qualities.medium], ['high', text.qualities.high]]}
         onChange={(quality) => game?.changeSettings({ quality })}
+      />
+      <Choice
+        label={text.gearbox}
+        value={profile.automatic ? 'auto' : 'manual'}
+        options={[['auto', text.automatic], ['manual', text.manual]]}
+        onChange={(v) => game?.changeSettings({ automatic: v === 'auto' })}
       />
       <label className="choice">
         <span>{text.volume}</span>

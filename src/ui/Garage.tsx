@@ -393,12 +393,6 @@ function Stages() {
               options={[['arcade', text.modes.arcade], ['simcade', text.modes.simcade]]}
               onChange={(mode) => game?.changeSettings({ mode })}
             />
-            <Choice
-              label={text.gearbox}
-              value={profile.automatic ? 'auto' : 'manual'}
-              options={[['auto', text.automatic], ['manual', text.manual]]}
-              onChange={(v) => game?.changeSettings({ automatic: v === 'auto' })}
-            />
             {!open && (
               <Choice
                 label={text.ghost}

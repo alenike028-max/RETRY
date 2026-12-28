@@ -174,8 +174,8 @@ function Pause() {
             {text.leaveRun}
           </button>
         )}
-        <button type="button" onClick={() => game?.openPanel('graphics')}>
-          {text.graphics}
+        <button type="button" onClick={() => game?.openPanel('general')}>
+          {text.settings}
         </button>
         <button type="button" onClick={() => game?.openPanel('music')}>
           {text.music}

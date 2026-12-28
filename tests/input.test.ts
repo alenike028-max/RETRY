@@ -32,8 +32,8 @@ describe('keyboard driver', () => {
       return k.drive.steer;
     };
     // A short tap makes a small correction, and letting go does not snap the wheel straight.
-    expect(after(42, 10)).toBeLessThan(0.17);
-    expect(after(42, 60, 8)).toBeGreaterThan(0.35);
+    expect(after(42, 10)).toBeLessThan(0.07);
+    expect(after(42, 60, 8)).toBeGreaterThan(0.5);
     expect(after(42, 45)).toBeGreaterThan(0.95);
     // In slow corners nothing changes.
     expect(after(8, 10)).toBeGreaterThan(0.3);

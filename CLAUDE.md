@@ -15,7 +15,7 @@ The full original brief is in `docs/BRIEF.md`.
 - Respect licences: apart from the cars and the driver that the user chose to publish on 2026-12-25 (see `docs/ASSETS.md`), no real car brands, recognisable real car designs, or protected music. Record every third-party asset with source, author, and licence in `docs/ASSETS.md`.
 - Free assets only.
 - Do all Blender work yourself; do not ask the user to model. Blender needs to be open with its MCP add-on server running.
-- Do not add the game to the user's portfolio until the user asks.
+- The game is in the user's portfolio (project page, trailer, arcade cabinet). The trailer is made with `tools/trailer/`.
 
 ## Commands
 

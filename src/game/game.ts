@@ -678,11 +678,10 @@ export class Game {
     set({ ghostOf: null, ghostGap: null });
   }
 
-  /** Back to wherever the garage was opened from. */
+  /** Back to wherever the garage was opened from. A run under way is still there, as it was. */
   closeGarage(): void {
     if (get().inRun) {
-      if (this.stale) void this.play();
-      else set({ phase: 'paused' });
+      set({ phase: 'paused' });
       return;
     }
     this.event = FREE;
@@ -724,27 +723,24 @@ export class Game {
     this.stale = true;
   }
 
-  /** Changing track or conditions during a run starts again from the line. */
+  /** Choices only select: they count from the next start, and nothing starts until the player presses play. */
   chooseStage(stage: string, weather: Profile['weather']): void {
-    const { profile, inRun, player } = get();
+    const { profile, player } = get();
     if ((stage === profile.stage && weather === profile.weather) || lockOnStage(profile, player === null, stage) !== null) return;
     updateProfile({ stage, weather });
     this.stale = true;
-    if (inRun) void this.play(FREE);
   }
 
-  /** Tyres are fitted on the line, so a run under way starts again. */
+  /** Tyres are fitted on the line, so a run under way keeps the ones it has. */
   chooseTyres(compound: Compound): void {
     if (get().profile.compound === compound) return;
     updateProfile({ compound });
     this.stale = true;
-    if (get().inRun && this.event.kind === 'free') void this.play(FREE);
   }
 
   setChanging(changing: boolean): void {
     updateProfile({ changing });
     this.stale = true;
-    if (get().inRun && this.event.kind === 'free') void this.play(FREE);
   }
 
   /** Changes a stage of the player's own. The run starts only when they press play. */

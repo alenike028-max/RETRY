@@ -1,5 +1,5 @@
 import { attribute, color } from 'three/tsl';
-import { BufferAttribute, BufferGeometry, DynamicDrawUsage, Group, Mesh, MeshBasicNodeMaterial, Vector3 } from 'three/webgpu';
+import { BufferAttribute, BufferGeometry, Group, Mesh, MeshBasicNodeMaterial, Vector3 } from 'three/webgpu';
 import type { WheelState } from '../physics/vehicle';
 import { SkidTrail } from './skidTrail';
 
@@ -19,8 +19,8 @@ export class SkidMarks {
     for (let i = 0; i < wheels; i++) {
       const trail = new SkidTrail(SEGMENTS, 0.2);
       const geometry = new BufferGeometry();
-      geometry.setAttribute('position', new BufferAttribute(trail.positions, 3).setUsage(DynamicDrawUsage));
-      geometry.setAttribute('strength', new BufferAttribute(trail.strengths, 1).setUsage(DynamicDrawUsage));
+      geometry.setAttribute('position', new BufferAttribute(trail.positions, 3));
+      geometry.setAttribute('strength', new BufferAttribute(trail.strengths, 1));
       const index = new Uint32Array(SEGMENTS * 6);
       for (let s = 0; s < SEGMENTS; s++) index.set([0, 1, 2, 2, 1, 3].map((k) => s * 4 + k), s * 6);
       geometry.setIndex(new BufferAttribute(index, 1));

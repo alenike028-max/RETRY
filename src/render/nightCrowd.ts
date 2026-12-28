@@ -1,4 +1,4 @@
-import { Color, DynamicDrawUsage, Group, InstancedMesh, Matrix4, MeshBasicNodeMaterial, PointLight, SphereGeometry, Vector3 } from 'three/webgpu';
+import { Color, Group, InstancedMesh, Matrix4, MeshBasicNodeMaterial, PointLight, SphereGeometry, Vector3 } from 'three/webgpu';
 import type { Spectator } from '../world/roadside';
 import type { Dust } from './dust';
 
@@ -44,7 +44,6 @@ export class NightCrowd {
 
   constructor() {
     this.points = new InstancedMesh(new SphereGeometry(1, 8, 6), new MeshBasicNodeMaterial({ fog: false }), CAPACITY);
-    this.points.instanceMatrix.setUsage(DynamicDrawUsage);
     this.points.frustumCulled = false;
     this.points.setColorAt(0, PHONE);
     this.points.count = 0;

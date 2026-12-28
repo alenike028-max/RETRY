@@ -6,7 +6,6 @@ import {
   CapsuleGeometry,
   Color,
   CylinderGeometry,
-  DynamicDrawUsage,
   Group,
   InstancedBufferAttribute,
   InstancedBufferGeometry,
@@ -238,7 +237,6 @@ class Troop {
   private readonly look = new InstancedBufferAttribute(new Float32Array(CAPACITY * 2), 2);
 
   constructor(sources: readonly BufferGeometry[], material: MeshStandardNodeMaterial, shadows = true) {
-    for (const a of [this.place, this.look]) a.setUsage(DynamicDrawUsage);
     this.geometries = sources.map((source) => {
       const geometry = new InstancedBufferGeometry();
       for (const name of ['position', 'normal', 'uv', 'body']) geometry.setAttribute(name, source.getAttribute(name));

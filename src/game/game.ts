@@ -1188,7 +1188,10 @@ export class Game {
       const alpha = this.stepper.advance(dt, () => this.step(session, phase));
       session.update(dt, alpha, live || replay !== null);
       ahead = (alpha - 1) * PHYSICS_DT;
-      if (live) this.whileDriving(session, elapsed);
+      if (live) {
+        this.whileDriving(session, elapsed);
+        this.view.keepPace(elapsed);
+      }
       this.keepInTouch(session, phase, elapsed);
       if (replay) this.whileWatching(session, dt);
       this.ghost?.update(live ? session.time : 0, session.target.position);

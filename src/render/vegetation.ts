@@ -1,11 +1,10 @@
 import { attribute, cameraPosition, cameraViewMatrix, float, instanceIndex, mix, normalWorld, positionGeometry, positionLocal, sin, smoothstep, texture, uv, vec2, vec3, vec4 } from 'three/tsl';
 import {
   DoubleSide,
-  DynamicDrawUsage,
   Group,
   InstancedBufferAttribute,
   InstancedBufferGeometry,
-  InstancedMesh,
+  type InstancedMesh,
   Matrix4,
   Mesh,
   MeshStandardNodeMaterial,
@@ -17,7 +16,7 @@ import {
 import type { Plant, PlantKind, Tile } from '../world/tile';
 import type { Model } from './assets';
 import { ENV } from './environment';
-import { DETAIL_LAYER } from './instances';
+import { createCopies, DETAIL_LAYER, upload } from './instances';
 import { type PropPart, rockPart } from './props';
 
 /** Which model a plant uses. Rocks come in several shapes. */
@@ -58,8 +57,7 @@ export class Vegetation {
 
   constructor(plants: Model | null, atlas: Texture, rocks: readonly PropPart[]) {
     const instanced = (part: PropPart, capacity: number, shadows: boolean): InstancedMesh => {
-      const mesh = new InstancedMesh(part.geometry, part.material, capacity);
-      mesh.instanceMatrix.setUsage(DynamicDrawUsage);
+      const mesh = createCopies(part.geometry, part.material, capacity);
       mesh.frustumCulled = false;
       mesh.castShadow = shadows;
       // Only grass casts none.
@@ -91,8 +89,8 @@ export class Vegetation {
     this.farGeometry.setAttribute('normal', quad.getAttribute('normal'));
     this.farGeometry.setAttribute('uv', quad.getAttribute('uv'));
     this.farGeometry.setIndex(quad.getIndex());
-    this.place = new InstancedBufferAttribute(new Float32Array(FAR_TREES * 4), 4).setUsage(DynamicDrawUsage) as InstancedBufferAttribute;
-    this.look = new InstancedBufferAttribute(new Float32Array(FAR_TREES * 2), 2).setUsage(DynamicDrawUsage) as InstancedBufferAttribute;
+    this.place = new InstancedBufferAttribute(new Float32Array(FAR_TREES * 4), 4);
+    this.look = new InstancedBufferAttribute(new Float32Array(FAR_TREES * 2), 2);
     this.farGeometry.setAttribute('place', this.place);
     this.farGeometry.setAttribute('look', this.look);
     this.farGeometry.instanceCount = 0;
@@ -139,15 +137,11 @@ export class Vegetation {
     }
     for (const [kind, meshes] of this.models) {
       for (const mesh of meshes) {
-        mesh.count = counts.get(kind) ?? 0;
-        mesh.visible = mesh.count > 0;
-        mesh.instanceMatrix.needsUpdate = true;
+        upload(mesh, counts.get(kind) ?? 0);
       }
     }
     this.grass.forEach((mesh, i) => {
-      mesh.count = Math.min(GRASS / 2, Math.floor((tufts + 1 - i) / 2));
-      mesh.visible = mesh.count > 0;
-      mesh.instanceMatrix.needsUpdate = true;
+      upload(mesh, Math.min(GRASS / 2, Math.floor((tufts + 1 - i) / 2)));
     });
     this.farGeometry.instanceCount = far;
     this.far.visible = far > 0;

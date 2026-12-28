@@ -93,6 +93,7 @@ To do:
 - [x] Knock-out in eight places with their own ground and weather
 - [x] Menus with pictures from the game: career, cars, stages, friends, settings, pause, and results
 - [x] Rivals that launch as hard as the player can
+- [x] Lighter drawing: copies are uploaded only when they change and skipped when out of view, and the picture is lightened by itself below 48 fps
 - [ ] Password recovery and email verification (needs an email service)
 - [ ] A relay for players whose networks block direct connections
 - [ ] Licence: ask the user (MIT is the suggestion for code)

@@ -1,10 +1,31 @@
-import { DynamicDrawUsage, Group, InstancedMesh, type Matrix4, type Sphere, type Vector3 } from 'three/webgpu';
+import { type BufferGeometry, Group, InstancedMesh, type Material, type Matrix4, type Sphere, type Vector3 } from 'three/webgpu';
 import type { PropPart } from './props';
 
 /** Layer of small or distant things, which the ambient occlusion pass skips to save time. */
 export const DETAIL_LAYER = 1;
 /** Contact shadows are centimetres wide, so further than this they are smaller than a pixel. */
 const CONTACT_RANGE = 90;
+
+/**
+ * three.js sends smaller lists of copies to the graphics card again for every pass of every frame.
+ * Larger ones, and those not marked as dynamic, are sent only when they change.
+ */
+const LEAST_CAPACITY = 1025;
+
+/** Copies that seldom change. Call `upload` after changing them. */
+export const createCopies = (geometry: BufferGeometry, material: Material, capacity: number): InstancedMesh =>
+  new InstancedMesh(geometry, material, Math.max(capacity, LEAST_CAPACITY));
+
+/** Shows the first `count` copies, and sends only those. */
+export function upload(mesh: InstancedMesh, count: number): void {
+  mesh.count = count;
+  mesh.visible = count > 0;
+  const { instanceMatrix } = mesh;
+  instanceMatrix.clearUpdateRanges();
+  if (count === 0) return;
+  instanceMatrix.addUpdateRange(0, count * 16);
+  instanceMatrix.needsUpdate = true;
+}
 
 export const isDistant = ({ center, radius }: Sphere, eye: Vector3): boolean => center.distanceTo(eye) - radius > CONTACT_RANGE;
 
@@ -50,9 +71,9 @@ export class InstancePool {
     for (const mesh of this.meshes) {
       let i = 0;
       for (const list of this.chunks.values()) for (const m of list) mesh.setMatrixAt(i++, m);
-      mesh.count = count;
-      mesh.visible = count > 0;
-      mesh.instanceMatrix.needsUpdate = true;
+      upload(mesh, count);
+      // Copies behind the viewer are skipped, in the picture and in the shadows.
+      if (count > 0) mesh.computeBoundingSphere();
     }
   }
 
@@ -63,9 +84,7 @@ export class InstancePool {
       mesh.dispose();
     }
     this.meshes = this.parts.map(({ geometry, material }, i) => {
-      const mesh = new InstancedMesh(geometry, material, capacity);
-      mesh.instanceMatrix.setUsage(DynamicDrawUsage);
-      mesh.frustumCulled = false;
+      const mesh = createCopies(geometry, material, capacity);
       mesh.castShadow = this.casts[i] ?? false;
       mesh.receiveShadow = true;
       if (this.detail) mesh.layers.set(DETAIL_LAYER);

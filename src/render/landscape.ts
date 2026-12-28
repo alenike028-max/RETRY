@@ -125,6 +125,11 @@ export class Landscape {
     this.roadside.remove(key);
   }
 
+  /** Share of the usual distances at which roadside things are drawn. */
+  set range(share: number) {
+    this.roadside.range = share;
+  }
+
   update(eye: Vector3): void {
     for (const list of this.meshes.values()) {
       for (const mesh of list) {

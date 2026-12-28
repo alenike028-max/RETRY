@@ -62,7 +62,19 @@ export default defineConfig({
   build: {
     target: 'es2023',
     // Three.js and the Rapier WASM payload are large by nature.
-    chunkSizeWarningLimit: 4000,
+    chunkSizeWarningLimit: 4500,
+    // Libraries rarely change: in files of their own, browsers keep them when the game is updated.
+    rolldownOptions: {
+      output: {
+        codeSplitting: {
+          groups: [
+            { name: 'physics', test: /node_modules[\\/]@dimforge/ },
+            { name: 'three', test: /node_modules[\\/]three/ },
+            { name: 'react', test: /node_modules[\\/](react|react-dom|scheduler|zustand)[\\/]/ },
+          ],
+        },
+      },
+    },
   },
   test: { environment: 'node', include: ['tests/**/*.test.ts'] },
 });

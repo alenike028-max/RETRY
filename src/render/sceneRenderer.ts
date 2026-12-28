@@ -37,6 +37,7 @@ import { Landscape } from './landscape';
 import { LENS, lensOutput } from './lens';
 import { createNoiseTexture, createRoadTexture } from './noiseTexture';
 import { Precipitation } from './precipitation';
+import { Pace } from './pace';
 import { SkidMarks } from './skidMarks';
 import { Sky, sunDirection } from './sky';
 import { softened } from './smooth';
@@ -109,6 +110,7 @@ export class SceneRenderer {
   private readonly tmp = new Vector3();
   private readonly spawnAt = new Vector3();
   private quality: Quality | null = null;
+  private readonly pace = new Pace();
   private readonly headlights = new Headlights();
   /** Output of each pipeline in use. */
   private effects: Node[] = [];
@@ -142,12 +144,12 @@ export class SceneRenderer {
   setQuality(quality: Quality): void {
     if (quality === this.quality) return;
     this.quality = quality;
+    this.pace.reset();
     for (const pipeline of [this.worldPipeline, this.studioPipeline]) pipeline?.dispose();
     for (const output of this.effects) releaseEffects(output);
     this.effects = [];
     const q = QUALITY[quality];
-    this.landscape.plants.treeRange = q.trees;
-    this.landscape.plants.grassRange = q.grass;
+    this.setRanges();
     const { shadow } = this.sun;
     this.sun.castShadow = true;
     shadow.mapSize.set(q.shadow, q.shadow);
@@ -180,6 +182,21 @@ export class SceneRenderer {
     this.worldPipeline = this.finish(lensOutput(world, this.noise, q.glow));
     const studio = pass(this.studio.scene, this.studio.camera).getTextureNode();
     this.studioPipeline = this.finish(q.glow ? studio.add(bloom(studio, 0.14, 0.5, 1.2)) : studio);
+    this.resize();
+  }
+
+  private setRanges(): void {
+    const q = QUALITY[this.quality ?? 'high'];
+    const { range } = this.pace.step;
+    this.landscape.plants.treeRange = q.trees * range;
+    this.landscape.plants.grassRange = q.grass * range;
+    this.landscape.range = range;
+  }
+
+  /** Lightens the picture when the computer cannot keep up. Call for each frame of a run. */
+  keepPace(seconds: number): void {
+    if (!this.pace.frame(seconds)) return;
+    this.setRanges();
     this.resize();
   }
 
@@ -357,7 +374,7 @@ export class SceneRenderer {
   private resize(): void {
     const { clientWidth, clientHeight } = this.container;
     const [w, h] = [clientWidth || window.innerWidth, Math.max(1, clientHeight || window.innerHeight)];
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2) * Math.min(1, QUALITY[this.quality ?? 'high'].pixels / Math.min(window.devicePixelRatio, 2)));
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, QUALITY[this.quality ?? 'high'].pixels) * this.pace.step.pixels);
     this.renderer.setSize(w, h);
     this.studio.camera.fov = widen(33, w / h);
     for (const camera of [this.camera, this.studio.camera]) {

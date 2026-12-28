@@ -40,6 +40,7 @@ export class RoadsideView {
   private readonly props = new Map<PropKind, { readonly variants: readonly InstancePool[]; readonly shared: InstancePool }>();
   private readonly at = new Vector3(Infinity, 0, 0);
   private stale = false;
+  private reach = 1;
 
   /** `rally` follows the order of the looks. `visitors` holds one node for each ordinary car. */
   constructor({ rally, visitors, camp, people, scenery }: ParkedModels) {
@@ -68,12 +69,19 @@ export class RoadsideView {
     if (this.sections.delete(key)) this.stale = true;
   }
 
+  /** Share of the usual distances at which things are drawn. */
+  set range(share: number) {
+    if (share === this.reach) return;
+    this.reach = share;
+    this.stale = true;
+  }
+
   update(eye: Vector3): void {
     if (!this.stale && this.at.distanceToSquared(eye) < STEP * STEP) return;
     this.stale = false;
     this.at.copy(eye);
     const near = <T extends { x: number; z: number }>(list: readonly T[], range: (item: T) => number): T[] =>
-      list.filter((i) => (i.x - eye.x) ** 2 + (i.z - eye.z) ** 2 < range(i) ** 2);
+      list.filter((i) => (i.x - eye.x) ** 2 + (i.z - eye.z) ** 2 < (range(i) * this.reach) ** 2);
     const all = [...this.sections.values()];
     const people = all.flatMap((s) => near(s.people, () => PEOPLE_RANGE));
     this.people.show(people, eye);

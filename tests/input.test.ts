@@ -22,6 +22,34 @@ describe('keyboard driver', () => {
     expect(k.drive.steer).toBe(0);
   });
 
+  it.each(['arcade', 'simcade'] as const)('is gentle at high speed in %s, and still reaches full lock', (mode) => {
+    const after = (speed: number, press: number, release = 0) => {
+      const k = new KeyboardDriver();
+      k.setKey('ArrowRight', true);
+      for (let t = 0; t < press; t++) k.update(0.01, mode, speed);
+      k.setKey('ArrowRight', false);
+      for (let t = 0; t < release; t++) k.update(0.01, mode, speed);
+      return k.drive.steer;
+    };
+    // A short tap makes a small correction, and letting go does not snap the wheel straight.
+    expect(after(42, 10)).toBeLessThan(0.17);
+    expect(after(42, 60, 8)).toBeGreaterThan(0.35);
+    expect(after(42, 45)).toBeGreaterThan(0.95);
+    // In slow corners nothing changes.
+    expect(after(8, 10)).toBeGreaterThan(0.3);
+    expect(after(8, 60, 13)).toBe(0);
+  });
+
+  it('catches a slide at full speed: the opposite key is not softened', () => {
+    const k = new KeyboardDriver();
+    k.setKey('ArrowRight', true);
+    for (let t = 0; t < 60; t++) k.update(0.01, 'simcade', 42);
+    k.setKey('ArrowRight', false);
+    k.setKey('ArrowLeft', true);
+    for (let t = 0; t < 14; t++) k.update(0.01, 'simcade', 42);
+    expect(k.drive.steer).toBeLessThanOrEqual(0);
+  });
+
   it('steers more slowly at speed', () => {
     const slow = new KeyboardDriver();
     const fast = new KeyboardDriver();
